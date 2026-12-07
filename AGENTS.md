@@ -9,3 +9,10 @@ When implementing from a selected generated mock, treat that image as the source
 Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts/prepare-sites-build.mjs`, and `tests/sites-worker.test.mjs` intact so the same local prototype can be handed to Sites. Before a Sites handoff, run `npm run build` and `npm run test:sites`; the build must leave `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
 Use English for the interface and all sample content.
 Keep the popup minimal, modern, gentle, and quiet, with restrained account colors and lightweight typography.
+
+## Design decisions
+- The serif / cream / tinted-avatar look was rejected as "too AI". The popup should feel like a modern, quiet everyday utility: neutral cool grays, one typeface (Atkinson Hyperlegible Next), hierarchy through weight rather than size.
+- Color only identifies accounts (blue, green, amber, violet). Primary buttons use ink, not a brand color.
+- The sorting bar under the account tabs (unread split by account) is the one signature element. Status, confirmations and Undo live in the footer status bar, not floating toasts.
+- No all-caps labels, middle-dot meta strings, or arrows appended to links.
+- Users choose the popup size (Small, Medium, Large, Extra large; also + / − keys). The original size felt too small, so Medium (1.1×) is the default. Every size must stay within Chrome's 600px popup height.
