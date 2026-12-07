@@ -322,8 +322,11 @@
 .menu-anchor { position: relative; }
 .menu-anchor .menu { top: 34px; right: 0; }
 
-.list-end { display: grid; justify-items: start; gap: 10px; padding: 10px 10px 16px; }
-.list-note { padding: 0 6px; color: var(--ink-3); font-size: var(--text-xs); }
+.list-end { display: grid; justify-items: center; gap: 2px; padding: 16px 16px 18px; text-align: center; }
+.list-end-btn { color: var(--ink-2); font-weight: var(--weight-medium); }
+.list-end-btn:hover:not(:disabled) { color: var(--ink); }
+.list-note { padding: 0 6px; color: var(--ink-3); font-size: var(--text-xs); text-wrap: balance; }
+.list-end .add-row { margin-top: 10px; }
 .add-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; background: transparent; color: var(--ink-2); text-align: left; }
 .add-row:hover { background: var(--hover); }
 .add-row svg { flex: none; margin-top: 2px; }

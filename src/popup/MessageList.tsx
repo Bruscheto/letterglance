@@ -153,9 +153,9 @@ export function MessageList({ messages, accountById, filter, cursorId, snoozeFor
       ))}
       <div className="list-end">
         {messages.length > 1 && (
-          <button type="button" className="text-btn" onClick={onMarkAll}>Mark all {messages.length} as read</button>
+          <button type="button" className="text-btn list-end-btn" onClick={onMarkAll}>Mark all {messages.length} as read</button>
         )}
-        {hasMore && <p className="list-note">Only the 10 newest unread messages per account are shown. Open Gmail for the rest.</p>}
+        {hasMore && <p className="list-note">Showing the 10 newest per account. The rest are in Gmail.</p>}
         {singleAccount && (
           <button type="button" className="add-row" onClick={onAddAccount}>
             <Plus size={14} />
