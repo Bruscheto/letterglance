@@ -90,17 +90,23 @@ function AccountRow({ account, index, count, expanded, canRemove, onToggle, onUp
             <RemoveConfirm account={account} onConfirm={onRemove} onCancel={() => setConfirming(false)} />
           ) : (
             <div className="account-edit-actions">
-              <span className="order">
-                <IconButton label="Move up" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={14} /></IconButton>
-                <IconButton label="Move down" disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown size={14} /></IconButton>
-              </span>
-              <span className="spacer" />
-              {account.status === "reconnect" && <button type="button" className="text-btn" onClick={onReconnect}>Sign in again</button>}
-              {canRemove ? (
-                <button type="button" className="text-btn danger" onClick={() => setConfirming(true)}>Remove…</button>
-              ) : (
-                <span className="setting-detail">Uses your Chrome sign-in</span>
+              {count > 1 && (
+                <>
+                  <span className="field-name">Order</span>
+                  <span className="order">
+                    <IconButton label="Move up" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={14} /></IconButton>
+                    <IconButton label="Move down" disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown size={14} /></IconButton>
+                  </span>
+                </>
               )}
+              <span className="account-edit-end">
+                {account.status === "reconnect" && <button type="button" className="text-btn" onClick={onReconnect}>Sign in again</button>}
+                {canRemove ? (
+                  <button type="button" className="text-btn remove-btn" onClick={() => setConfirming(true)}>Remove…</button>
+                ) : (
+                  <span className="setting-detail">Uses your Chrome sign-in</span>
+                )}
+              </span>
             </div>
           )}
         </div>
