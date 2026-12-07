@@ -179,13 +179,16 @@
 .secondary-btn:hover { background: var(--hover); }
 
 /* ---------- Header, tabs, sorting bar ---------- */
-.head { display: flex; align-items: center; justify-content: space-between; flex: none; height: 44px; padding: 4px 8px 0 16px; background: var(--chrome); }
+.head { display: flex; align-items: center; justify-content: space-between; flex: none; height: 42px; padding: 4px 8px 0 16px; background: var(--chrome); }
 .head-title { font-size: 15px; font-weight: 650; letter-spacing: -0.005em; }
 .head-count { margin-left: 4px; color: var(--ink-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .head-actions { display: flex; gap: 2px; }
 
 .tabs { flex: none; background: var(--chrome); }
-.tabs-track { display: flex; align-items: center; gap: 2px; padding: 0 8px 8px 10px; overflow-x: auto; scrollbar-width: none; }
+/* The row scrolls sideways, which also clips anything drawn outside it vertically: leave 2px for the selected
+   tab's ring and draw focus rings inside the tab. */
+.tabs-track { display: flex; align-items: center; gap: 2px; padding: 2px 8px 8px 10px; overflow-x: auto; scrollbar-width: none; }
+.tabs-track :focus-visible { outline-offset: -2px; }
 .tabs-track::-webkit-scrollbar { display: none; }
 .tab {
   display: inline-flex;

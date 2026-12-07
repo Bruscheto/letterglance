@@ -1,0 +1,133 @@
+/** Domain types shared by the popup, the background worker, the sign-in pages and both mail sources. */
+
+export type AccountColor = "blue" | "green" | "amber" | "violet";
+
+/** An account as stored. "primary" is the Chrome profile account; added accounts use their address as id. */
+export interface Account {
+  id: string;
+  email: string;
+  label: string;
+  color: AccountColor;
+  badge: boolean;
+  notify: boolean;
+}
+
+export type AccountStatus = "ok" | "reconnect";
+
+export interface AccountView extends Account {
+  status: AccountStatus;
+  unread: number;
+}
+
+export interface Sender {
+  name: string;
+  email: string;
+}
+
+export interface Segment {
+  text: string;
+  href?: string;
+}
+
+/** Sample mail uses plain strings; Gmail bodies arrive as text and link segments. */
+export type Paragraph = string | Segment[];
+
+export interface Message {
+  id: string;
+  threadId?: string;
+  accountId: string;
+  from: Sender;
+  subject: string;
+  snippet: string;
+  receivedAt: number;
+  attachment?: string;
+  automated?: boolean;
+  body?: Paragraph[];
+}
+
+export type SizeId = "small" | "medium" | "large" | "xlarge";
+export type Theme = "system" | "light" | "dark";
+export type BadgeMode = "all" | "people" | "off";
+export type NotifyMode = "all" | "people" | "off";
+
+export interface Settings {
+  size: SizeId;
+  theme: Theme;
+  badge: BadgeMode;
+  notify: NotifyMode;
+  markOnOpen: boolean;
+  seenHint: boolean;
+}
+
+export type SnoozeOptionId = "later" | "tomorrow" | "weekend" | "next-week";
+
+export interface SnoozeOption {
+  id: SnoozeOptionId;
+  label: string;
+  until: number;
+}
+
+export type SigninChoice = "profile" | "other";
+
+export interface Toast {
+  key: number;
+  label: string;
+  /** Info toasts confirm something; the rest offer Undo. */
+  info?: boolean;
+}
+
+export type MailStatus = "unconfigured" | "onboarding" | "connecting" | "loading" | "ready";
+
+export interface AuthState {
+  choice: SigninChoice;
+  error: string | null;
+}
+
+export interface Capabilities {
+  archive: boolean;
+  snooze: boolean;
+  body: boolean;
+  removePrimary: boolean;
+}
+
+export interface MailActions {
+  connect(choice?: SigninChoice): void;
+  cancelConnect(): void;
+  refresh(): void;
+  retry(): void;
+  markRead(ids: string[]): void;
+  archive(ids: string[]): void;
+  snooze(ids: string[], optionId: SnoozeOptionId): void;
+  undo(): void;
+  dismissToast(): void;
+  markSeen(id: string): void;
+  receive(): void;
+  addAccount(): void;
+  reconnect(id: string): void;
+  updateAccount(id: string, patch: Partial<Account>): void;
+  moveAccount(id: string, delta: number): void;
+  removeAccount(id: string): void;
+  updateSettings(patch: Partial<Settings>): void;
+  loadBody?(message: Message): Promise<Paragraph[]>;
+}
+
+/** Everything the popup needs. The sample-mail prototype and real Gmail both produce this. */
+export interface MailSource {
+  source: "mock" | "gmail";
+  status: MailStatus;
+  auth: AuthState;
+  offline: boolean;
+  refreshing: boolean;
+  error: string | null;
+  accounts: AccountView[];
+  messages: Message[];
+  total: number;
+  hasMore: boolean;
+  lastChecked: number;
+  freshIds: string[];
+  canReceive: boolean;
+  toast: Toast | null;
+  settings: Settings;
+  capabilities: Capabilities;
+  actions: MailActions;
+}

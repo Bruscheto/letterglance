@@ -82,8 +82,8 @@ globalThis.chrome = {
   tabs: { create: async () => {} },
 };
 
-const { checkMail, markReadFromNotification, wakeSnoozed } = await import("../src/extension/checker.js");
-const { addSnooze } = await import("../src/extension/storage.js");
+const { checkMail, markReadFromNotification, wakeSnoozed } = await import("../src/extension/checker.ts");
+const { addSnooze } = await import("../src/shared/store.ts");
 
 const ACCOUNTS = [
   { id: "primary", label: "Personal", email: "me@gmail.com", badge: true, notify: true },

@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SIZES, compactCount, defaultLabel, fullCount, gmailUrl, sizeStyle, snoozeOptions, stepSize } from "../../src/shared/model.ts";
+import { badgeCount, badgeText } from "../../src/shared/badge.ts";
+import { groupLabel, shortTime } from "../../src/shared/time.ts";
+
+const at = (iso: string) => new Date(iso);
+const summary = (now: Date) => snoozeOptions(now).map((o) => [o.label, new Date(o.until).toString().slice(0, 21)]);
+
+test("snooze times on a Monday morning", () => {
+  assert.deepEqual(summary(at("2026-12-07T09:30:00")), [
+    ["Later today", "Mon Dec 07 2026 18:00"],
+    ["Tomorrow", "Tue Dec 08 2026 08:00"],
+    ["This weekend", "Sat Dec 12 2026 09:00"],
+    ["Next week", "Mon Dec 14 2026 08:00"],
+  ]);
+});
+
+test("late in the day 'Later today' becomes 'In 3 hours'; on weekends it is next weekend", () => {
+  const evening = snoozeOptions(at("2026-12-11T17:30:00"))[0];
+  assert.equal(evening.label, "In 3 hours");
+  assert.equal(evening.until - at("2026-12-11T17:30:00").getTime(), 3 * 3_600_000);
+  const saturday = snoozeOptions(at("2026-12-12T10:00:00"))[2];
+  assert.deepEqual([saturday.label, new Date(saturday.until).getDate()], ["Next weekend", 19]);
+});
+
+test("every popup size fits Chrome's 600px popup limit, and stepping stops at the ends", () => {
+  for (const size of SIZES) {
+    const { zoom, height = 0 } = sizeStyle(size.id);
+    assert.ok(height * zoom <= 600, `${size.id} is ${height * zoom}px tall`);
+  }
+  assert.equal(stepSize("small", -1), "small");
+  assert.equal(stepSize("xlarge", 1), "xlarge");
+  assert.equal(stepSize("medium", 1), "large");
+});
+
+test("account names and Gmail links", () => {
+  assert.equal(defaultLabel("alex.rivera@gmail.com"), "alex.rivera");
+  assert.equal(defaultLabel("zq@nyu.edu"), "Nyu");
+  assert.equal(defaultLabel(""), "Chrome account");
+  assert.equal(gmailUrl({ email: "a@b.com" }, { threadId: "t1" }), "https://mail.google.com/mail/u/?authuser=a%40b.com#inbox/t1");
+  assert.equal(gmailUrl(null, null), "https://mail.google.com/mail/u/#inbox");
+});
+
+test("badge counts respect the mode and per-account opt-out", () => {
+  const rows = [
+    { account: { badge: true }, unread: 12, people: 3 },
+    { account: { badge: false }, unread: 5, people: 5 },
+  ];
+  assert.equal(badgeCount({ badge: "all" }, rows), 12);
+  assert.equal(badgeCount({ badge: "people" }, rows), 3);
+  assert.equal(badgeCount({ badge: "off" }, rows), 0);
+  assert.equal(badgeText(0), "");
+  assert.equal(badgeText(140), "99+");
+});
+
+test("rows from today and yesterday show the time; older ones show the day", () => {
+  const now = at("2026-12-07T09:00:00").getTime();
+  assert.equal(groupLabel(at("2026-12-06T23:00:00").getTime(), now), "Yesterday");
+  assert.equal(shortTime(at("2026-12-06T23:00:00").getTime(), now), "11:00 PM");
+  assert.equal(shortTime(at("2026-12-03T10:00:00").getTime(), now), "Thu");
+  assert.equal(shortTime(at("2026-11-20T10:00:00").getTime(), now), "Nov 20");
+});
+
+test("large unread counts stay short in tabs and exact in the header, never rounded up", () => {
+  assert.deepEqual([0, 42, 999, 1000, 2787, 6563, 9999, 12_480, 999_999, 1_250_000].map(compactCount),
+    ["0", "42", "999", "1k", "2.7k", "6.5k", "9.9k", "12k", "999k", "1.2M"]);
+  assert.equal(fullCount(6563), "6,563");
+});

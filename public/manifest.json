@@ -14,7 +14,6 @@
   },
   "permissions": [
     "identity",
-    "identity.email",
     "storage",
     "alarms",
     "notifications"

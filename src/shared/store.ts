@@ -1,0 +1,255 @@
+/**
+ * The single source of truth for state shared by the popup, the background worker and the sign-in pages.
+ *
+ * What is kept where:
+ * - chrome.storage.local (on disk): account addresses and names, settings, snooze times, sign-in progress and
+ *   the ids of messages already notified. No message content.
+ * - chrome.storage.session (memory, cleared when the browser closes): inbox snapshots with senders, subjects
+ *   and previews, and OAuth tokens (gmail/auth.ts).
+ */
+import { ACCOUNT_COLORS, DEFAULT_SETTINGS, defaultLabel } from "./model.ts";
+import type { Account, AccountColor, Message, Settings, SigninChoice } from "./types.ts";
+
+/** Only ids and the wake time: the reminder fetches the sender and subject from Gmail when it fires. */
+export interface SnoozeEntry {
+  accountId: string;
+  threadId?: string;
+  until: number;
+}
+
+/** Unread message ids the worker has already seen per account, so only genuinely new mail notifies. */
+export type KnownByAccount = Record<string, Record<string, { automated: boolean }>>;
+
+export interface SigninState {
+  startedAt: number;
+  choice: SigninChoice;
+  error: string | null;
+}
+
+export interface InboxSnapshot {
+  email: string;
+  total: number;
+  messages: Message[];
+  updated: number;
+}
+
+export interface SharedState {
+  accounts: Account[];
+  settings: Settings;
+  snoozed: Record<string, SnoozeEntry>;
+  known: KnownByAccount;
+  signin: SigninState;
+}
+
+const FIELD_KEYS: Record<keyof SharedState, string> = {
+  accounts: "lg:accounts",
+  settings: "lg:settings",
+  snoozed: "lg:snoozed",
+  known: "lg:known",
+  signin: "lg:signin",
+};
+const MIGRATED_KEY = "lg:migrated";
+
+/** True when a chrome.storage change touches any of these shared fields. */
+export function touchesShared(changes: Record<string, unknown>, fields: (keyof SharedState)[]): boolean {
+  return fields.some((field) => FIELD_KEYS[field] in changes);
+}
+export const inboxKey = (accountId: string): string => "lg:inbox:" + accountId;
+
+export const PRIMARY_ID = "primary";
+const DEFAULT_SIGNIN: SigninState = { startedAt: 0, choice: "profile", error: null };
+
+function primaryAccount(): Account {
+  return { id: PRIMARY_ID, email: "", label: defaultLabel(""), color: ACCOUNT_COLORS[0], badge: true, notify: true };
+}
+
+function withDefaults(field: keyof SharedState, value: unknown): SharedState[keyof SharedState] {
+  switch (field) {
+    case "accounts":
+      return Array.isArray(value) && value.length ? (value as Account[]) : [primaryAccount()];
+    case "settings":
+      return { ...DEFAULT_SETTINGS, ...(value as Partial<Settings> | undefined) };
+    case "signin":
+      return { ...DEFAULT_SIGNIN, ...(value as Partial<SigninState> | undefined) };
+    default:
+      return (value as Record<string, never> | undefined) ?? {};
+  }
+}
+
+const FIELDS = Object.keys(FIELD_KEYS) as (keyof SharedState)[];
+
+export async function readShared(): Promise<SharedState> {
+  const data = await chrome.storage.local.get(Object.values(FIELD_KEYS));
+  return Object.fromEntries(FIELDS.map((field) => [field, withDefaults(field, data[FIELD_KEYS[field]])])) as unknown as SharedState;
+}
+
+export function saveShared(patch: Partial<SharedState>): Promise<void> {
+  const entries = Object.entries(patch).map(([field, value]) => [FIELD_KEYS[field as keyof SharedState], value]);
+  return chrome.storage.local.set(Object.fromEntries(entries));
+}
+
+/** Read-modify-write of one field. Contexts rarely write the same field at once, so last write wins is acceptable. */
+export async function updateShared<K extends keyof SharedState>(field: K, change: (value: SharedState[K]) => SharedState[K]): Promise<SharedState[K]> {
+  const current = (await readShared())[field];
+  const next = change(current);
+  await saveShared({ [field]: next } as Partial<SharedState>);
+  return next;
+}
+
+/** Calls back with the fields that changed, in any extension context. Returns an unsubscribe function. */
+export function subscribeShared(onChange: (changed: Partial<SharedState>) => void): () => void {
+  const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if (area !== "local") return;
+    const changed = FIELDS.filter((field) => FIELD_KEYS[field] in changes)
+      .map((field) => [field, withDefaults(field, changes[FIELD_KEYS[field]].newValue)]);
+    if (changed.length) onChange(Object.fromEntries(changed) as Partial<SharedState>);
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
+}
+
+// ---- Account list: pure changes, so the rules are testable without Chrome. ----
+
+const sameEmail = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+function nextColor(accounts: Account[]): AccountColor {
+  return ACCOUNT_COLORS.find((color) => !accounts.some((a) => a.color === color)) ?? ACCOUNT_COLORS[accounts.length % ACCOUNT_COLORS.length];
+}
+
+/** Adds an account by address; a duplicate of an existing account (including the Chrome one) is ignored. */
+export function withAddedAccount(accounts: Account[], email: string): Account[] {
+  if (accounts.some((a) => sameEmail(a.email, email))) return accounts;
+  return [...accounts, { id: email, email, label: defaultLabel(email), color: nextColor(accounts), badge: true, notify: true }];
+}
+
+export function withoutAccount(accounts: Account[], id: string): Account[] {
+  return id === PRIMARY_ID ? accounts : accounts.filter((a) => a.id !== id);
+}
+
+export function withAccountPatch(accounts: Account[], id: string, patch: Partial<Account>): Account[] {
+  const { id: ignoredId, email: ignoredEmail, ...editable } = patch;
+  return accounts.map((a) => (a.id === id ? { ...a, ...editable } : a));
+}
+
+export function withAccountMoved(accounts: Account[], id: string, delta: number): Account[] {
+  const from = accounts.findIndex((a) => a.id === id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= accounts.length) return accounts;
+  const without = accounts.filter((a) => a.id !== id);
+  return [...without.slice(0, to), accounts[from], ...without.slice(to)];
+}
+
+/** Records the Chrome account's address once known, and drops an added copy of the same account. */
+export function withPrimaryEmail(accounts: Account[], email: string): Account[] {
+  return accounts
+    .filter((a) => a.id === PRIMARY_ID || !sameEmail(a.email, email))
+    .map((a) => {
+      if (a.id !== PRIMARY_ID || a.email === email) return a;
+      const keepLabel = a.label && a.label !== defaultLabel(a.email);
+      return { ...a, email, label: keepLabel ? a.label : defaultLabel(email) };
+    });
+}
+
+// ---- Inbox snapshots: kept in memory per account so the popup opens with mail already on screen. ----
+
+export async function readInbox(accountId: string): Promise<InboxSnapshot | null> {
+  const key = inboxKey(accountId);
+  return ((await chrome.storage.session.get(key))[key] as InboxSnapshot | undefined) ?? null;
+}
+
+export function writeInbox(accountId: string, snapshot: InboxSnapshot): Promise<void> {
+  return chrome.storage.session.set({ [inboxKey(accountId)]: snapshot });
+}
+
+export function removeInbox(accountId: string): Promise<void> {
+  return chrome.storage.session.remove(inboxKey(accountId));
+}
+
+/** Removes message content that older versions kept on disk (inbox snapshots, snoozed subjects and senders). */
+export async function dropStoredMailContent(): Promise<void> {
+  const everything = await chrome.storage.local.get(null);
+  const snapshots = Object.keys(everything).filter((key) => key.startsWith("lg:inbox:"));
+  if (snapshots.length) await chrome.storage.local.remove(snapshots);
+  const snoozed = everything[FIELD_KEYS.snoozed] as Record<string, SnoozeEntry & Record<string, unknown>> | undefined;
+  if (snoozed && Object.values(snoozed).some((entry) => "subject" in entry || "from" in entry)) {
+    const idsOnly = Object.fromEntries(Object.entries(snoozed).map(([id, { accountId, threadId, until }]) => [id, { accountId, threadId, until }]));
+    await saveShared({ snoozed: idsOnly });
+  }
+}
+
+// ---- Snooze: mail stays unread in Gmail; Letterglance hides it until an alarm brings it back. ----
+
+const snoozeAlarm = (messageId: string): string => "snooze:" + messageId;
+export const snoozedIdFromAlarm = (name: string): string | null => (name.startsWith("snooze:") ? name.slice("snooze:".length) : null);
+
+export async function addSnooze(message: Pick<Message, "id" | "accountId" | "threadId">, until: number): Promise<void> {
+  const entry: SnoozeEntry = { accountId: message.accountId, threadId: message.threadId, until };
+  await updateShared("snoozed", (snoozed) => ({ ...snoozed, [message.id]: entry }));
+  await chrome.alarms.create(snoozeAlarm(message.id), { when: until });
+}
+
+export async function removeSnooze(messageId: string): Promise<SnoozeEntry | undefined> {
+  let removed: SnoozeEntry | undefined;
+  await updateShared("snoozed", (snoozed) => {
+    const { [messageId]: entry, ...rest } = snoozed;
+    removed = entry;
+    return rest;
+  });
+  await chrome.alarms.clear(snoozeAlarm(messageId));
+  return removed;
+}
+
+// ---- One-time move from the popup's old localStorage keys (only the popup can read them). ----
+
+const LEGACY_KEYS = ["accountMeta", "settings", "primaryEmail", "signinStartedAt", "signinChoice", "signinError", "selectedInbox", "webClientId"];
+const LEGACY_PREFIXES = ["account:", "inbox:"];
+
+interface LegacyMeta {
+  label?: string;
+  color?: string;
+  order?: number;
+  badge?: boolean;
+  notify?: boolean;
+}
+
+function parseLegacy<T>(storage: Storage, key: string): T | null {
+  try {
+    return JSON.parse(storage.getItem(key) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+}
+
+export function legacyAccounts(storage: Storage): Account[] {
+  const keys = Object.keys(storage);
+  const primaryEmail = storage.getItem("primaryEmail") || parseLegacy<{ email?: string }>(storage, "inbox:primary")?.email || "";
+  const meta = parseLegacy<Record<string, LegacyMeta>>(storage, "accountMeta") ?? {};
+  const added = keys.filter((k) => k.startsWith("account:")).map((k) => k.slice("account:".length))
+    .filter((email) => !sameEmail(email, primaryEmail));
+  return [PRIMARY_ID, ...added]
+    .map((id, index) => {
+      const m = meta[id] ?? {};
+      const email = id === PRIMARY_ID ? primaryEmail : id;
+      const color = ACCOUNT_COLORS.find((c) => c === m.color) ?? ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
+      const account: Account = { id, email, label: m.label || defaultLabel(email), color, badge: m.badge !== false, notify: m.notify !== false };
+      return { account, order: m.order ?? index };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map(({ account }) => account);
+}
+
+export async function migrateLegacyStorage(storage: Storage = localStorage): Promise<void> {
+  await dropStoredMailContent();
+  if ((await chrome.storage.local.get(MIGRATED_KEY))[MIGRATED_KEY]) return;
+  const hasLegacy = Object.keys(storage).some((k) => LEGACY_KEYS.includes(k) || LEGACY_PREFIXES.some((p) => k.startsWith(p)));
+  if (hasLegacy) {
+    await saveShared({
+      accounts: legacyAccounts(storage),
+      settings: { ...DEFAULT_SETTINGS, ...parseLegacy<Partial<Settings>>(storage, "settings") },
+    });
+  }
+  await chrome.storage.local.set({ [MIGRATED_KEY]: true });
+  Object.keys(storage)
+    .filter((k) => LEGACY_KEYS.includes(k) || LEGACY_PREFIXES.some((p) => k.startsWith(p)))
+    .forEach((k) => storage.removeItem(k));
+}

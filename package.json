@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:extension": "node --test tests/background.test.mjs",
-    "test": "npm run test:extension && npm run test:sites"
+    "test": "npm run typecheck && npm run test:unit && npm run test:extension && npm run test:sites",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:unit": "node --test tests/unit/*.test.ts",
+    "package:store": "node scripts/package-store.mjs"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
@@ -18,5 +21,12 @@
     "react": "19.2.0",
     "react-dom": "19.2.0",
     "vite": "6.4.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.0.2"
   }
 }

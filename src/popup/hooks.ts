@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from "react";
+
+type Bindings = Record<string, (event: KeyboardEvent) => void>;
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+/**
+ * Binds single-key shortcuts while `enabled`. Keys are matched on `event.key` lower-cased; "mod+z" matches
+ * Cmd/Ctrl+Z. Keys typed into fields are ignored.
+ */
+export function useShortcuts(bindings: Bindings, enabled = true): void {
+  const latest = useRef(bindings);
+  latest.current = bindings;
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    function onKey(event: KeyboardEvent) {
+      if (isTyping(event.target) || event.altKey) return;
+      const mod = event.metaKey || event.ctrlKey;
+      const key = (mod ? "mod+" : "") + event.key.toLowerCase();
+      if (mod && key !== "mod+z") return;
+      const handler = latest.current[key];
+      if (!handler) return;
+      event.preventDefault();
+      handler(event);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled]);
+}
+
+/** The current time, refreshed on an interval so "Checked 2 min ago" stays true. */
+export function useNow(interval = 30_000): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), interval);
+    return () => clearInterval(timer);
+  }, [interval]);
+  return now;
+}
+
+/** Dismisses a toast after a delay; Undo toasts stay longer than confirmations. */
+export function useToastTimeout(toast: { key: number; info?: boolean } | null, dismiss: () => void, undoMs: number, noticeMs: number): void {
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(dismiss, toast.info ? noticeMs : undoMs);
+    return () => clearTimeout(timer);
+  }, [toast, dismiss, undoMs, noticeMs]);
+}
