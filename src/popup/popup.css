@@ -227,38 +227,39 @@
 .hint .icon-btn { width: 24px; height: 24px; }
 
 /* ---------- Message list ---------- */
-.group-label { position: sticky; top: 0; z-index: 2; padding: 14px 16px 6px; background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.group-label { position: sticky; top: 0; z-index: 2; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--chrome); color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .rows { list-style: none; padding: 0; }
 
 .row { position: relative; }
-.row + .row::after { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: 1px; background: var(--line); }
-.row-main { position: relative; display: block; width: 100%; padding: 12px 16px 13px; border: 0; background: transparent; text-align: left; }
-.row-main::before { content: ""; position: absolute; top: 13px; bottom: 13px; left: 0; width: 3px; border-radius: 0 2px 2px 0; background: var(--acc, transparent); }
+.row + .row::after { content: ""; position: absolute; top: 0; right: 16px; left: 16px; height: 1px; background: var(--line); }
+.row-main { position: relative; display: block; width: 100%; padding: 9px 16px 10px; border: 0; background: transparent; text-align: left; }
 .row:hover .row-main, .row.is-active .row-main, .row.has-menu .row-main { background: var(--hover); }
 .row-main:focus-visible { outline-offset: -2px; border-radius: 0; }
 .row-text { display: grid; gap: 2px; min-width: 0; line-height: 1.35; }
 .row-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.sender { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 650; }
+.sender { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 12.5px; font-weight: 500; }
+.row-top .swatch { width: 6px; height: 6px; align-self: center; }
 .clip { flex: none; align-self: center; color: var(--ink-3); }
 .row time { flex: none; margin-left: auto; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .subject, .snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subject { font-size: 13.5px; }
+.subject { font-size: 13.5px; font-weight: 650; }
 .snippet { margin-top: 1px; color: var(--ink-3); font-size: 12.5px; }
 
 .row-actions {
   position: absolute;
-  top: 8px;
+  top: 3px;
   right: 10px;
   display: flex;
   gap: 2px;
-  padding-left: 20px;
-  background: linear-gradient(to right, transparent, var(--hover) 18px);
+  background: var(--hover);
+  border-radius: 6px;
   opacity: 0;
   pointer-events: none;
 }
 .row-actions .icon-btn:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .row:hover .row-actions, .row.is-active .row-actions, .row.has-menu .row-actions, .row:focus-within .row-actions { opacity: 1; pointer-events: auto; }
-.row:hover time, .row.is-active time, .row.has-menu time, .row:focus-within time { visibility: hidden; }
+.row:is(:hover, .is-active, .has-menu, :focus-within) .row-top { padding-right: 86px; }
+.row:is(:hover, .is-active, .has-menu, :focus-within) time { display: none; }
 
 .row.is-fresh .row-main { background: color-mix(in oklab, var(--acc, var(--ink-3)) 7%, var(--surface)); animation: lg-fresh 1.6s ease-out; }
 .row.is-fresh:hover .row-main, .row.is-fresh.is-active .row-main { background: var(--hover); }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Archive, Check, Clock, Paperclip, Plus, X } from "@phosphor-icons/react";
-import { IconButton, Kbd, SnoozeMenu } from "./ui.tsx";
+import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
 import type { RowAction } from "./useInboxNavigation.ts";
 import { groupLabel, shortTime } from "../shared/time.ts";
 import type { GroupLabel } from "../shared/time.ts";
@@ -33,7 +33,7 @@ type OnAct = (kind: RowAction, id: string, option?: SnoozeOptionId) => void;
 interface MessageRowProps {
   message: Message;
   account: AccountView | undefined;
-  showEdge: boolean;
+  showAccount: boolean;
   active: boolean;
   fresh: boolean;
   now: number;
@@ -46,7 +46,7 @@ interface MessageRowProps {
   onLeave: () => void;
 }
 
-function MessageRow({ message, account, showEdge, active, fresh, now, capabilities, snoozeOpen, onOpen, onAct, onSnoozeMenu, onHover, onLeave }: MessageRowProps) {
+function MessageRow({ message, account, showAccount, active, fresh, now, capabilities, snoozeOpen, onOpen, onAct, onSnoozeMenu, onHover, onLeave }: MessageRowProps) {
   const ref = useRef<HTMLLIElement>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -61,13 +61,14 @@ function MessageRow({ message, account, showEdge, active, fresh, now, capabiliti
 
   const classes = ["row", active && "is-active", fresh && "is-fresh", leaving && "is-leaving", snoozeOpen && "has-menu"];
   return (
-    <li ref={ref} className={classes.filter(Boolean).join(" ")} data-color={showEdge ? account?.color : undefined}
+    <li ref={ref} className={classes.filter(Boolean).join(" ")} data-color={showAccount ? account?.color : undefined}
       onPointerEnter={onHover} onPointerLeave={onLeave}>
       <button type="button" className="row-main" onClick={() => onOpen(message)}
         aria-label={`${message.from.name}: ${message.subject}${account ? `, in ${account.label}` : ""}`}>
         <span className="row-text">
           <span className="row-top">
-            <span className="sender">{message.from.name}</span>
+            {showAccount && account && <Swatch color={account.color} />}
+            <span className="sender" title={showAccount ? account?.label : undefined}>{message.from.name}</span>
             {fresh && <span className="new-tag">New</span>}
             {message.attachment && <Paperclip size={12} className="clip" aria-label="Has attachment" />}
             <time dateTime={new Date(message.receivedAt).toISOString()}>{shortTime(message.receivedAt, now)}</time>
@@ -121,7 +122,7 @@ export function MessageList({ messages, accountById, filter, cursorId, snoozeFor
     <>
       {showHint && (
         <div className="hint" role="note">
-          <p>Point at a message to mark it read, or press <Kbd>?</Kbd> to see keyboard shortcuts.</p>
+          <p>Hover for actions or press <Kbd>?</Kbd> for shortcuts.</p>
           <IconButton label="Hide tip" onClick={onDismissHint}><X size={13} /></IconButton>
         </div>
       )}
@@ -134,7 +135,7 @@ export function MessageList({ messages, accountById, filter, cursorId, snoozeFor
                 key={message.id}
                 message={message}
                 account={accountById[message.accountId]}
-                showEdge={filter === "all" && !singleAccount}
+                showAccount={filter === "all" && !singleAccount}
                 active={cursorId === message.id}
                 fresh={freshIds.includes(message.id)}
                 now={now}
