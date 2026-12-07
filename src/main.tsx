@@ -6,7 +6,7 @@ import "./styles.css";
 // The extension popup and the web prototype share the popup UI but load only their own data source. The store
 // build sets VITE_TARGET=extension, which removes the prototype from the bundle entirely.
 const isExtension =
-  import.meta.env.VITE_TARGET !== "demo" &&
+  import.meta.env.MODE !== "demo" &&
   (import.meta.env.VITE_TARGET === "extension" || location.protocol === "chrome-extension:");
 // The popup's code and its saved state load in parallel, so the first frame already shows the inbox.
 const Root = isExtension
