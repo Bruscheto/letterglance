@@ -18,7 +18,7 @@ export function Header({ total, refreshing, loading, onRefresh, onSettings }: He
   return (
     <header className="head">
       <h1 className="head-title">
-        Inbox {!loading && <span className="head-count">{fullCount(total)}</span>}
+        Inbox {!loading && total > 0 && <span className="head-count">{fullCount(total)}</span>}
       </h1>
       <div className="head-actions">
         <IconButton label="Check for new mail" className={refreshing ? "is-spinning" : ""} disabled={refreshing || loading} onClick={onRefresh}>
@@ -34,7 +34,7 @@ export function Header({ total, refreshing, loading, onRefresh, onSettings }: He
 function SortingBar({ accounts, filter }: { accounts: AccountView[]; filter: string }) {
   const total = accounts.reduce((sum, a) => sum + a.unread, 0);
   return (
-    <div className="sorting-bar" aria-hidden="true">
+    <div className={total ? "sorting-bar" : "sorting-bar is-empty"} aria-hidden="true">
       {accounts.map((account) => (
         <span key={account.id} data-color={account.color}
           className={filter === "all" || filter === account.id ? "is-on" : ""}
@@ -60,7 +60,7 @@ export function AccountTabs({ accounts, filter, total, loading, onFilter, onAdd 
       <div className="tabs-track" role="tablist">
         <button type="button" role="tab" aria-selected={filter === "all"} className="tab" onClick={() => onFilter("all")}
           title={loading ? undefined : `${fullCount(total)} unread`}>
-          All {!loading && <span className="tab-count">{compactCount(total)}</span>}
+          All {!loading && total > 0 && <span className="tab-count">{compactCount(total)}</span>}
         </button>
         {accounts.map((account) => (
           <button key={account.id} type="button" role="tab" aria-selected={filter === account.id} className="tab" onClick={() => onFilter(account.id)}
@@ -70,7 +70,7 @@ export function AccountTabs({ accounts, filter, total, loading, onFilter, onAdd 
             {account.status === "reconnect" ? (
               <WarningCircle size={13} weight="fill" className="tab-warn" aria-label="Needs sign-in" />
             ) : (
-              !loading && <span className="tab-count">{compactCount(account.unread)}</span>
+              !loading && account.unread > 0 && <span className="tab-count">{compactCount(account.unread)}</span>
             )}
           </button>
         ))}
