@@ -1,0 +1,255 @@
+:root {
+  --gutter: 24px;
+  --account-column: 88px;
+  --section-rule: #dedfd7;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #303632;
+  background: #efeee9;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+#root {
+  width: min(100%, 448px);
+}
+main {
+  padding: var(--gutter) var(--gutter) 0;
+  background: #fffefa;
+  border: 1px solid #e4e7e3;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px #252e2608;
+}
+header,
+.account,
+article,
+footer a,
+.mark,
+.icon,
+.notice {
+  display: flex;
+  align-items: center;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+header {
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 20px;
+}
+h1 {
+  font:
+    normal 44px/48px Georgia,
+    serif;
+  letter-spacing: -2px;
+}
+.total {
+  font-size: 13px;
+  color: #5e655d;
+  font-variant-numeric: tabular-nums;
+}
+section {
+  display: grid;
+  grid-template-columns: var(--account-column) minmax(0, 1fr);
+  gap: 12px;
+  border-top: 1px solid var(--section-rule);
+  padding: 8px 0;
+}
+.account {
+  align-self: start;
+  flex-wrap: wrap;
+  align-content: start;
+  column-gap: 4px;
+  padding-top: 8px;
+  color: #485149;
+}
+.icon {
+  width: 100%;
+  height: 20px;
+  margin-bottom: 4px;
+}
+.Work {
+  color: #58705c;
+}
+.Personal {
+  color: #947156;
+}
+h2,
+.count {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.count {
+  color: #667166;
+}
+article {
+  position: relative;
+  gap: 8px;
+  padding: 8px 0;
+  min-height: 56px;
+  border-radius: 4px;
+}
+article + article::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: #eceee7;
+}
+article:hover,
+article:focus-within {
+  background: #f7f8f6;
+}
+.message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message strong,
+.message small {
+  display: block;
+}
+.message strong {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 530;
+  letter-spacing: -0.2px;
+}
+.message small,
+time,
+.empty,
+footer a {
+  color: #677069;
+}
+.message small {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+}
+time {
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button,
+a {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+.mark {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: #788279;
+}
+.mark:hover {
+  background: #e8ede7;
+  color: #3b5141;
+}
+.empty {
+  font-size: 13px;
+  padding-block: 16px;
+}
+.notice {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #f1f5ef;
+  font-size: 12px;
+}
+.notice button {
+  border: none;
+  background: transparent;
+  padding: 4px 8px;
+  color: #405e49;
+  text-decoration: underline;
+}
+footer {
+  border-top: 1px solid var(--section-rule);
+}
+footer a {
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 0;
+  font-size: 13px;
+  text-decoration: none;
+}
+footer a:hover {
+  color: #293e2f;
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 2px solid #67816b;
+  outline-offset: 1px;
+}
+@media (max-width: 440px) {
+  body {
+    padding: 0;
+    align-items: start;
+    background: #fffefa;
+  }
+  #root {
+    width: 100%;
+  }
+  main {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mark {
+    position: absolute;
+    right: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  article:hover .mark,
+  article:focus-within .mark {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  article:hover time,
+  article:focus-within time {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark,
+  time,
+  article {
+    transition:
+      opacity 140ms ease,
+      background-color 140ms ease;
+  }
+}
+@media (max-width: 365px) {
+  :root {
+    --gutter: 16px;
+    --account-column: 64px;
+  }
+}
