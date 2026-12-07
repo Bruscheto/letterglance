@@ -6,12 +6,16 @@ import react from "@vitejs/plugin-react";
 const extensionOnly = process.env.VITE_TARGET === "extension";
 const extensionPages = { main: "index.html", signin: "signin.html", addAccount: "add-account.html", background: "src/extension/background.ts" };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  ...(mode === "demo" && {
+    base: "./",
+    define: { "import.meta.env.VITE_TARGET": JSON.stringify("demo") },
+  }),
   build: {
-    outDir: "dist/client",
+    outDir: mode === "demo" ? "dist/demo" : "dist/client",
     rollupOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.
-      input: extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
+      input: mode === "demo" ? "index.html" : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
       output: {
         entryFileNames: (chunk) => (chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js"),
       },
@@ -28,4 +32,4 @@ export default defineConfig({
     },
   },
   plugins: [react()],
-});
+}));

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && node scripts/package-extension.mjs && node scripts/prepare-sites-build.mjs",
+    "build:demo": "vite build --mode demo",
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:extension": "node --test tests/background.test.mjs",
