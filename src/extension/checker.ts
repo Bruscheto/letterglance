@@ -1,10 +1,10 @@
 /** Background mail checks: badge, notifications and snooze wake-ups. Runs in the service worker (no DOM). */
-import { GmailError, changeRead, isAutomated, listUnread, loadCounts, loadMessage } from "../gmail/client.ts";
-import type { LoadedMessage } from "../gmail/client.ts";
+import { GmailError, changeRead, isAutomated, loadCounts, loadInbox, loadMessage } from "../gmail/client.ts";
+import type { Inbox, LoadedMessage } from "../gmail/client.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { gmailUrl } from "../shared/model.ts";
-import { readShared, removeSnooze, saveShared } from "../shared/store.ts";
+import { readInbox, readShared, removeSnooze, saveShared, writeInbox } from "../shared/store.ts";
 import type { KnownByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, Settings } from "../shared/types.ts";
 
@@ -26,30 +26,31 @@ interface AccountCheck extends BadgeRow {
   arrived: LoadedMessage[];
 }
 
-async function checkAccount(account: Account, known: KnownByAccount[string] | undefined, snoozed: Record<string, SnoozeEntry>): Promise<AccountCheck> {
-  const counts = await loadCounts(account.id);
-  let ids: string[] = [];
-  let details: LoadedMessage[] = [];
+/** Loads the inbox and keeps it as the popup's snapshot, so the popup opens with mail no older than one check. */
+async function loadAndCache(accountId: string): Promise<Inbox> {
   try {
-    ids = (await listUnread(account.id)).map((m) => m.id);
-    const unknown = known ? ids.filter((id) => !known[id]) : ids;
-    details = await Promise.all(unknown.map((id) => loadMessage(id, account.id)));
+    const inbox = await loadInbox(accountId, await readInbox(accountId));
+    await writeInbox(accountId, { ...inbox, updated: Date.now() });
+    return inbox;
   } catch (error) {
-    // With only the gmail.labels scope Gmail refuses message reads; the counts above still drive the badge.
+    // With only the gmail.labels scope Gmail refuses message reads; the counts still drive the badge.
     if (!(error instanceof GmailError && error.status === FORBIDDEN)) throw error;
+    return { email: "", total: (await loadCounts(accountId)).unread, messages: [] };
   }
-  const nextKnown = Object.fromEntries(ids.map((id) => [
-    id,
-    known?.[id] ?? { automated: isAutomated(details.find((d) => d.id === id)?.from.email) },
-  ]));
+}
+
+async function checkAccount(account: Account, known: KnownByAccount[string] | undefined, snoozed: Record<string, SnoozeEntry>): Promise<AccountCheck> {
+  const inbox = await loadAndCache(account.id);
+  const nextKnown = Object.fromEntries(inbox.messages.map((m) => [m.id, known?.[m.id] ?? { automated: isAutomated(m.from.email) }]));
   const isSnoozed = (id: string) => snoozed[id]?.accountId === account.id;
+  const ids = inbox.messages.map((m) => m.id);
   return {
     account,
-    unread: Math.max(0, counts.unread - ids.filter(isSnoozed).length),
+    unread: Math.max(0, inbox.total - ids.filter(isSnoozed).length),
     people: ids.filter((id) => !isSnoozed(id) && !nextKnown[id].automated).length,
     known: nextKnown,
     // Nothing counts as new on an account's first check, so installing never floods notifications.
-    arrived: known ? details.filter((d) => !isSnoozed(d.id)) : [],
+    arrived: known ? inbox.messages.filter((m) => !known[m.id] && !isSnoozed(m.id)) : [],
   };
 }
 
@@ -89,13 +90,31 @@ async function runCheck(): Promise<AccountCheck[]> {
 }
 
 let running: Promise<AccountCheck[]> | null = null;
+let queued: Promise<AccountCheck[]> | null = null;
 
-/** Checks every account once. Overlapping calls share the check already in flight. */
-export function checkMail(): Promise<AccountCheck[]> {
-  running ??= runCheck().finally(() => {
-    running = null;
-  });
+function startCheck(): Promise<AccountCheck[]> {
+  running = runCheck()
+    .catch((error: unknown) => {
+      console.warn("Letterglance could not check mail", error);
+      return [];
+    })
+    .finally(() => {
+      running = null;
+    });
   return running;
+}
+
+/**
+ * Checks every account. A request made while a check is running gets one more check right after it, since the
+ * running one may have read state from before the change (a message just marked read, a new setting).
+ */
+export function checkMail(): Promise<AccountCheck[]> {
+  if (!running) return startCheck();
+  queued ??= running.then(() => {
+    queued = null;
+    return startCheck();
+  });
+  return queued;
 }
 
 /** Brings a snoozed message back and reminds the user, unless it was read elsewhere meanwhile. */

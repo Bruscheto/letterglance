@@ -108,3 +108,10 @@ body.toolbar .lg { width: 400px; }
   .popup-anchor .lg { width: 100%; height: 100svh !important; zoom: 1 !important; }
   .proto { padding: 0 16px; }
 }
+
+/* ---------- Failure fallback (kept here: the popup's own styles may be what failed to load) ---------- */
+.crash { display: grid; gap: 8px; justify-items: start; width: 400px; padding: 24px 20px; color: #24272c; font-size: 13px; line-height: 1.45; }
+.crash-title { margin: 0; font-size: 14px; font-weight: 600; }
+.crash-copy { margin: 0 0 8px; color: #50565f; }
+.crash-btn { height: 32px; padding: 0 14px; border: 0; border-radius: 7px; background: #24272c; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.crash-btn:hover { background: #3a3e45; }

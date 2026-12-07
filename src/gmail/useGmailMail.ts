@@ -8,11 +8,11 @@ import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import {
   PRIMARY_ID, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount,
 } from "../shared/store.ts";
+import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
 import type { Account, MailActions, MailSource, MailStatus, Settings, SigninChoice } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
-const NO_ACCOUNTS: Account[] = [];
 
 function openPage(page: string): void {
   chrome.tabs.create({ url: chrome.runtime.getURL(page) });
@@ -25,18 +25,18 @@ function mailStatus(configured: boolean, shared: SharedState, signedOut: boolean
   return !hasData && refreshing ? "loading" : "ready";
 }
 
-/** Real Gmail for the extension popup. Returns null for the moment it takes to read saved state. */
-export function useGmailMail(): MailSource | null {
+/** Real Gmail for the extension popup, starting from state read before the first render. */
+export function useGmailMail(start: PopupStart): MailSource {
   const configured = Boolean(chrome.runtime.getManifest().oauth2?.client_id);
-  const shared = useSharedState();
-  const accounts = shared?.accounts ?? NO_ACCOUNTS;
-  const inbox = useInboxes(accounts, configured && Boolean(shared));
-  const mail = useMailActions(inbox.inboxes, inbox.setError);
-  const snoozed = shared?.snoozed;
+  const shared = useSharedState(start.shared);
+  const accounts = shared.accounts;
+  const inbox = useInboxes(accounts, configured, start.inboxes);
+  const mail = useMailActions(inbox.inboxes, inbox.setError, start.bodies);
+  const snoozed = shared.snoozed;
 
   const accountIds = new Set(accounts.map((a) => a.id));
   const messages = accounts
-    .flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id, automated: isAutomated(m.from.email) })))
+    .flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id, automated: isAutomated(m.from.email), body: mail.bodies[m.id] })))
     .filter((m) => !mail.hidden[m.id] && !snoozed?.[m.id] && accountIds.has(m.accountId));
   // Cleared and snoozed mail leaves the count; the same id can be both, so count each message once.
   const unreadFor = (id: string): number => {
@@ -49,10 +49,9 @@ export function useGmailMail(): MailSource | null {
     people: messages.filter((m) => m.accountId === account.id && !m.automated).length,
   }));
   const total = rows.reduce((sum, row) => sum + row.unread, 0);
-  const badge = shared ? badgeText(badgeCount(shared.settings, rows)) : null;
+  const badge = badgeText(badgeCount(shared.settings, rows));
 
   useEffect(() => {
-    if (badge === null) return;
     chrome.action.setBadgeText({ text: badge });
     chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
   }, [badge]);
@@ -98,7 +97,6 @@ export function useGmailMail(): MailSource | null {
     },
   }), [mail.actions, load, markSeen, notify]);
 
-  if (!shared) return null;
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
     source: "gmail",

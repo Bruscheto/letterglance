@@ -6,6 +6,8 @@ import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
 const CACHE_MS = 86_400_000;
+/** The worker refreshes snapshots every minute; one this recent is shown as is when the popup opens. */
+const FRESH_MS = 30_000;
 
 export type Inboxes = Record<string, InboxSnapshot | null>;
 
@@ -18,27 +20,29 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 const needsReconnect = (error: unknown): boolean => errorMessage(error) === RECONNECT_MESSAGE;
 const needsChromeSignin = (error: unknown): boolean => /^Chrome sign-in/.test(errorMessage(error));
 
-async function cachedInbox(accountId: string): Promise<InboxSnapshot | null> {
+const isFresh = (snapshot: InboxSnapshot | null | undefined): boolean => Boolean(snapshot && Date.now() - snapshot.updated < FRESH_MS);
+
+export async function cachedInbox(accountId: string): Promise<InboxSnapshot | null> {
   const snapshot = await readInbox(accountId);
   const fresh = snapshot && Date.now() - snapshot.updated < CACHE_MS && snapshot.messages.every((m) => m.from);
   return fresh ? snapshot : null;
 }
 
 /** Loads every account's unread mail, keeps a cached copy, and tracks what arrived since the last load. */
-export function useInboxes(accounts: Account[], enabled: boolean) {
-  const [inboxes, setInboxes] = useState<Inboxes>({});
+export function useInboxes(accounts: Account[], enabled: boolean, initial: Inboxes) {
+  const [inboxes, setInboxes] = useState<Inboxes>(initial);
   const [reconnect, setReconnect] = useState<string[]>([]);
   const [signedOut, setSignedOut] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
-  const [refreshing, setRefreshing] = useState(enabled);
+  const [refreshing, setRefreshing] = useState(() => enabled && accounts.some((a) => !isFresh(initial[a.id])));
   const [error, setError] = useState<string | null>(null);
   const [freshIds, setFreshIds] = useState<string[]>([]);
   const live = useRef({ accounts, inboxes });
   live.current = { accounts, inboxes };
 
   const loadAccount = useCallback(async (accountId: string) => {
-    const previous = live.current.inboxes[accountId];
-    const data = await loadInbox(accountId);
+    const previous = live.current.inboxes[accountId] ?? null;
+    const data = await loadInbox(accountId, previous);
     const arrived = previous ? data.messages.filter((m) => !previous.messages.some((p) => p.id === m.id)) : [];
     const snapshot: InboxSnapshot = { ...data, updated: Date.now() };
     await writeInbox(accountId, snapshot);
@@ -90,9 +94,11 @@ export function useInboxes(accounts: Account[], enabled: boolean) {
     const ids = idsKey.split("\n");
     Promise.all(ids.map(async (id) => [id, live.current.inboxes[id] ?? (await cachedInbox(id))] as const)).then((entries) => {
       if (!active) return;
-      setInboxes(Object.fromEntries(entries));
-      // On later account changes only load the accounts that are new.
-      load(loadedOnce.current ? ids.filter((id) => !live.current.inboxes[id]) : undefined);
+      const cached = Object.fromEntries(entries);
+      setInboxes(cached);
+      // On open skip accounts the worker just checked; on later account changes only load the accounts that are new.
+      const stale = ids.filter((id) => (loadedOnce.current ? !live.current.inboxes[id] : !isFresh(cached[id])));
+      if (stale.length) load(stale);
       loadedOnce.current = true;
     });
     return () => {

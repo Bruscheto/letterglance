@@ -3,7 +3,8 @@ import { changeArchived, changeRead, loadBody } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { snoozeUntil } from "../shared/model.ts";
-import { addSnooze, removeSnooze } from "../shared/store.ts";
+import { addSnooze, removeSnooze, writeBodies } from "../shared/store.ts";
+import type { Bodies } from "../shared/store.ts";
 import { snoozeTime } from "../shared/time.ts";
 import type { Message, Paragraph, SnoozeOptionId, Toast } from "../shared/types.ts";
 
@@ -34,11 +35,13 @@ let toastKey = 0;
  * Mark read, archive and snooze with optimistic hiding and one-step undo. Mail leaves the list at once and
  * comes back if Gmail refuses the change.
  */
-export function useMailActions(inboxes: Inboxes, onError: (message: string) => void) {
+export function useMailActions(inboxes: Inboxes, onError: (message: string) => void, initialBodies: Bodies) {
   const [hidden, setHidden] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<Toast | null>(null);
+  const [bodies, setBodies] = useState(initialBodies);
+  const savedBodies = useRef(initialBodies);
   const history = useRef<HistoryEntry[]>([]);
-  const bodies = useRef(new Map<string, Promise<Paragraph[]>>());
+  const requests = useRef(new Map<string, Promise<Paragraph[]>>());
   const live = useRef({ inboxes, onError });
   live.current = { inboxes, onError };
 
@@ -70,6 +73,15 @@ export function useMailActions(inboxes: Inboxes, onError: (message: string) => v
       }
     }
 
+    /** Keeps the body for the next time the popup opens, alongside bodies of mail that is still listed. */
+    function saveBody(id: string, paragraphs: Paragraph[]) {
+      const listed = new Set(Object.values(live.current.inboxes).flatMap((inbox) => inbox?.messages.map((m) => m.id) ?? []));
+      const kept = Object.entries(savedBodies.current).filter(([key]) => listed.has(key));
+      savedBodies.current = { ...Object.fromEntries(kept), [id]: paragraphs };
+      setBodies(savedBodies.current);
+      writeBodies(savedBodies.current).catch((error: unknown) => console.warn("Letterglance could not keep a message body", error));
+    }
+
     return {
       markRead: (ids: string[]) => apply(ids, "read", plural(ids.length, "Marked as read"), (m) => changeRead(m.id, true, m.accountId)),
       archive: (ids: string[]) => apply(ids, "archived", plural(ids.length, "Archived"), (m) => changeArchived(m.id, true, m.accountId)),
@@ -93,18 +105,23 @@ export function useMailActions(inboxes: Inboxes, onError: (message: string) => v
       notify: (label: string) => setToast({ key: ++toastKey, label, info: true }),
       dismissToast: () => setToast(null),
       loadBody(message: Message): Promise<Paragraph[]> {
-        let request = bodies.current.get(message.id);
+        const saved = savedBodies.current[message.id];
+        if (saved) return Promise.resolve(saved);
+        let request = requests.current.get(message.id);
         if (!request) {
-          request = loadBody(message.id, message.accountId).catch((error: unknown) => {
-            bodies.current.delete(message.id);
+          request = loadBody(message.id, message.accountId).then((paragraphs) => {
+            saveBody(message.id, paragraphs);
+            return paragraphs;
+          }, (error: unknown) => {
+            requests.current.delete(message.id);
             throw error;
           });
-          bodies.current.set(message.id, request);
+          requests.current.set(message.id, request);
         }
         return request;
       },
     };
   }, []);
 
-  return { hidden, toast, actions };
+  return { hidden, toast, bodies, actions };
 }

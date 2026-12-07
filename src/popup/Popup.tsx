@@ -38,7 +38,7 @@ export function Popup({ mail }: { mail: MailSource }) {
 
       {peek && (
         <div className="view view-peek" key="peek">
-          <Peek message={peek.message} account={nav.accountById[peek.message.accountId]} position={peek.position}
+          <Peek message={peek.message} neighbors={peek.neighbors} account={nav.accountById[peek.message.accountId]} position={peek.position}
             isUnread={peek.isUnread} capabilities={capabilities} loadBody={actions.loadBody}
             snoozeOpen={nav.snoozeFor === PEEK_MENU} onSnoozeMenu={(open) => nav.setSnoozeFor(open ? PEEK_MENU : null)}
             onBack={nav.showInbox} onAct={peek.act} onStep={peek.step} />

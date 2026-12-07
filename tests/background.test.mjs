@@ -22,6 +22,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { "gra
   env.alarms = {};
   env.modified = [];
   env.forbidMessages = forbidMessages;
+  env.detailFetches = 0;
+  env.onList = null;
 }
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
@@ -35,12 +37,17 @@ globalThis.fetch = async (url, options = {}) => {
   if (path === "profile") return ok({ emailAddress: token === "primary" ? "me@gmail.com" : token });
   if (path === "labels/INBOX") return ok({ messagesUnread: inbox.length, messagesTotal: inbox.length + 20 });
   if (env.forbidMessages && path.startsWith("messages")) return { ok: false, status: 403, json: async () => ({}) };
-  if (path === "messages") return ok({ messages: inbox.map((m) => ({ id: m.id, threadId: m.threadId })) });
+  if (path === "messages") {
+    const listed = ok({ messages: inbox.map((m) => ({ id: m.id, threadId: m.threadId })) });
+    env.onList?.();
+    return listed;
+  }
   const modify = path.match(/^messages\/(.+)\/modify$/);
   if (modify) {
     env.modified.push({ id: modify[1], token, body: JSON.parse(options.body) });
     return ok({});
   }
+  env.detailFetches += 1;
   const id = decodeURIComponent(path.slice("messages/".length));
   const m = inbox.find((x) => x.id === id);
   return ok({
@@ -64,21 +71,35 @@ globalThis.chrome = {
       return `https://ext.chromiumapp.org/#access_token=${env.tokenOwner ?? hint}&expires_in=3599&state=${params.get("state")}`;
     },
   },
-  runtime: { getURL: (path) => "chrome-extension://ext/" + path },
+  runtime: {
+    getURL: (path) => "chrome-extension://ext/" + path,
+    onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener() {} },
+  },
   storage: {
     session: {
       get: async (key) => (key in env.session ? { [key]: structuredClone(env.session[key]) } : {}),
       set: async (patch) => Object.assign(env.session, structuredClone(patch)),
       remove: async (key) => delete env.session[key],
     },
+    onChanged: { addListener() {} },
     local: {
-      get: async (keys) => Object.fromEntries(keys.filter((k) => k in env.local).map((k) => [k, structuredClone(env.local[k])])),
+      get: async (keys) => Object.fromEntries((keys === null ? Object.keys(env.local) : [keys].flat()).filter((k) => k in env.local)
+        .map((k) => [k, structuredClone(env.local[k])])),
       set: async (patch) => Object.assign(env.local, structuredClone(patch)),
+      remove: async (keys) => [keys].flat().forEach((k) => delete env.local[k]),
     },
   },
-  alarms: { create: async (name, info) => { env.alarms[name] = info; }, clear: async (name) => delete env.alarms[name] },
+  alarms: {
+    create: async (name, info) => { env.alarms[name] = info; },
+    clear: async (name) => delete env.alarms[name],
+    get: async (name) => env.alarms[name],
+    onAlarm: { addListener() {} },
+  },
   action: { setBadgeText: async ({ text }) => { env.badge = text; }, setBadgeBackgroundColor: async () => {} },
-  notifications: { create: async (id, options) => env.notifications.push({ id, ...options }), clear: async () => {} },
+  notifications: {
+    create: async (id, options) => env.notifications.push({ id, ...options }), clear: async () => {},
+    onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
+  },
   tabs: { create: async () => {} },
 };
 
@@ -145,10 +166,57 @@ test("snoozed mail is left out of the badge and comes back with a reminder", asy
   assert.equal(env.badge, "1");
 
   await wakeSnoozed("1");
-  assert.deepEqual(env.local["lg:snoozed"], {});
+  assert.equal(env.local["lg:snooze:1"], undefined);
   assert.equal(env.notifications.at(-1).title, "Priya");
   assert.equal(env.notifications.at(-1).contextMessage, "Snoozed message in Work");
   assert.equal(env.badge, "2");
+});
+
+test("each check leaves the popup a snapshot and only fetches messages it has not seen", async () => {
+  reset({ mail: { primary: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
+  await checkMail();
+  assert.deepEqual(env.session["lg:inbox:work@co.com"].messages.map((m) => m.subject), ["Design review", "Your order"]);
+  assert.equal(env.session["lg:inbox:work@co.com"].total, 2);
+  assert.equal(env.detailFetches, 3);
+
+  env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
+  await checkMail();
+  assert.equal(env.detailFetches, 4, "only the new message is fetched");
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Ana"]);
+});
+
+test("snoozes that wake at the same moment all come back", async () => {
+  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  const until = Date.now() + 1000;
+  await addSnooze({ id: "3", accountId: "primary", threadId: "t3" }, until);
+  await addSnooze({ id: "1", accountId: "primary", threadId: "t1" }, until);
+  await Promise.all([wakeSnoozed("3"), wakeSnoozed("1")]);
+  assert.deepEqual(Object.keys(env.local).filter((k) => k.startsWith("lg:snooze:")), []);
+  assert.deepEqual(env.notifications.map((n) => n.title).sort(), ["Jamie", "Priya"]);
+  assert.equal(env.badge, "2");
+});
+
+test("a check requested while one is running runs again afterwards with the new state", async () => {
+  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  let second;
+  env.onList = () => {
+    // Priya's message is read elsewhere after the first check already counted it.
+    env.onList = null;
+    env.mail.primary = [jamie];
+    second = checkMail();
+    assert.equal(checkMail(), second, "further requests share the queued check");
+  };
+  await checkMail();
+  assert.equal(env.badge, "2", "the first check saw the old state");
+  await second;
+  assert.equal(env.badge, "1");
+});
+
+test("the worker schedules the mail check whenever it starts, if Chrome dropped the alarm", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]] } });
+  await import("../src/extension/background.ts");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(env.alarms.check, { periodInMinutes: 1 });
 });
 
 test("with only the labels scope the badge still works", async () => {

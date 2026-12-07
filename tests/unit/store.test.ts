@@ -98,7 +98,7 @@ test("migration moves legacy state into chrome.storage.local once and clears the
   assert.deepEqual((await readShared()).accounts, [primary], "a second run changes nothing");
 });
 
-test("message content older versions kept on disk is removed; snooze times survive", async () => {
+test("message content older versions kept on disk is removed; snooze times move to one key each", async () => {
   const local: Record<string, unknown> = {
     "lg:inbox:primary": { messages: [{ subject: "Private" }] },
     "lg:inbox:work@nyu.edu": { messages: [] },
@@ -107,6 +107,7 @@ test("message content older versions kept on disk is removed; snooze times survi
   };
   fakeLocalStorageArea(local);
   await dropStoredMailContent();
-  assert.deepEqual(Object.keys(local).sort(), ["lg:settings", "lg:snoozed"]);
-  assert.deepEqual(local["lg:snoozed"], { m1: { accountId: "primary", threadId: "t1", until: 5 } });
+  assert.deepEqual(Object.keys(local).sort(), ["lg:settings", "lg:snooze:m1"]);
+  assert.deepEqual(local["lg:snooze:m1"], { accountId: "primary", threadId: "t1", until: 5 });
+  assert.deepEqual((await readShared()).snoozed, { m1: { accountId: "primary", threadId: "t1", until: 5 } });
 });

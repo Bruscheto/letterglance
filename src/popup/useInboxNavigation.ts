@@ -80,6 +80,10 @@ export function useInboxNavigation(mail: MailSource) {
   const peekIndex = peekView ? peekOrder.indexOf(peekView.id) : -1;
   const peekPosition: PeekPosition = { index: peekIndex, count: peekOrder.length, hasPrev: peekIndex > 0, hasNext: peekIndex < peekOrder.length - 1 };
 
+  const peekNeighbors = [peekOrder[peekIndex - 1], peekOrder[peekIndex + 1]]
+    .map((id) => visible.find((m) => m.id === id))
+    .filter((m): m is Message => Boolean(m));
+
   function peekStep(delta: number) {
     const next = visible.find((m) => m.id === peekOrder[peekIndex + delta]);
     if (peekView && next) showMessage(next, peekView.order);
@@ -121,7 +125,7 @@ export function useInboxNavigation(mail: MailSource) {
     cursorId, setCursor, moveCursor,
     snoozeFor, setSnoozeFor, keysOpen, setKeysOpen,
     actOnRow, openPeek, back,
-    peek: peekMessage ? { message: peekMessage, position: peekPosition, isUnread: isVisible(peekMessage.id), step: peekStep, act: peekAct } : null,
+    peek: peekMessage ? { message: peekMessage, neighbors: peekNeighbors, position: peekPosition, isUnread: isVisible(peekMessage.id), step: peekStep, act: peekAct } : null,
   };
 }
 

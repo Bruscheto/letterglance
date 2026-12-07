@@ -11,6 +11,14 @@ async function start(): Promise<void> {
   checkMail();
 }
 
+/** Chrome can drop alarms (re-enabling the extension fires neither onInstalled nor onStartup), so every worker start makes sure the check is scheduled. */
+async function ensureCheckAlarm(): Promise<void> {
+  if (await chrome.alarms.get(CHECK_ALARM)) return;
+  await chrome.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_EVERY_MINUTES });
+  checkMail();
+}
+
+ensureCheckAlarm().catch((error: unknown) => console.warn("Letterglance could not schedule mail checks", error));
 chrome.runtime.onInstalled.addListener(start);
 chrome.runtime.onStartup.addListener(start);
 

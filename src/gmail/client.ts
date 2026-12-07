@@ -145,12 +145,22 @@ export async function loadMessage(id: string, account = PRIMARY): Promise<Loaded
   };
 }
 
-export async function loadInbox(account = PRIMARY): Promise<Inbox> {
-  const [profile, counts, refs] = await Promise.all([
-    gmail<{ emailAddress: string }>("profile", {}, account), loadCounts(account), listUnread(account),
-  ]);
-  const messages = await Promise.all(refs.map(({ id }) => loadMessage(id, account)));
-  return { email: profile.emailAddress, total: counts.unread, messages };
+/** An added account's id is its address; the Chrome account's address can change with the browser sign-in. */
+async function profileAddress(account: string): Promise<string> {
+  if (account !== PRIMARY) return account;
+  return (await gmail<{ emailAddress: string }>("profile", {}, account)).emailAddress;
+}
+
+/** A message's sender, subject and snippet never change, so only ids missing from `known` are fetched. */
+export async function loadInbox(account = PRIMARY, known: { messages: Message[] } | null = null): Promise<Inbox> {
+  const [email, counts, refs] = await Promise.all([profileAddress(account), loadCounts(account), listUnread(account)]);
+  const cached = new Map((known?.messages ?? []).map((m) => [m.id, m]));
+  // Listed messages carry the UNREAD label, so a cached copy is unread too.
+  const messages = await Promise.all(refs.map(({ id }) => {
+    const hit = cached.get(id);
+    return hit ? { ...hit, unread: true } : loadMessage(id, account);
+  }));
+  return { email, total: counts.unread, messages };
 }
 
 function decodeBase64Url(data: string): string {

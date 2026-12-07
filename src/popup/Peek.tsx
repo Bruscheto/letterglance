@@ -59,8 +59,19 @@ function useBody(message: Message, loadBody: BodyLoader | undefined): Body {
   return loaded.paragraphs ? { state: "ready", paragraphs: loaded.paragraphs } : { state: "preview", paragraphs: [message.snippet] };
 }
 
+/** Loads the messages either side in the background, so J and K land on a body that is already there. */
+function usePrefetch(current: Message, neighbors: Message[], loadBody: BodyLoader | undefined) {
+  useEffect(() => {
+    if (!loadBody) return;
+    // A failed prefetch is retried, and reported, when the message is opened.
+    neighbors.filter((m) => !m.body).forEach((m) => loadBody(m).catch(() => {}));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current.id, loadBody]);
+}
+
 interface PeekProps {
   message: Message;
+  neighbors: Message[];
   account: AccountView | undefined;
   isUnread: boolean;
   position: PeekPosition;
@@ -73,9 +84,10 @@ interface PeekProps {
   onSnoozeMenu: (open: boolean) => void;
 }
 
-export function Peek({ message, account, isUnread, position, capabilities, snoozeOpen, loadBody, onBack, onAct, onStep, onSnoozeMenu }: PeekProps) {
+export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, loadBody, onBack, onAct, onStep, onSnoozeMenu }: PeekProps) {
   const [leaving, setLeaving] = useState(false);
   const body = useBody(message, loadBody);
+  usePrefetch(message, neighbors, loadBody);
   const href = gmailUrl(account, message);
 
   function act(kind: RowAction, option?: SnoozeOptionId) {
