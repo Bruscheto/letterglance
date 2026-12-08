@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { build, nextToastKey, reducer } from "./reducer.ts";
 import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
+import { MOCK_CORRESPONDENTS } from "./data.ts";
 import type { MockMessage } from "./data.ts";
+import { firstName, senderKey } from "../shared/glance.ts";
 import { REPLY_CANCELLED, SEND_DELAY_MS, matchesQuery } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
-import type { MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
+import type { GlanceContext, MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
 
 const LATENCY_MS = 900;
 const LOADING_MS = 1800;
@@ -18,6 +20,20 @@ const toMessage = ({ done, ...m }: MockMessage): Message => ({
   unread: done === null,
   attachments: m.attachment ? [{ name: m.attachment }] : undefined,
 });
+
+/** The sample user knows their correspondents and nobody else; every sender is already looked up. */
+function mockGlance(account: { id: string; email: string }, messages: MockMessage[], marks: Record<string, string>): GlanceContext {
+  const senders = [...new Set(messages.filter((m) => m.accountId === account.id).map((m) => senderKey(m.from)))];
+  const known = Object.fromEntries(senders.map((address) => [address, MOCK_CORRESPONDENTS.includes(address)]));
+  const marked = (mark: string) => Object.keys(marks).filter((address) => marks[address] === mark);
+  return {
+    self: [account.email.toLowerCase()],
+    sent: known,
+    starred: Object.fromEntries(senders.map((address) => [address, false])),
+    always: marked("always"),
+    never: marked("never"),
+  };
+}
 
 /** Sample mail for the web prototype, with simulated latency so loading and sign-in states are visible. */
 export function useMockMail(scenario: ScenarioId): MailSource {
@@ -36,8 +52,11 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     timers.current = [];
   };
 
+  const shown = useRef(scenario);
   useEffect(() => {
-    dispatch({ type: "reset", scenario });
+    // The first scenario is already built; resetting it again would drop what the first render recorded.
+    if (shown.current !== scenario) dispatch({ type: "reset", scenario });
+    shown.current = scenario;
     setSearch(null);
     if (scenario === "loading") later(() => dispatch({ type: "status", status: "ready" }), LOADING_MS);
     return cancelPending;
@@ -119,6 +138,14 @@ export function useMockMail(scenario: ScenarioId): MailSource {
       },
       updateSettings: (patch) => send({ type: "settings", patch }),
       loadMore: async () => 0,
+      markSender(accountId, sender, mark) {
+        const name = firstName(sender);
+        const label = !mark ? `${name} follows the usual rules again` : mark === "never" ? `${name} moved to others` : `${name} will always show first`;
+        send({ type: "mark-sender", accountId, email: senderKey(sender), mark, label });
+      },
+      markGlanced: (ids) => {
+        if (ids.some((id) => !live.current.glanced.includes(id))) send({ type: "glanced", ids });
+      },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatch and the timer ref are stable
   }, []);
@@ -127,6 +154,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
   const listed = state.messages.filter((m) => accountIds.has(m.accountId));
   const messages = listed.filter((m) => m.done === null).map(toMessage);
   const unreadIn = (id: string) => messages.filter((m) => m.accountId === id).length;
+  const glance = Object.fromEntries(state.accounts.map((account) => [account.id, mockGlance(account, state.messages, state.marks[account.id] ?? {})]));
 
   return {
     source: "mock",
@@ -153,6 +181,8 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     canReceive: state.status === "ready" && !state.offline && state.arriving.some((m) => accountIds.has(m.accountId)),
     toast: state.toast,
     settings: state.settings,
+    glance,
+    glanced: state.glanced,
     capabilities: { archive: true, snooze: true, body: true, removePrimary: true },
     actions,
   };

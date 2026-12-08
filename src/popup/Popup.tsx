@@ -9,6 +9,7 @@ import { useNow, useToastTimeout } from "./hooks.ts";
 import { PEEK_MENU, useInboxNavigation } from "./useInboxNavigation.ts";
 import { useInboxShortcuts } from "./useInboxShortcuts.ts";
 import { gmailUrl, sizeStyle } from "../shared/model.ts";
+import { useAssist } from "../ai/useAssist.ts";
 import type { MailSource } from "../shared/types.ts";
 
 const UNDO_MS = 6000;
@@ -18,6 +19,7 @@ const SIGNED_OUT = new Set(["onboarding", "connecting", "unconfigured"]);
 export function Popup({ mail }: { mail: MailSource }) {
   const { status, accounts, settings, capabilities, actions, toast } = mail;
   const nav = useInboxNavigation(mail);
+  const assist = useAssist(mail.source);
   const now = useNow();
   useInboxShortcuts(mail, nav);
   useToastTimeout(toast, actions.dismissToast, UNDO_MS, NOTICE_MS);
@@ -34,12 +36,12 @@ export function Popup({ mail }: { mail: MailSource }) {
   const { peek } = nav;
   return (
     <div className="lg" data-theme={settings.theme} data-view={nav.view.name} style={sizeStyle(settings.size)}>
-      {nav.view.name === "inbox" && <InboxView key="inbox" mail={mail} nav={nav} now={now} />}
+      {nav.view.name === "inbox" && <InboxView key="inbox" mail={mail} nav={nav} now={now} assist={assist} />}
 
       {peek && (
         <div className="view view-peek" key="peek">
           <Peek message={peek.message} neighbors={peek.neighbors} account={nav.accountById[peek.message.accountId]} position={peek.position}
-            isUnread={peek.isUnread} capabilities={capabilities} loadBody={actions.loadBody}
+            isUnread={peek.isUnread} capabilities={capabilities} loadBody={actions.loadBody} assist={assist}
             snoozeOpen={nav.snoozeFor === PEEK_MENU} onSnoozeMenu={(open) => nav.setSnoozeFor(open ? PEEK_MENU : null)}
             onBack={nav.showInbox} onAct={peek.act} onStep={peek.step} onToggleStar={peek.toggleStar}
             replyOpen={nav.replyOpen} onReplyOpen={nav.setReplyOpen} draft={nav.drafts[peek.message.id] ?? ""}
@@ -49,16 +51,17 @@ export function Popup({ mail }: { mail: MailSource }) {
 
       {nav.view.name === "settings" && (
         <div className="view view-settings" key="settings">
-          <Settings accounts={accounts} settings={settings} capabilities={capabilities} onBack={nav.showInbox}
+          <Settings accounts={accounts} settings={settings} capabilities={capabilities} glance={mail.glance} assist={assist} onBack={nav.showInbox}
+            onForgetSender={(accountId, sender) => actions.markSender(accountId, sender, null)}
             onAddAccount={actions.addAccount} onUpdateAccount={actions.updateAccount} onMoveAccount={actions.moveAccount}
             onRemoveAccount={actions.removeAccount} onReconnect={actions.reconnect} onChange={actions.updateSettings} />
         </div>
       )}
 
-      <StatusBar toast={toast} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
+      <StatusBar toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
         gmailHref={gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message)}
         status={statusText({ loading: status === "loading", refreshing: mail.refreshing, offline: mail.offline, lastChecked: mail.lastChecked, now })} />
-      {nav.keysOpen && <Shortcuts capabilities={capabilities} onClose={() => nav.setKeysOpen(false)} />}
+      {nav.keysOpen && <Shortcuts capabilities={capabilities} assist={assist.enabled} onClose={() => nav.setKeysOpen(false)} />}
     </div>
   );
 }

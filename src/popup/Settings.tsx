@@ -1,31 +1,12 @@
 import { useRef } from "react";
-import type { CSSProperties } from "react";
 import { ArrowLeft, CaretDown } from "@phosphor-icons/react";
-import { IconButton } from "./ui.tsx";
+import { IconButton, Segmented } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
+import { AssistSettings } from "./AssistSettings.tsx";
+import { PROVIDER_NAMES } from "../ai/prompts.ts";
+import type { Assist } from "../ai/useAssist.ts";
 import { SIZES } from "../shared/model.ts";
-import type { Account, AccountView, Capabilities, Settings as SettingsData } from "../shared/types.ts";
-
-interface SegmentedProps<T extends string> {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-}
-
-function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
-  return (
-    <div className="segmented" role="radiogroup" aria-label={label}
-      style={{ "--count": options.length, "--index": Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
-      <span className="segmented-thumb" aria-hidden="true" />
-      {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}>
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+import type { Account, AccountView, Capabilities, GlanceContext, Sender, Settings as SettingsData } from "../shared/types.ts";
 
 function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -112,7 +93,10 @@ interface SettingsProps {
   accounts: AccountView[];
   settings: SettingsData;
   capabilities: Capabilities;
+  glance: Record<string, GlanceContext>;
+  assist: Assist;
   onBack: () => void;
+  onForgetSender: (accountId: string, sender: Sender) => void;
   onAddAccount: () => void;
   onUpdateAccount: (id: string, patch: Partial<Account>) => void;
   onMoveAccount: (id: string, delta: number) => void;
@@ -121,7 +105,7 @@ interface SettingsProps {
   onChange: (patch: Partial<SettingsData>) => void;
 }
 
-export function Settings({ accounts, settings, capabilities, onBack, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
+export function Settings({ accounts, settings, capabilities, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   return (
     <div className="settings">
       <div className="bar">
@@ -129,15 +113,15 @@ export function Settings({ accounts, settings, capabilities, onBack, onAddAccoun
         <h2 className="bar-title">Settings</h2>
       </div>
       <div className="settings-scroll">
-        <AccountSettings accounts={accounts} capabilities={capabilities} onAdd={onAddAccount} onUpdate={onUpdateAccount}
+        <AccountSettings accounts={accounts} capabilities={capabilities} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
 
         <section className="settings-group">
           <h3 className="settings-title">Toolbar badge</h3>
           <div className="card card-pad">
             <Segmented label="Badge count" value={settings.badge} onChange={(badge) => onChange({ badge })}
-              options={[{ value: "all", label: "All unread" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-            <p className="setting-detail">What the number on the toolbar icon counts.</p>
+              options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All unread" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
+            <p className="setting-detail">What the number on the toolbar icon counts. “Needs you” counts only new mail that needs you, and clears once you've seen it here.</p>
           </div>
         </section>
 
@@ -159,6 +143,8 @@ export function Settings({ accounts, settings, capabilities, onBack, onAddAccoun
           </div>
         </section>
 
+        <AssistSettings assist={assist} />
+
         <section className="settings-group">
           <h3 className="settings-title">Appearance</h3>
           <div className="card card-pad">
@@ -172,7 +158,11 @@ export function Settings({ accounts, settings, capabilities, onBack, onAddAccoun
           </div>
         </section>
 
-        <p className="privacy">Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.</p>
+        <p className="privacy">Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.
+          {assist.view && (assist.explainOn
+            ? ` With Assist on, the messages you choose to summarize or reply to, and the previews of up to 5 messages that need you each time the popup opens, are sent to ${PROVIDER_NAMES[assist.view.provider]}.`
+            : ` With Assist on, only the messages you choose to summarize or reply to are sent to ${PROVIDER_NAMES[assist.view.provider]}.`)}
+        </p>
         <Credits />
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Paperclip } from "@phosphor-icons/react";
 import { Kbd } from "./ui.tsx";
@@ -31,11 +32,29 @@ interface ComposerProps {
   onDraft: (text: string) => void;
   onSend: (text: string) => void;
   onCancel: () => void;
+  /** Asks Assist for short replies; absent while Assist is off. */
+  onSuggest?: () => Promise<string[] | null>;
 }
 
 /** A plain-text reply in the same thread. Esc closes it and keeps the draft; Cmd/Ctrl+Enter sends. */
-export function Composer({ message, account, draft, onDraft, onSend, onCancel }: ComposerProps) {
+export function Composer({ message, account, draft, onDraft, onSend, onCancel, onSuggest }: ComposerProps) {
   const canSend = draft.trim().length > 0;
+  const [suggestions, setSuggestions] = useState<string[] | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  async function suggest() {
+    if (!onSuggest || suggesting) return;
+    setSuggesting(true);
+    setSuggestions(await onSuggest());
+    setSuggesting(false);
+  }
+
+  function pick(text: string) {
+    onDraft(text);
+    setSuggestions(null);
+    textRef.current?.focus();
+  }
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -59,9 +78,21 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel }:
         To <span className="composer-name">{message.from.name}</span>
         {account?.email && <span className="composer-from">from {account.email}</span>}
       </p>
-      <textarea className="composer-text" autoFocus rows={4} value={draft} placeholder="Write a reply"
+      {suggestions && (
+        <div className="suggestions" role="group" aria-label="Suggested replies">
+          {suggestions.map((text) => (
+            <button key={text} type="button" className="suggestion" onClick={() => pick(text)}>{text}</button>
+          ))}
+        </div>
+      )}
+      <textarea ref={textRef} className="composer-text" autoFocus rows={4} value={draft} placeholder="Write a reply"
         aria-label={`Reply to ${message.from.name}`} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} />
       <div className="composer-actions">
+        {onSuggest && !suggestions && (
+          <button type="button" className="text-btn composer-suggest" disabled={suggesting} onClick={() => void suggest()}>
+            {suggesting ? "Suggesting…" : "Suggest replies"}
+          </button>
+        )}
         <button type="button" className="text-btn" onClick={onCancel}>Cancel</button>
         <button type="submit" className="primary-btn compact" disabled={!canSend}>Send <Kbd>{SEND_KEYS}</Kbd></button>
       </div>

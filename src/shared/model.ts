@@ -5,7 +5,7 @@ export const ACCOUNT_COLORS: readonly AccountColor[] = ["blue", "green", "amber"
 export const DEFAULT_SETTINGS: Settings = {
   size: "medium",
   theme: "system",
-  badge: "all",
+  badge: "needs",
   notify: "people",
   markOnOpen: false,
   seenHint: false,

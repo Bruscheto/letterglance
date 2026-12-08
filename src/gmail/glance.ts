@@ -1,0 +1,204 @@
+/**
+ * What the glance needs from Gmail, shared by the popup and the background worker (no DOM).
+ *
+ * Nothing here goes to disk. Correspondent lookups and sender choices are cached in chrome.storage.session;
+ * the choices themselves live in Gmail as two hidden labels, so they follow the user to other computers.
+ */
+import { gmail, listIds, parseFrom } from "./client.ts";
+import { EMPTY_GLANCE, pendingLookups, senderKey } from "../shared/glance.ts";
+import type { GlanceContext, Message, Sender, SenderMark } from "../shared/types.ts";
+
+export const GLANCE_LABELS: Record<SenderMark, string> = {
+  always: "Letterglance/Always show",
+  never: "Letterglance/Doesn't need me",
+};
+const MARKS: readonly SenderMark[] = ["always", "never"];
+
+/** Labelled messages read per refresh; more than this many sender choices is not a glance any more. */
+const MAX_MARKED = 100;
+/** Sender history lookups per refresh, so a flood of new senders can't flood Gmail. */
+const MAX_LOOKUPS = 20;
+/** Sender choices made on another computer show up within this long. */
+const MARKS_FRESH_MS = 5 * 60_000;
+
+const cacheKey = (accountId: string): string => "lg:glance:" + accountId;
+const GLANCED_KEY = "lg:glanced";
+
+/** Cached per account in session memory. */
+export interface GlanceCache {
+  self: string[];
+  sent: Record<string, boolean>;
+  starred: Record<string, boolean>;
+  /** Label ids by mark, once looked up; "" when the label does not exist yet. */
+  labels: Partial<Record<SenderMark, string>>;
+  /** Labelled message id to its mark and sender. */
+  marked: Record<string, { mark: SenderMark; from: string }>;
+  marksAt: number;
+}
+
+export const emptyCache = (): GlanceCache => ({ self: [], sent: {}, starred: {}, labels: {}, marked: {}, marksAt: 0 });
+
+export function contextFrom(cache: GlanceCache | null | undefined): GlanceContext {
+  if (!cache) return EMPTY_GLANCE;
+  const marked = Object.values(cache.marked);
+  const senders = (mark: SenderMark) => [...new Set(marked.filter((m) => m.mark === mark).map((m) => m.from))];
+  const never = senders("never");
+  return { self: cache.self, sent: cache.sent, starred: cache.starred, always: senders("always").filter((a) => !never.includes(a)), never };
+}
+
+export async function readGlanceCache(accountId: string): Promise<GlanceCache | null> {
+  const key = cacheKey(accountId);
+  const stored = (await chrome.storage.session.get(key))[key] as GlanceCache | undefined;
+  return stored && Array.isArray(stored.self) ? stored : null;
+}
+
+export function writeGlanceCache(accountId: string, cache: GlanceCache): Promise<void> {
+  return chrome.storage.session.set({ [cacheKey(accountId)]: cache });
+}
+
+export function removeGlanceCache(accountId: string): Promise<void> {
+  return chrome.storage.session.remove(cacheKey(accountId));
+}
+
+export async function readGlanced(): Promise<string[]> {
+  const stored = (await chrome.storage.session.get(GLANCED_KEY))[GLANCED_KEY];
+  return Array.isArray(stored) ? (stored as string[]) : [];
+}
+
+export function writeGlanced(ids: string[]): Promise<void> {
+  return chrome.storage.session.set({ [GLANCED_KEY]: ids });
+}
+
+interface SendAs { sendAsEmail?: string }
+interface Label { id: string; name: string }
+
+/** The account's own addresses: its send-as addresses, or just its main address if Gmail won't say. */
+async function ownAddresses(accountId: string, email: string): Promise<string[]> {
+  const main = email ? [email.toLowerCase()] : [];
+  try {
+    const { sendAs = [] } = await gmail<{ sendAs?: SendAs[] }>("settings/sendAs", {}, accountId);
+    return [...new Set([...main, ...sendAs.flatMap((s) => (s.sendAsEmail ? [s.sendAsEmail.toLowerCase()] : []))])];
+  } catch (error) {
+    console.warn("Letterglance could not read send-as addresses; using the main address", error);
+    return main;
+  }
+}
+
+async function findLabels(accountId: string): Promise<Record<SenderMark, string>> {
+  const { labels = [] } = await gmail<{ labels?: Label[] }>("labels", {}, accountId);
+  const idFor = (mark: SenderMark) => labels.find((l) => l.name === GLANCE_LABELS[mark])?.id ?? "";
+  return { always: idFor("always"), never: idFor("never") };
+}
+
+async function senderOf(accountId: string, id: string): Promise<string> {
+  const item = await gmail<{ payload?: { headers?: { name: string; value: string }[] } }>(
+    `messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From`, {}, accountId);
+  return senderKey(parseFrom(item.payload?.headers?.find((h) => h.name.toLowerCase() === "from")?.value));
+}
+
+/** Reads which senders the user marked, from the labelled messages. Senders of messages seen before are reused. */
+async function readMarks(accountId: string, cache: GlanceCache): Promise<Pick<GlanceCache, "labels" | "marked" | "marksAt">> {
+  const labels = await findLabels(accountId);
+  const lists = await Promise.all(MARKS.map(async (mark) => {
+    if (!labels[mark]) return [];
+    const refs = await listIds(`labelIds=${encodeURIComponent(labels[mark])}`, accountId, MAX_MARKED);
+    return refs.map((ref) => ({ id: ref.id, mark }));
+  }));
+  const entries = await Promise.all(lists.flat().map(async ({ id, mark }) =>
+    [id, { mark, from: cache.marked[id]?.from ?? (await senderOf(accountId, id)) }] as const));
+  return { labels, marked: Object.fromEntries(entries), marksAt: Date.now() };
+}
+
+const hasAny = async (accountId: string, query: string): Promise<boolean> =>
+  (await listIds("q=" + encodeURIComponent(query), accountId, 1)).length > 0;
+
+/** Looks up what the rules still need to know about these messages' senders. Failures leave a sender unknown. */
+async function lookUpSenders(accountId: string, messages: Message[], cache: GlanceCache): Promise<Pick<GlanceCache, "sent" | "starred">> {
+  const pending = pendingLookups(messages, contextFrom(cache));
+  const look = async (addresses: string[], query: (address: string) => string) => {
+    const found = await Promise.all(addresses.slice(0, MAX_LOOKUPS).map(async (address) => {
+      try {
+        return [[address, await hasAny(accountId, query(address))] as const];
+      } catch (error) {
+        console.warn("Letterglance could not look up a sender", error);
+        return [];
+      }
+    }));
+    return Object.fromEntries(found.flat());
+  };
+  const sent = { ...cache.sent, ...(await look(pending.sent, (a) => `in:sent to:${a}`)) };
+  // A sender the user just turned out to have written to needs no starred lookup.
+  const unstarredCheck = pending.sent.filter((a) => sent[a] === false);
+  const starred = { ...cache.starred, ...(await look([...pending.starred, ...unstarredCheck], (a) => `from:${a} is:starred`)) };
+  return { sent, starred };
+}
+
+/**
+ * Brings an account's glance up to date for these messages and keeps it in session memory. Lookups that fail
+ * keep what was known, so a Gmail hiccup never hides mail; it only delays a verdict.
+ */
+export async function refreshGlance(accountId: string, email: string, messages: Message[]): Promise<GlanceCache> {
+  const cache = (await readGlanceCache(accountId)) ?? emptyCache();
+  const self = cache.self.length ? cache.self : await ownAddresses(accountId, email);
+  const marks = Date.now() - cache.marksAt < MARKS_FRESH_MS ? cache : await readMarks(accountId, cache).catch((error: unknown) => {
+    console.warn("Letterglance could not read sender choices", error);
+    return cache;
+  });
+  const withMarks: GlanceCache = { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt };
+  const next = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)) };
+  await writeGlanceCache(accountId, next);
+  return next;
+}
+
+async function labelId(accountId: string, mark: SenderMark, cache: GlanceCache): Promise<string> {
+  const known = cache.labels[mark] || (await findLabels(accountId))[mark];
+  if (known) return known;
+  const created = await gmail<Label>("labels", {
+    method: "POST",
+    body: JSON.stringify({ name: GLANCE_LABELS[mark], labelListVisibility: "labelHide", messageListVisibility: "hide" }),
+  }, accountId);
+  return created.id;
+}
+
+async function relabel(accountId: string, ids: string[], body: { addLabelIds?: string[]; removeLabelIds?: string[] }): Promise<void> {
+  if (!ids.length) return;
+  await gmail("messages/batchModify", { method: "POST", body: JSON.stringify({ ids, ...body }) }, accountId);
+}
+
+/** The cache with a sender choice applied, before Gmail confirms it, so the list changes at once. */
+export function withMark(cache: GlanceCache, sender: Sender, mark: SenderMark | null, messageId?: string): GlanceCache {
+  const from = senderKey(sender);
+  const kept = Object.entries(cache.marked).filter(([, v]) => v.from !== from || v.mark === mark);
+  const added = mark && messageId ? [[messageId, { mark, from }] as const] : [];
+  return { ...cache, marked: Object.fromEntries([...kept, ...added]) };
+}
+
+/** The choice currently saved for a sender, if any. */
+export function markOf(cache: GlanceCache | undefined, sender: Sender): SenderMark | null {
+  const context = contextFrom(cache);
+  const from = senderKey(sender);
+  return context.never.includes(from) ? "never" : context.always.includes(from) ? "always" : null;
+}
+
+/**
+ * Saves a sender choice: labels the message it was chosen on and clears the other choice from that sender's
+ * messages. `mark` null clears both.
+ */
+export async function setSenderMark(accountId: string, sender: Sender, mark: SenderMark | null, messageId?: string): Promise<GlanceCache> {
+  const cache = (await readGlanceCache(accountId)) ?? emptyCache();
+  const from = senderKey(sender);
+  const labels = { ...cache.labels };
+  for (const m of MARKS.filter((other) => other !== mark)) {
+    const ids = Object.entries(cache.marked).filter(([, v]) => v.mark === m && v.from === from).map(([id]) => id);
+    if (!ids.length) continue;
+    labels[m] ||= (await findLabels(accountId))[m];
+    if (labels[m]) await relabel(accountId, ids, { removeLabelIds: [labels[m]] });
+  }
+  if (mark && messageId) {
+    labels[mark] = await labelId(accountId, mark, { ...cache, labels });
+    await relabel(accountId, [messageId], { addLabelIds: [labels[mark]] });
+  }
+  const next = withMark({ ...cache, labels }, sender, mark, messageId);
+  await writeGlanceCache(accountId, next);
+  return next;
+}

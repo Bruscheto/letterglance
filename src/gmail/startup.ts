@@ -1,3 +1,5 @@
+import { readGlanceCache, readGlanced } from "./glance.ts";
+import type { GlanceStart } from "./useGlance.ts";
 import { cachedInbox } from "./useInboxes.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { migrateLegacyStorage, readBodies, readShared, readStarred } from "../shared/store.ts";
@@ -8,12 +10,14 @@ export interface PopupStart {
   inboxes: Inboxes;
   bodies: Bodies;
   starred: ListSnapshot | null;
+  glance: GlanceStart;
 }
 
 /** Everything the popup's first frame needs, read before React renders so it opens with mail on screen. */
 export async function readPopupStart(): Promise<PopupStart> {
   await migrateLegacyStorage();
-  const [shared, bodies, starred] = await Promise.all([readShared(), readBodies(), readStarred()]);
-  const entries = await Promise.all(shared.accounts.map(async (a) => [a.id, await cachedInbox(a.id)] as const));
-  return { shared, inboxes: Object.fromEntries(entries), bodies, starred };
+  const [shared, bodies, starred, glanced] = await Promise.all([readShared(), readBodies(), readStarred(), readGlanced()]);
+  const entries = await Promise.all(shared.accounts.map(async (a) => [a.id, await cachedInbox(a.id), await readGlanceCache(a.id)] as const));
+  const caches = Object.fromEntries(entries.flatMap(([id, , cache]) => (cache ? [[id, cache]] : [])));
+  return { shared, inboxes: Object.fromEntries(entries.map(([id, inbox]) => [id, inbox])), bodies, starred, glance: { caches, glanced } };
 }

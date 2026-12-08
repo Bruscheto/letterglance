@@ -1,6 +1,8 @@
 /** Background mail checks: badge, notifications and snooze wake-ups. Runs in the service worker (no DOM). */
 import { GmailError, changeRead, isAutomated, loadCounts, loadInbox, loadMessage } from "../gmail/client.ts";
 import type { Inbox, LoadedMessage } from "../gmail/client.ts";
+import { contextFrom, readGlanceCache, readGlanced, refreshGlance, writeGlanced } from "../gmail/glance.ts";
+import { unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { gmailUrl, inQuietHours } from "../shared/model.ts";
@@ -22,6 +24,8 @@ function parseNotificationId(id: string) {
 
 interface AccountCheck extends BadgeRow {
   account: Account;
+  /** Unread ids listed in this check, so seen state can drop mail that is gone. */
+  ids: string[];
   known: KnownByAccount[string];
   newest: number | undefined;
   arrived: LoadedMessage[];
@@ -40,9 +44,20 @@ async function loadAndCache(accountId: string): Promise<Inbox> {
   }
 }
 
+/** The glance for this inbox; a failed lookup falls back to what was known, so the badge still counts. */
+async function glanceFor(account: Account, inbox: Inbox) {
+  try {
+    return contextFrom(await refreshGlance(account.id, inbox.email || account.email, inbox.messages));
+  } catch (error) {
+    console.warn(`Letterglance could not check what needs you in ${account.id}`, error);
+    return contextFrom(await readGlanceCache(account.id));
+  }
+}
+
 async function checkAccount(account: Account, known: KnownByAccount[string] | undefined, newest: number | undefined,
-  snoozed: Record<string, SnoozeEntry>): Promise<AccountCheck> {
+  snoozed: Record<string, SnoozeEntry>, glanced: string[]): Promise<AccountCheck> {
   const inbox = await loadAndCache(account.id);
+  const context = await glanceFor(account, inbox);
   const nextKnown = Object.fromEntries(inbox.messages.map((m) => [m.id, known?.[m.id] ?? { automated: isAutomated(m.from.email) }]));
   const isSnoozed = (id: string) => snoozed[id]?.accountId === account.id;
   // Only the newest unread are listed, so reading them brings older unread into the list: those are not new.
@@ -53,6 +68,8 @@ async function checkAccount(account: Account, known: KnownByAccount[string] | un
     account,
     unread: Math.max(0, inbox.total - ids.filter(isSnoozed).length),
     people: ids.filter((id) => !isSnoozed(id) && !nextKnown[id].automated).length,
+    needs: unseenNeeds(inbox.messages.filter((m) => !isSnoozed(m.id)), context, glanced).length,
+    ids,
     known: nextKnown,
     newest: received.length ? Math.max(newest ?? 0, ...received) : newest,
     // Nothing counts as new on an account's first check, so installing never floods notifications.
@@ -80,7 +97,8 @@ async function notifyArrivals(result: AccountCheck, settings: Settings): Promise
 
 async function runCheck(): Promise<AccountCheck[]> {
   const { accounts, settings, snoozed, known, newest } = await readShared();
-  const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed)));
+  const glanced = await readGlanced();
+  const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed, glanced)));
   const checked = results.flatMap((r, i) => {
     if (r.status === "fulfilled") return [r.value];
     console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
@@ -94,6 +112,10 @@ async function runCheck(): Promise<AccountCheck[]> {
     return value === undefined ? [] : [[a.id, value]];
   }));
   await saveShared({ known: nextKnown, newest: nextNewest });
+  // Seen state only matters for mail still unread; accounts that failed this check keep theirs.
+  const failedIds = accounts.filter((a) => !resultFor(a.id)).flatMap((a) => Object.keys(known[a.id] ?? {}));
+  const listed = new Set([...checked.flatMap((r) => r.ids), ...failedIds]);
+  if (glanced.some((id) => !listed.has(id))) await writeGlanced(glanced.filter((id) => listed.has(id)));
   await chrome.action.setBadgeText({ text: badgeText(badgeCount(settings, checked)) });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
   for (const result of checked) await notifyArrivals(result, settings);

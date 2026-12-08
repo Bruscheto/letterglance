@@ -5,7 +5,8 @@
  * - chrome.storage.local (on disk): account addresses and names, settings, snooze times, sign-in progress and
  *   the ids of messages already notified. No message content.
  * - chrome.storage.session (memory, cleared when the browser closes): inbox snapshots with senders, subjects
- *   and previews, opened message bodies, and OAuth tokens (gmail/auth.ts).
+ *   and previews, opened message bodies, the glance's sender lookups and seen ids (gmail/glance.ts), and OAuth
+ *   tokens (gmail/auth.ts).
  */
 import { ACCOUNT_COLORS, DEFAULT_SETTINGS, defaultLabel } from "./model.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings, SigninChoice } from "./types.ts";
@@ -179,7 +180,7 @@ export function withPrimaryEmail(accounts: Account[], email: string): Account[] 
 // ---- Inbox snapshots: kept in memory per account so the popup opens with mail already on screen. ----
 
 /** Bump when the shape of cached mail changes: older copies are then ignored instead of breaking the popup. */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const BODIES_KEY = "lg:bodies";
 const STARRED_KEY = "lg:starred";
 /** The inbox as it last looked, painted by public/boot.js while the popup's code loads. */
@@ -203,7 +204,8 @@ export function writeInbox(accountId: string, snapshot: InboxSnapshot): Promise<
 
 /** Forgets cached mail (snapshots and bodies) but keeps sign-in tokens; Gmail fills it again on the next load. */
 export async function clearMailCache(): Promise<void> {
-  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("lg:inbox:") || [BODIES_KEY, PAINT_KEY, STARRED_KEY].includes(key));
+  const keys = Object.keys(await chrome.storage.session.get(null))
+    .filter((key) => key.startsWith("lg:inbox:") || key.startsWith("lg:glance") || [BODIES_KEY, PAINT_KEY, STARRED_KEY].includes(key));
   if (keys.length) await chrome.storage.session.remove(keys);
 }
 

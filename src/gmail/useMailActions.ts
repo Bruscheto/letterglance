@@ -8,8 +8,8 @@ import type { Bodies } from "../shared/store.ts";
 import { snoozeTime } from "../shared/time.ts";
 import type { Message, MessageBody, Toast } from "../shared/types.ts";
 
-type Kind = "read" | "archived" | "snoozed" | "starred" | "unstarred" | "reply";
-type ChangeKind = Exclude<Kind, "reply">;
+type Kind = "read" | "archived" | "snoozed" | "starred" | "unstarred" | "reply" | "other";
+type ChangeKind = Exclude<Kind, "reply" | "other">;
 
 interface Target {
   id: string;
@@ -21,6 +21,8 @@ interface HistoryEntry extends Toast {
   targets: Target[];
   /** Stops a reply that is still waiting to be sent. */
   cancel?: () => void;
+  /** Undoes a change that is not about messages (a sender choice). */
+  revert?: () => Promise<unknown>;
 }
 
 const REVERT: Record<ChangeKind, (target: Target) => Promise<unknown>> = {
@@ -150,6 +152,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           last.cancel?.();
           return;
         }
+        if (last.kind === "other") {
+          await last.revert?.().catch((error: unknown) => live.current.onError(errorMessage(error)));
+          return;
+        }
         try {
           await Promise.all(last.targets.map(REVERT[last.kind]));
           unshow(last.kind, last.targets.map((t) => t.id));
@@ -159,6 +165,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
         }
       },
       notify: (label: string) => setToast({ key: ++toastKey, label, info: true }),
+      /** Shows a confirmation whose Undo runs `revert`. */
+      remember: (label: string, revert: () => Promise<unknown>) => push({ key: ++toastKey, label, kind: "other", targets: [], revert }),
       dismissToast: () => setToast(null),
       loadBody(message: Message): Promise<MessageBody> {
         const saved = savedBodies.current[message.id];

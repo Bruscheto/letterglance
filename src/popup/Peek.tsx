@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Archive, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
+import { useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
 import { callToAction, linkify } from "../gmail/body.ts";
 import { gmailUrl } from "../shared/model.ts";
 import { fullTime } from "../shared/time.ts";
 import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData } from "../shared/types.ts";
+import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
 
 const LEAVE_MS = 160;
 const toSegments = (paragraph: ParagraphData) => (typeof paragraph === "string" ? linkify(paragraph) : paragraph);
@@ -73,6 +75,15 @@ function usePrefetch(current: Message, neighbors: Message[], loadBody: BodyLoade
   }, [current.id, loadBody]);
 }
 
+function Summary({ entry }: { entry: SummaryEntry }) {
+  return (
+    <div className="peek-summary" aria-busy={entry.state === "loading"}>
+      <p className="peek-summary-label">Summary</p>
+      <p className="peek-summary-text">{entry.state === "loading" ? "Summarizing…" : entry.text}</p>
+    </div>
+  );
+}
+
 interface PeekProps {
   message: Message;
   neighbors: Message[];
@@ -84,6 +95,7 @@ interface PeekProps {
   replyOpen: boolean;
   draft: string;
   loadBody?: BodyLoader;
+  assist: Assist;
   onBack: () => void;
   onAct: (kind: RowAction, until?: number) => void;
   onStep: (delta: number) => void;
@@ -94,13 +106,18 @@ interface PeekProps {
   onSend: (text: string) => void;
 }
 
-export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody,
+export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, assist,
   onBack, onAct, onStep, onSnoozeMenu, onToggleStar, onReplyOpen, onDraft, onSend }: PeekProps) {
   const [leaving, setLeaving] = useState(false);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
   const href = gmailUrl(account, message);
   const starLabel = message.starred ? "Remove star" : "Star";
+  const summary = assist.summary(message.id);
+  const canAssist = assist.enabled && body.state !== "loading";
+  const summarize = () => canAssist && assist.summarize(message, body.paragraphs);
+  const suggest = canAssist ? () => assist.suggestReplies(message, body.paragraphs) : undefined;
+  useShortcuts({ "shift+s": summarize }, assist.enabled);
 
   function act(kind: RowAction, until?: number) {
     setLeaving(true);
@@ -152,6 +169,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
             </a>
           )}
         </div>
+        {summary && <Summary entry={summary} />}
         <div className="peek-text" aria-busy={body.state === "loading"}>
           {body.state === "loading" ? (
             <div className="peek-loading" aria-label="Loading message">
@@ -170,7 +188,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
       </article>
 
       {replyOpen ? (
-        <Composer message={message} account={account} draft={draft} onDraft={onDraft} onSend={onSend} onCancel={() => onReplyOpen(false)} />
+        <Composer key={message.id} message={message} account={account} onSuggest={suggest} draft={draft} onDraft={onDraft} onSend={onSend} onCancel={() => onReplyOpen(false)} />
       ) : (
         <div className="peek-actions">
           {isUnread ? (
@@ -181,6 +199,9 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
             <button type="button" className="primary-btn" onClick={() => onStep(1)}>Next message <Kbd>J</Kbd></button>
           ) : (
             <p className="peek-note"><Check size={14} /> Read</p>
+          )}
+          {assist.enabled && !summary && (
+            <button type="button" className="secondary-btn" disabled={!canAssist} onClick={summarize} title="Summarize (Shift+S)">Summarize</button>
           )}
           <button type="button" className="secondary-btn" onClick={() => onReplyOpen(true)} title="Reply (Shift+R)">
             {draft ? "Continue reply" : "Reply"}

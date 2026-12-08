@@ -55,10 +55,30 @@ export interface Message {
   body?: Paragraph[];
   /** The List-Unsubscribe target: a web page when the sender offers one, otherwise a mailto: address. */
   unsubscribe?: string;
+  /** Addresses in To, lowercased: tells mail sent to the user from Cc, Bcc and list mail. */
+  to?: string[];
+  /** List mail, or mail Gmail filed under promotions, social, updates or forums. */
+  bulk?: boolean;
+  /** Gmail's Important label. */
+  important?: boolean;
   /** Headers a reply needs to land in the same thread. */
   replyTo?: string;
   rfcId?: string;
   references?: string;
+}
+
+export type SenderMark = "always" | "never";
+
+/** Per account: everything needsYou() needs besides the message itself. */
+export interface GlanceContext {
+  /** The account's own addresses, lowercased. */
+  self: string[];
+  /** Sender address to "the user has sent mail to them". Missing: not looked up yet. */
+  sent: Record<string, boolean>;
+  /** Sender address to "the user starred mail from them". Missing: not looked up yet. */
+  starred: Record<string, boolean>;
+  always: string[];
+  never: string[];
 }
 
 export interface MessageBody {
@@ -78,7 +98,7 @@ export interface SearchState {
 
 export type SizeId = "small" | "medium" | "large" | "xlarge";
 export type Theme = "system" | "light" | "dark";
-export type BadgeMode = "all" | "people" | "off";
+export type BadgeMode = "needs" | "all" | "people" | "off";
 export type NotifyMode = "all" | "people" | "off";
 
 export interface Settings {
@@ -150,6 +170,10 @@ export interface MailActions {
   moveAccount(id: string, delta: number): void;
   removeAccount(id: string): void;
   updateSettings(patch: Partial<Settings>): void;
+  /** Saves a sender choice as a hidden Gmail label; null removes it. `messageId` is the message it was chosen on. */
+  markSender(accountId: string, sender: Sender, mark: SenderMark | null, messageId?: string): void;
+  /** Needs-you messages the user has now seen, so the badge stops counting them. */
+  markGlanced(ids: string[]): void;
   /** Loads older unread for these accounts; resolves with how many messages were added. */
   loadMore(accountIds: string[]): Promise<number>;
   loadBody?(message: Message): Promise<MessageBody>;
@@ -178,6 +202,10 @@ export interface MailSource {
   canReceive: boolean;
   toast: Toast | null;
   settings: Settings;
+  /** What the glance knows per account: own addresses, correspondents, sender choices. */
+  glance: Record<string, GlanceContext>;
+  /** Needs-you messages already seen in the popup this browser session. */
+  glanced: string[];
   capabilities: Capabilities;
   actions: MailActions;
 }

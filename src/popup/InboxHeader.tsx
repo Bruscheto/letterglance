@@ -59,12 +59,23 @@ interface SearchHeaderProps {
   onClose: () => void;
   /** Leaves the field for the first result: ArrowDown moves the cursor there, Enter opens it. */
   onFirst: (open: boolean) => void;
+  /** Turns the typed sentence into a Gmail query with Assist; absent while Assist is off. */
+  onAsk?: () => void;
+  asking?: boolean;
 }
 
-export function SearchHeader({ query, searching, onChange, onClose, onFirst }: SearchHeaderProps) {
+const ASK_KEYS = /Mac/i.test(navigator.platform) ? "⌘↵" : "Ctrl ↵";
+
+export function SearchHeader({ query, searching, onChange, onClose, onFirst, onAsk, asking = false }: SearchHeaderProps) {
   const ref = useRef<HTMLInputElement>(null);
+  const canAsk = Boolean(onAsk && query.trim() && !asking);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      if (canAsk) onAsk?.();
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (query) onChange("");
@@ -83,7 +94,13 @@ export function SearchHeader({ query, searching, onChange, onClose, onFirst }: S
         <MagnifyingGlass size={15} aria-hidden="true" />
         <input ref={ref} type="search" autoFocus value={query} placeholder="Search mail" aria-label="Search mail" spellCheck={false}
           onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
-        {searching && <Spinner />}
+        {(searching || asking) && <Spinner />}
+        {onAsk && query.trim() && (
+          <button type="button" className="text-btn search-ask" disabled={!canAsk} onClick={onAsk}
+            title={`Turn this into a Gmail search with Assist (${ASK_KEYS})`}>
+            {asking ? "Asking…" : "Ask"}
+          </button>
+        )}
       </label>
       <IconButton label="Close search" shortcut="Esc" onClick={onClose}><X size={15} /></IconButton>
     </header>

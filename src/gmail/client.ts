@@ -131,7 +131,7 @@ export async function loadCounts(account = PRIMARY): Promise<Counts> {
   return { unread: inbox.messagesUnread || 0, total: inbox.messagesTotal || 0 };
 }
 
-async function listIds(params: string, account: string, max: number, signal?: AbortSignal): Promise<MessageRef[]> {
+export async function listIds(params: string, account: string, max: number, signal?: AbortSignal): Promise<MessageRef[]> {
   const page = await gmail<{ messages?: MessageRef[] }>(`messages?${params}&maxResults=${max}`, { signal }, account);
   return page.messages || [];
 }
@@ -146,22 +146,37 @@ export function parseUnsubscribe(value = ""): string | undefined {
   return targets.find((href) => href.startsWith("https:")) ?? targets.find((href) => href.startsWith("mailto:"));
 }
 
-const METADATA_HEADERS = ["Subject", "From", "Reply-To", "Message-ID", "References", "List-Unsubscribe"]
+const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "List-Unsubscribe", "List-Id"]
   .map((name) => "metadataHeaders=" + name).join("&");
+
+/** Gmail's tabs other than Primary: mail filed there is never personal mail to the user. */
+const BULK_CATEGORIES = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"];
+
+/** "Dana <dana@x.com>, b@y.com" → ["dana@x.com", "b@y.com"], lowercased. */
+export function parseAddresses(value = ""): string[] {
+  return [...value.matchAll(/<([^<>\s]+@[^<>\s]+)>|([^\s,<>"]+@[^\s,<>"]+)/g)]
+    .map((match) => (match[1] ?? match[2]).toLowerCase());
+}
 
 export async function loadMessage(id: string, account = PRIMARY, signal?: AbortSignal): Promise<LoadedMessage> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=metadata&${METADATA_HEADERS}`, { signal }, account);
   const header = (name: string) => item.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value;
   const labels = item.labelIds || [];
+  const from = parseFrom(header("from"));
+  const unsubscribe = parseUnsubscribe(header("list-unsubscribe"));
   return {
     id, threadId: item.threadId, accountId: account,
     subject: header("subject") || "(No subject)",
-    from: parseFrom(header("from")),
+    from,
     snippet: decodeEntities(item.snippet || ""),
     receivedAt: Number(item.internalDate),
     unread: labels.includes("UNREAD"),
     starred: labels.includes("STARRED"),
-    unsubscribe: parseUnsubscribe(header("list-unsubscribe")),
+    automated: isAutomated(from.email),
+    to: parseAddresses(header("to")),
+    bulk: Boolean(unsubscribe || header("list-id") || labels.some((l) => BULK_CATEGORIES.includes(l))),
+    important: labels.includes("IMPORTANT"),
+    unsubscribe,
     replyTo: header("reply-to"),
     rfcId: header("message-id"),
     references: header("references"),

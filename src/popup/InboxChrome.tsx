@@ -3,6 +3,7 @@ import { IconButton, Kbd, Swatch } from "./ui.tsx";
 import { compactCount, fullCount } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
 import type { AccountView, ListMode, Toast } from "../shared/types.ts";
+import type { AssistNotice } from "../ai/useAssist.ts";
 
 const MIN_SEGMENT_PX = 6;
 
@@ -184,6 +185,8 @@ export function Skeleton() {
 
 interface StatusBarProps {
   toast: Toast | null;
+  /** Assist progress and errors; an Undo toast takes precedence. */
+  notice: AssistNotice | null;
   status: string;
   gmailHref: string;
   onUndo: () => void;
@@ -191,7 +194,7 @@ interface StatusBarProps {
 }
 
 /** The footer doubles as the status line: last check, confirmations and Undo all appear here. */
-export function StatusBar({ toast, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
+export function StatusBar({ toast, notice, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
   return (
     <footer className="status" role="status" aria-live="polite">
       {toast ? (
@@ -201,6 +204,8 @@ export function StatusBar({ toast, status, gmailHref, onUndo, onShortcuts }: Sta
             <button type="button" className="text-btn" onClick={onUndo}>Undo <Kbd>U</Kbd></button>
           )}
         </p>
+      ) : notice ? (
+        <p className="status-text is-toast" key={"n" + notice.key}><span>{notice.text}</span></p>
       ) : (
         <p className="status-text">{status}</p>
       )}

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
+import { EMPTY_GLANCE, isSettled, needsYou } from "../shared/glance.ts";
+import type { GlanceReason } from "../shared/glance.ts";
 import type { AccountView, ListMode, MailSource, Message } from "../shared/types.ts";
 
 export type RowAction = "read" | "archive" | "snooze" | "star" | "unstar";
@@ -26,6 +28,18 @@ export const LIST_MODES: readonly { id: ListMode; label: string }[] = [
   { id: "people", label: "People" },
   { id: "starred", label: "Starred" },
 ];
+
+/** The inbox split by the glance: what needs the user first, everything else folded under one row. */
+export interface GlanceSplit {
+  needs: Message[];
+  others: Message[];
+  /** Unread that can wait, including older mail not loaded yet. */
+  othersCount: number;
+  othersOpen: boolean;
+  reasons: Record<string, GlanceReason>;
+  /** False while a sender's history is still being looked up. */
+  settled: boolean;
+}
 
 const INBOX: View = { name: "inbox" };
 /** Gmail is searched once typing pauses, and only for queries this long. */
@@ -59,6 +73,8 @@ export function useInboxNavigation(mail: MailSource) {
   const [keysOpen, setKeysOpen] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  /** Each opening starts with the mail that can wait folded away. */
+  const [othersOpen, setOthersOpen] = useState(false);
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -75,8 +91,25 @@ export function useInboxNavigation(mail: MailSource) {
     ? mail.search.results.filter((m) => fits(m) && !listed.some((l) => l.id === m.id))
     : [];
   const searching = term.length >= MIN_REMOTE_QUERY && !searchDone;
+  const glance = mode === "inbox" && !term ? splitGlance(listed) : null;
   /** Everything the list shows, in order: the cursor, the message view and J/K move through this. */
-  const visible = [...listed, ...remote];
+  const visible = glance ? (othersOpen ? [...glance.needs, ...glance.others] : glance.needs) : [...listed, ...remote];
+
+  function splitGlance(list: Message[]): GlanceSplit {
+    const contextOf = (m: Message) => mail.glance[m.accountId] ?? EMPTY_GLANCE;
+    const results = list.map((m) => ({ message: m, result: needsYou(m, contextOf(m)) }));
+    const needs = results.filter((r) => r.result.needs).map((r) => r.message);
+    const others = results.filter((r) => !r.result.needs).map((r) => r.message);
+    const unread = activeFilter === "all" ? mail.total : filterAccount?.unread ?? 0;
+    return {
+      needs,
+      others,
+      othersCount: Math.max(others.length, unread - needs.length),
+      othersOpen,
+      reasons: Object.fromEntries(results.flatMap((r) => (r.result.reason ? [[r.message.id, r.result.reason]] : []))),
+      settled: list.every((m) => isSettled([m], contextOf(m))),
+    };
+  }
 
   const known = (id: string): Message | undefined => visible.find((m) => m.id === id)
     ?? [...messages, ...(mail.starred ?? []), ...(mail.search?.results ?? [])].find((m) => m.id === id);
@@ -258,7 +291,7 @@ export function useInboxNavigation(mail: MailSource) {
     mode, chooseMode, cycleMode,
     activeFilter, chooseFilter, filterAccount, accountById,
     query, setQuery, openSearch, closeSearch, term, searching,
-    listed, remote, visible,
+    listed, remote, visible, glance, toggleOthers: () => setOthersOpen((open) => !open),
     cursorId, setCursor, moveCursor,
     selected, toggleSelect, clearSelection: () => setSelection([]), bulk,
     snoozeFor, setSnoozeFor, keysOpen, setKeysOpen,

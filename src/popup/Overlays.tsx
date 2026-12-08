@@ -14,6 +14,7 @@ const SHORTCUTS: readonly [label: string, keys: string[]][] = [
   ["Select message", ["X"]],
   ["Star", ["*"]],
   ["Reply", ["Shift", "R"]],
+  ["Summarize with Assist", ["Shift", "S"]],
   ["Undo", ["U"]],
   ["Search", ["/"]],
   ["Switch Inbox, People, Starred", ["V"]],
@@ -25,8 +26,15 @@ const SHORTCUTS: readonly [label: string, keys: string[]][] = [
   ["Open Letterglance from any tab", [OPEN_KEYS.modifier, "Shift", "G"]],
 ];
 
-export function Shortcuts({ capabilities, onClose }: { capabilities: Capabilities; onClose: () => void }) {
-  const rows = SHORTCUTS.filter(([label]) => (label !== "Archive" || capabilities.archive) && (label !== "Snooze" || capabilities.snooze));
+interface ShortcutsProps {
+  capabilities: Capabilities;
+  assist: boolean;
+  onClose: () => void;
+}
+
+export function Shortcuts({ capabilities, assist, onClose }: ShortcutsProps) {
+  const rows = SHORTCUTS.filter(([label]) => (label !== "Archive" || capabilities.archive) && (label !== "Snooze" || capabilities.snooze)
+    && (label !== "Summarize with Assist" || assist));
   return (
     <div className="sheet-scrim" onClick={onClose}>
       <div className="sheet" role="dialog" aria-label="Keyboard shortcuts" onClick={(e) => e.stopPropagation()}>

@@ -6,6 +6,7 @@ import { SCENARIOS } from "./mock/reducer.ts";
 import type { ScenarioId } from "./mock/reducer.ts";
 import { useMockMail } from "./mock/useMockMail.ts";
 import { badgeCount, badgeText } from "./shared/badge.ts";
+import { EMPTY_GLANCE, unseenNeeds } from "./shared/glance.ts";
 import type { MailSource } from "./shared/types.ts";
 
 function Toolbar({ badge, open, onToggle }: { badge: string; open: boolean; onToggle: () => void }) {
@@ -30,6 +31,7 @@ function prototypeBadge(mail: MailSource): string {
     account,
     unread: account.unread,
     people: mail.messages.filter((m) => m.accountId === account.id && !m.automated).length,
+    needs: unseenNeeds(mail.messages.filter((m) => m.accountId === account.id), mail.glance[account.id] ?? EMPTY_GLANCE, mail.glanced).length,
   }));
   return badgeText(badgeCount(mail.settings, rows));
 }

@@ -27,6 +27,23 @@ Rebuild, click **Reload** on the extension card, and choose **Connect Gmail** in
 
 A background service worker (`src/extension/background.ts`) checks every connected account once a minute, keeps the toolbar badge current and sends notifications for new mail, following the popup's Notifications setting and each account's **Notify me** switch. Nothing counts as new on an account's first check, so installing does not flood notifications. Snoozed mail stays unread in Gmail; Letterglance hides it and an alarm brings it back with a reminder. Counts come from the `INBOX` label, so the badge keeps working even if only the `gmail.labels` scope is granted. The popup, the worker and the sign-in pages share accounts, settings, snoozes and sign-in progress through `chrome.storage.local` (`src/shared/store.ts`), the single source of truth; nothing is kept in the popup's `localStorage`, and older installs are migrated the first time the popup opens.
 
+## What needs you
+
+The inbox opens with a verdict ("Nothing needs you." or "2 need you."), the messages that need the user first and everything else folded into one "N others can wait" row. The rule is in `src/shared/glance.ts` and uses no AI: unread mail from a person (not automated, no `List-Id` or `List-Unsubscribe`, no Gmail promotions, social, updates or forums category), with one of the account's addresses in `To`, from someone the user has written to or starred before, or marked important by Gmail. `src/gmail/glance.ts` answers "written to" and "starred" with one id-only Gmail search per new sender, cached in `chrome.storage.session`.
+
+Per-sender choices ("Doesn't need me" and "Always show <name>", in each row's "…" menu) are saved as two hidden Gmail labels, `Letterglance/Doesn't need me` and `Letterglance/Always show`, never on disk. Settings lists them per account with Remove; to drop them entirely, delete the labels in Gmail. The default badge mode, "Needs you", counts needs-you mail not yet seen in the popup.
+
+## Assist (optional AI)
+
+Assist is off by default. In **Settings > Assist**, choose OpenAI or Claude, pick a model and paste your own API key. Saving shows what is sent, asks Chrome for access to that provider's API host only (`optional_host_permissions`) and checks the key with one tiny request. After that:
+
+- **Summarize** (`Shift+S` in a message) shows a short summary above the message.
+- **Suggest replies** in the reply box offers up to three short replies to start from. Nothing is sent until you send it.
+- **Ask** in search (`Cmd/Ctrl+Enter`) turns a sentence into a Gmail query you can edit. Only the typed words are sent.
+- **Explain what needs me** (its own switch, off by default) sends the sender, subject and Gmail preview of up to five needs-you messages when the popup opens, and shows one line about what each asks in place of its preview. Lines are cached in `chrome.storage.session` (`lg:asks`), so reopening sends nothing again. `src/ai/explain.ts` also keeps it from repeating itself: unusable answers are not retried this browser session, a rejected key pauses it until the setup changes, and a busy provider pauses it for 10 minutes.
+
+Requests go straight from the popup to `api.openai.com` or `api.anthropic.com` with the user's key; the SDKs load with `import()` only when Assist is used. Nothing is sent in the background. Results stay in popup memory. The key lives in `chrome.storage.local` under `lg:assist` (`src/ai/store.ts`), apart from settings, encrypted with a non-extractable AES-GCM key kept in the extension's IndexedDB (`src/ai/vault.ts`). That keeps it out of plain view in profile files and backups but not away from malware that can read the whole profile, so setup recommends a dedicated key with a spend limit. **Remove key and turn off** deletes it and drops the host permission. The web preview uses a mock assistant (`src/ai/mock.ts`) that accepts any key and makes no requests. Prompts, output checks and the consent text are in `src/ai/prompts.ts`; raising `CONSENT_VERSION` asks every user to agree again.
+
 ## Project layout
 
 The code is TypeScript (`npm run typecheck`, strict). Both data sources produce the same `MailSource` (`src/shared/types.ts`), so the popup cannot tell sample mail from Gmail.
@@ -36,6 +53,7 @@ The code is TypeScript (`npm run typecheck`, strict). Both data sources produce 
 | `src/popup/` | The popup UI. `Popup.tsx` renders; `useInboxNavigation.ts` and `useInboxShortcuts.ts` hold view state and keys. |
 | `src/gmail/` | Gmail for the extension: REST client, sign-in and token renewal, email body parsing, and the `useGmailMail` hook. |
 | `src/extension/` | The background worker: checks, badge, notifications, snooze wake-ups. |
+| `src/ai/` | Assist: prompts and output checks, the OpenAI and Claude providers, the mock, key storage and the `useAssist` hook. |
 | `src/shared/` | Types, settings and snooze rules, time formatting, badge math and the shared store. Used everywhere. |
 | `src/pages/` | The sign-in and add-account pages Chrome opens in a tab. |
 | `src/mock/` | Sample mail and the prototype's reducer. Loaded only by the web preview. |

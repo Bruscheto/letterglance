@@ -4,7 +4,7 @@ import { CaretDown, Check, DotsSixVertical, DotsThree, Plus, WarningCircle } fro
 import { IconButton, Menu } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
 import { PRIMARY_ID } from "../shared/store.ts";
-import type { Account, AccountView, Capabilities } from "../shared/types.ts";
+import type { Account, AccountView, Capabilities, GlanceContext, Sender } from "../shared/types.ts";
 
 function Avatar({ account }: { account: AccountView }) {
   const initial = [...(account.label || account.email || "?")][0].toUpperCase();
@@ -18,6 +18,31 @@ function Toggle({ label, detail, checked, onChange }: { label: string; detail: s
       <input type="checkbox" role="switch" className="switch" aria-description={detail} checked={checked}
         onChange={(e) => onChange(e.target.checked)} />
     </label>
+  );
+}
+
+/** Senders the user moved in or out of "needs you", saved as hidden labels in this account's Gmail. */
+function AdjustedSenders({ context, onForget }: { context: GlanceContext | undefined; onForget: (sender: Sender) => void }) {
+  const entries = [
+    ...(context?.always ?? []).map((email) => ({ email, mode: "Always show" })),
+    ...(context?.never ?? []).map((email) => ({ email, mode: "Doesn't need me" })),
+  ];
+  if (!entries.length) return null;
+  return (
+    <section className="account-section">
+      <h4 className="account-section-title">Adjusted senders</h4>
+      <ul className="senders">
+        {entries.map(({ email, mode }) => (
+          <li key={email} className="sender-row">
+            <span className="account-names">
+              <span className="sender-email">{email}</span>
+              <span className="setting-detail">{mode}</span>
+            </span>
+            <button type="button" className="text-btn" onClick={() => onForget({ name: email, email })}>Remove</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -96,6 +121,8 @@ interface AccountRowProps {
   count: number;
   expanded: boolean;
   canRemove: boolean;
+  glance: GlanceContext | undefined;
+  onForgetSender: (sender: Sender) => void;
   onToggle: () => void;
   onUpdate: (patch: Partial<Account>) => void;
   onMove: (delta: number) => void;
@@ -103,7 +130,7 @@ interface AccountRowProps {
   onReconnect: () => void;
 }
 
-function AccountRow({ account, count, expanded, canRemove, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
+function AccountRow({ account, count, expanded, canRemove, glance, onForgetSender, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
   const [label, setLabel] = useState(account.label);
   const [confirming, setConfirming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -167,6 +194,8 @@ function AccountRow({ account, count, expanded, canRemove, onToggle, onUpdate, o
                 checked={account.notify} onChange={(notify) => onUpdate({ notify })} />
             </section>
 
+            <AdjustedSenders context={glance} onForget={onForgetSender} />
+
             <div className="account-section account-foot">
               {confirming ? (
                 <RemoveConfirm account={account} onConfirm={onRemove} onCancel={() => setConfirming(false)} />
@@ -213,6 +242,8 @@ function AccountRow({ account, count, expanded, canRemove, onToggle, onUpdate, o
 interface AccountSettingsProps {
   accounts: AccountView[];
   capabilities: Capabilities;
+  glance: Record<string, GlanceContext>;
+  onForgetSender: (accountId: string, sender: Sender) => void;
   onAdd: () => void;
   onUpdate: (id: string, patch: Partial<Account>) => void;
   onMove: (id: string, delta: number) => void;
@@ -220,7 +251,7 @@ interface AccountSettingsProps {
   onReconnect: (id: string) => void;
 }
 
-export function AccountSettings({ accounts, capabilities, onAdd, onUpdate, onMove, onRemove, onReconnect }: AccountSettingsProps) {
+export function AccountSettings({ accounts, capabilities, glance, onForgetSender, onAdd, onUpdate, onMove, onRemove, onReconnect }: AccountSettingsProps) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="settings-group">
@@ -229,6 +260,7 @@ export function AccountSettings({ accounts, capabilities, onAdd, onUpdate, onMov
         {accounts.map((account) => (
           <AccountRow key={account.id} account={account} count={accounts.length} expanded={open === account.id}
             canRemove={account.id !== PRIMARY_ID || capabilities.removePrimary}
+            glance={glance[account.id]} onForgetSender={(sender) => onForgetSender(account.id, sender)}
             onToggle={() => setOpen(open === account.id ? null : account.id)}
             onUpdate={(patch) => onUpdate(account.id, patch)}
             onMove={(delta) => onMove(account.id, delta)}

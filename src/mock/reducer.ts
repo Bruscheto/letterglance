@@ -3,7 +3,7 @@ import { ARRIVING_MESSAGES, MOCK_ACCOUNTS, initialMessages, withTimestamps } fro
 import type { MockMessage, SampleMessage } from "./data.ts";
 import { DEFAULT_SETTINGS } from "../shared/model.ts";
 import { withAccountMoved, withAccountPatch } from "../shared/store.ts";
-import type { Account, AccountStatus, MailStatus, Settings, SigninChoice, Toast } from "../shared/types.ts";
+import type { Account, AccountStatus, MailStatus, SenderMark, Settings, SigninChoice, Toast } from "../shared/types.ts";
 
 export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "loading" | "caught-up" | "reconnect" | "offline";
 
@@ -26,7 +26,12 @@ interface HistoryEntry extends Toast {
   stars?: Record<string, boolean>;
   /** A reply still waiting to be sent: Undo cancels it. */
   reply?: boolean;
+  /** A sender choice, with the choice it replaced, so Undo can put that back. */
+  sender?: { accountId: string; email: string; previous: SenderMark | null };
 }
+
+/** Sender choices per account and address, standing in for the hidden Gmail labels. */
+export type MockMarks = Record<string, Record<string, SenderMark>>;
 
 export interface MockState {
   status: MailStatus;
@@ -42,6 +47,8 @@ export interface MockState {
   freshIds: string[];
   authChoice: SigninChoice;
   authError: string | null;
+  marks: MockMarks;
+  glanced: string[];
 }
 
 export type MockAction =
@@ -67,7 +74,9 @@ export type MockAction =
   | { type: "update-account"; id: string; patch: Partial<Account> }
   | { type: "move-account"; id: string; delta: number }
   | { type: "remove-account"; id: string }
-  | { type: "settings"; patch: Partial<Settings> };
+  | { type: "settings"; patch: Partial<Settings> }
+  | { type: "mark-sender"; accountId: string; email: string; mark: SenderMark | null; label: string }
+  | { type: "glanced"; ids: string[] };
 
 const MINUTE = 60_000;
 const CONNECT_AS: Record<SigninChoice, string> = { profile: "personal", other: "work" };
@@ -94,6 +103,8 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
     freshIds: [],
     authChoice: "profile",
     authError: null,
+    marks: {},
+    glanced: [],
   };
   switch (scenario) {
     case "first-run":
@@ -117,6 +128,11 @@ function setDone(messages: MockMessage[], ids: string[], done: MockMessage["done
   return messages.map((m) => (ids.includes(m.id) ? { ...m, done } : m));
 }
 
+function withMark(marks: MockMarks, accountId: string, email: string, mark: SenderMark | null): MockMarks {
+  const { [email]: _old, ...rest } = marks[accountId] ?? {};
+  return { ...marks, [accountId]: mark ? { ...rest, [email]: mark } : rest };
+}
+
 function receive(state: MockState, manual: boolean): MockState {
   if (state.offline) return { ...state, refreshing: false };
   const checked = { ...state, refreshing: false, lastChecked: Date.now() };
@@ -134,7 +150,8 @@ function receive(state: MockState, manual: boolean): MockState {
 export function reducer(state: MockState, action: MockAction): MockState {
   switch (action.type) {
     case "reset":
-      return build(action.scenario);
+      // Mail seen in the open popup stays seen; the popup remounts before this runs.
+      return { ...build(action.scenario), glanced: state.glanced };
     case "status":
       return { ...state, status: action.status };
     case "connecting":
@@ -176,6 +193,10 @@ export function reducer(state: MockState, action: MockAction): MockState {
       if (!last) return state;
       const history = state.history.slice(0, -1);
       if (last.reply) return { ...state, history, toast: null };
+      if (last.sender) {
+        const { accountId, email, previous } = last.sender;
+        return { ...state, marks: withMark(state.marks, accountId, email, previous), history, toast: null };
+      }
       const { stars } = last;
       const messages = stars
         ? state.messages.map((m) => (m.id in stars ? { ...m, starred: stars[m.id] } : m))
@@ -200,5 +221,14 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, accounts: state.accounts.filter((a) => a.id !== action.id) };
     case "settings":
       return { ...state, settings: { ...state.settings, ...action.patch } };
+    case "mark-sender": {
+      const previous = state.marks[action.accountId]?.[action.email] ?? null;
+      const marks = withMark(state.marks, action.accountId, action.email, action.mark);
+      if (!action.mark) return { ...state, marks, toast: info(action.label) };
+      const entry: HistoryEntry = { key: ++toastKey, ids: [], label: action.label, sender: { accountId: action.accountId, email: action.email, previous } };
+      return { ...state, marks, history: [...state.history, entry], toast: entry };
+    }
+    case "glanced":
+      return { ...state, glanced: [...new Set([...state.glanced, ...action.ids])] };
   }
 }

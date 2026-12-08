@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
-import { Archive, Check, Clock, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
-import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
+import { Archive, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
+import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
 import { isUnread } from "./useInboxNavigation.ts";
-import type { RowAction } from "./useInboxNavigation.ts";
+import type { GlanceSplit, RowAction } from "./useInboxNavigation.ts";
+import { firstName, othersText, reasonText, verdictText } from "../shared/glance.ts";
 import { groupLabel, shortTime } from "../shared/time.ts";
 import type { GroupLabel } from "../shared/time.ts";
-import type { AccountView, Capabilities, Message } from "../shared/types.ts";
+import type { AccountView, Capabilities, Message, SenderMark } from "../shared/types.ts";
 
 const LEAVE_MS = 180;
 const STICKY_LABEL = 36;
@@ -33,6 +34,30 @@ function groupMessages(messages: Message[], now: number): { label: GroupLabel; i
 }
 
 type OnAct = (kind: RowAction, id: string, until?: number) => void;
+type OnMark = (message: Message, mark: SenderMark) => void;
+
+/** Glance extras for one row: why it needs the user, what it asks, and the sender choice its menu offers. */
+interface RowGlance {
+  reason?: string;
+  ask?: string;
+  mark: SenderMark;
+  onMark: OnMark;
+}
+
+function MoreMenu({ message, glance }: { message: Message; glance: RowGlance }) {
+  const [open, setOpen] = useState(false);
+  const label = glance.mark === "never" ? "Doesn't need me" : `Always show ${firstName(message.from)}`;
+  return (
+    <span className="menu-anchor">
+      <IconButton label="More" aria-expanded={open} onClick={() => setOpen(!open)}><DotsThree size={15} weight="bold" /></IconButton>
+      {open && (
+        <Menu label={`${message.from.name} actions`} onClose={() => setOpen(false)}>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); glance.onMark(message, glance.mark); }}>{label}</button>
+        </Menu>
+      )}
+    </span>
+  );
+}
 
 interface MessageRowProps {
   message: Message;
@@ -55,10 +80,11 @@ interface MessageRowProps {
   onSnoozeMenu: (id: string | null) => void;
   onHover: () => void;
   onLeave: () => void;
+  glance?: RowGlance;
 }
 
 function MessageRow({ message, account, showAccount, active, fresh, selecting, selected, inStarred, now, capabilities, snoozeOpen, removes,
-  onOpen, onAct, onSelect, onSnoozeMenu, onHover, onLeave }: MessageRowProps) {
+  onOpen, onAct, onSelect, onSnoozeMenu, onHover, onLeave, glance }: MessageRowProps) {
   const ref = useRef<HTMLLIElement>(null);
   const [leaving, setLeaving] = useState(false);
   const unread = isUnread(message);
@@ -84,7 +110,7 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
   }
 
   const triage = unread ? [true, capabilities.archive, capabilities.snooze].filter(Boolean).length : 0;
-  const actionCount = triage + (inStarred ? 1 : 0);
+  const actionCount = triage + (inStarred ? 1 : 0) + (glance ? 1 : 0);
   const classes = ["row", active && "is-active", fresh && "is-fresh", leaving && "is-leaving", snoozeOpen && "has-menu",
     selected && "is-selected", !unread && "is-read", !actionCount && "no-actions"];
   return (
@@ -103,7 +129,8 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
             <time dateTime={new Date(message.receivedAt).toISOString()}>{shortTime(message.receivedAt, now)}</time>
           </span>
           <span className="subject">{message.subject}</span>
-          <span className="snippet">{message.snippet}</span>
+          <span className={glance?.ask ? "snippet is-ask" : "snippet"}>{glance?.ask ?? message.snippet}</span>
+          {glance?.reason && <span className="row-reason">{glance.reason}</span>}
         </span>
       </button>
       {actionCount > 0 && (
@@ -120,6 +147,7 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
           {inStarred && (
             <IconButton label="Remove star" shortcut="*" onClick={() => leave("unstar")}><Star size={15} weight="fill" /></IconButton>
           )}
+          {glance && <MoreMenu message={message} glance={glance} />}
         </div>
       )}
       {snoozeOpen && <SnoozeMenu onClose={() => onSnoozeMenu(null)} onPick={(until) => leave("snooze", until)} />}
@@ -162,8 +190,17 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
   );
 }
 
+/** The glance as the list shows it, with what Assist wrote about each needs-you message. */
+interface ListGlance extends GlanceSplit {
+  asks: Record<string, string>;
+  onToggleOthers: () => void;
+  onMark: OnMark;
+}
+
 interface MessageListProps {
+  /** With a glance, only the mail that can wait: needs-you mail comes from `glance`. */
   messages: Message[];
+  glance: ListGlance | null;
   /** Search matches from all of Gmail that the list above doesn't hold. */
   remote: Message[];
   searching: boolean;
@@ -192,11 +229,19 @@ interface MessageListProps {
   onAddAccount: () => void;
 }
 
-export function MessageList({ messages, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
+export function MessageList({ messages, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
   freshIds, now, capabilities, showHint, singleAccount, canLoadMore, loadingMore, onLoadMore, onOpen, onAct, onSnoozeMenu, onCursor, onSeen,
   onDismissHint, onAddAccount }: MessageListProps) {
-  const groups = groupMessages(messages, now);
-  const row = (message: Message) => (
+  const listed = !glance || glance.othersOpen;
+  const groups = listed ? groupMessages(messages, now) : [];
+  const rowGlance = (message: Message, needs: boolean): RowGlance | undefined => {
+    if (!glance) return undefined;
+    const reason = glance.reasons[message.id];
+    return needs
+      ? { reason: reason && reasonText(reason, message.from), ask: glance.asks[message.id], mark: "never", onMark: glance.onMark }
+      : { mark: "always", onMark: glance.onMark };
+  };
+  const row = (message: Message, needs = false) => (
     <MessageRow
       key={message.id}
       message={message}
@@ -217,6 +262,7 @@ export function MessageList({ messages, remote, searching, selected, inStarred, 
       onSnoozeMenu={onSnoozeMenu}
       onHover={() => onCursor(message.id)}
       onLeave={() => freshIds.includes(message.id) && onSeen(message.id)}
+      glance={rowGlance(message, needs)}
     />
   );
   return (
@@ -227,20 +273,32 @@ export function MessageList({ messages, remote, searching, selected, inStarred, 
           <IconButton label="Hide tip" onClick={onDismissHint}><X size={13} /></IconButton>
         </div>
       )}
+      {glance && (
+        <section className="glance" aria-label="What needs you">
+          <h2 className="verdict" aria-live="polite">{glance.settled || glance.needs.length ? verdictText(glance.needs.length) : "Checking what needs you…"}</h2>
+          {glance.needs.length > 0 && <ul className="rows">{glance.needs.map((m) => row(m, true))}</ul>}
+          {glance.othersCount > 0 && (
+            <button type="button" className={"others-row" + (glance.othersOpen ? " is-open" : "")} aria-expanded={glance.othersOpen} onClick={glance.onToggleOthers}>
+              <span>{othersText(glance.othersCount)}</span>
+              <CaretDown size={12} weight="bold" aria-hidden="true" />
+            </button>
+          )}
+        </section>
+      )}
       {groups.map((group) => (
         <section key={group.label} className="group" aria-label={group.label}>
           <h3 className="group-label">{group.label}</h3>
-          <ul className="rows">{group.items.map(row)}</ul>
+          <ul className="rows">{group.items.map((m) => row(m))}</ul>
         </section>
       ))}
       {remote.length > 0 && (
         <section className="group" aria-label="More from Gmail">
           <h3 className="group-label">More from Gmail</h3>
-          <ul className="rows">{remote.map(row)}</ul>
+          <ul className="rows">{remote.map((m) => row(m))}</ul>
         </section>
       )}
       {searching && <p className="list-note list-searching">Searching all of Gmail…</p>}
-      {canLoadMore && <LoadOlder loading={loadingMore} count={messages.length} onLoad={onLoadMore} />}
+      {canLoadMore && listed && <LoadOlder loading={loadingMore} count={messages.length} onLoad={onLoadMore} />}
       <div className="list-end">
         {singleAccount && (
           <button type="button" className="add-row" onClick={onAddAccount}>

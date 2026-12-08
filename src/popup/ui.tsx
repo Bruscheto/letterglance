@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, FormEvent, ReactNode } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, FormEvent, ReactNode } from "react";
 import { CalendarBlank } from "@phosphor-icons/react";
 import { snoozeOptions } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
@@ -142,4 +142,25 @@ export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
 
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
+}
+
+interface SegmentedProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+}
+
+export function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}
+      style={{ "--count": options.length, "--index": Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
+      <span className="segmented-thumb" aria-hidden="true" />
+      {options.map((option) => (
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }

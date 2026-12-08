@@ -1,0 +1,93 @@
+/**
+ * The glance: does anything need the user? Pure rules shared by the popup, the background worker and the
+ * prototype, so all three give the same answer. No AI and no network here.
+ */
+import type { GlanceContext, Message, Sender } from "./types.ts";
+
+export type GlanceReason = "always" | "correspondent" | "starred" | "important";
+
+export interface GlanceResult {
+  needs: boolean;
+  reason?: GlanceReason;
+}
+
+type GlanceMessage = Pick<Message, "from" | "unread" | "automated" | "bulk" | "to" | "important">;
+
+export const EMPTY_GLANCE: GlanceContext = { self: [], sent: {}, starred: {}, always: [], never: [] };
+
+const NOT_NEEDED: GlanceResult = { needs: false };
+
+export const senderKey = (sender: Pick<Sender, "email">): string => sender.email.trim().toLowerCase();
+
+/** Rules 1–3: unread, from a person, and sent to the user directly. Only these senders are worth a lookup. */
+export function isDirectFromPerson(message: GlanceMessage, context: GlanceContext): boolean {
+  const from = senderKey(message.from);
+  return message.unread !== false && !message.automated && !message.bulk && !context.self.includes(from)
+    && Boolean(message.to?.some((address) => context.self.includes(address)));
+}
+
+/**
+ * A message needs the user when a person wrote to them directly and they know the sender (wrote to them or
+ * starred their mail before) or Gmail marked it important. The user's own sender choices come first.
+ */
+export function needsYou(message: GlanceMessage, context: GlanceContext): GlanceResult {
+  if (message.unread === false) return NOT_NEEDED;
+  const from = senderKey(message.from);
+  if (context.never.includes(from)) return NOT_NEEDED;
+  if (context.always.includes(from)) return { needs: true, reason: "always" };
+  if (!isDirectFromPerson(message, context)) return NOT_NEEDED;
+  if (context.sent[from]) return { needs: true, reason: "correspondent" };
+  if (context.starred[from]) return { needs: true, reason: "starred" };
+  if (message.important) return { needs: true, reason: "important" };
+  return NOT_NEEDED;
+}
+
+/** Senders of direct mail from people whose history is not known yet, and which lookup each still needs. */
+export function pendingLookups(messages: GlanceMessage[], context: GlanceContext): { sent: string[]; starred: string[] } {
+  const direct = [...new Set(messages.filter((m) => isDirectFromPerson(m, context)).map((m) => senderKey(m.from)))]
+    .filter((address) => !context.always.includes(address) && !context.never.includes(address));
+  return {
+    sent: direct.filter((address) => context.sent[address] === undefined),
+    starred: direct.filter((address) => context.sent[address] === false && context.starred[address] === undefined),
+  };
+}
+
+/** False while a sender's history is still being looked up, so the verdict could still change. */
+export function isSettled(messages: GlanceMessage[], context: GlanceContext): boolean {
+  const pending = pendingLookups(messages, context);
+  return !pending.sent.length && !pending.starred.length;
+}
+
+/** "Dana" from "Dana Okafor", "Stripe" from "Stripe <receipts@stripe.com>", "dana" from a bare address. */
+export function firstName(sender: Sender): string {
+  const name = sender.name && sender.name !== sender.email ? sender.name : sender.email.split("@")[0];
+  return name.trim().split(/\s+/)[0] || sender.email;
+}
+
+export function reasonText(reason: GlanceReason, sender: Sender): string {
+  const name = firstName(sender);
+  switch (reason) {
+    case "always":
+      return `You asked to always see ${name}`;
+    case "correspondent":
+      return `You've written to ${name} before`;
+    case "starred":
+      return `You starred ${name}'s mail before`;
+    case "important":
+      return "Gmail marked this important";
+  }
+}
+
+export function verdictText(count: number): string {
+  if (!count) return "Nothing needs you.";
+  return count === 1 ? "1 needs you." : `${count} need you.`;
+}
+
+export function othersText(count: number): string {
+  return count === 1 ? "1 other can wait" : `${count} others can wait`;
+}
+
+/** Needs-you messages the badge still counts: not yet seen in the popup. */
+export function unseenNeeds<T extends GlanceMessage & Pick<Message, "id">>(messages: T[], context: GlanceContext, glanced: string[]): T[] {
+  return messages.filter((m) => !glanced.includes(m.id) && needsYou(m, context).needs);
+}

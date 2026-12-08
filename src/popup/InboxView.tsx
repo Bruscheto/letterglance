@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUp } from "@phosphor-icons/react";
 import { AccountTabs, Banners, CaughtUp, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
@@ -6,27 +6,51 @@ import { MessageList } from "./MessageList.tsx";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
 import type { MailSource } from "../shared/types.ts";
+import type { Assist } from "../ai/useAssist.ts";
 
 interface InboxViewProps {
   mail: MailSource;
   nav: InboxNavigation;
   now: number;
+  assist: Assist;
 }
 
 const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function InboxView({ mail, nav, now }: InboxViewProps) {
+export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
   const { status, accounts, settings, capabilities, actions } = mail;
   const [scrolled, setScrolled] = useState(false);
+  const [asking, setAsking] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { visible, listed, remote, activeFilter, filterAccount, mode, term, selected } = nav;
   const inboxUnread = activeFilter === "all" ? mail.total : filterAccount?.unread ?? 0;
   const loading = status === "loading" || (mode === "starred" && mail.starred === null);
-  const unreadShown = visible.filter(isUnread);
+  const { glance } = nav;
+  // With the glance, mail folded away still counts: Mark all means everything listed, not only what needs you.
+  const unreadShown = (glance ? listed : visible).filter(isUnread);
+  const unseenIds = glance?.settled ? glance.needs.filter((m) => !mail.glanced.includes(m.id)).map((m) => m.id).join("\n") : "";
+  const hasRows = glance ? listed.length > 0 : visible.length > 0;
   const freshCount = visible.filter((m) => mail.freshIds.includes(m.id)).length;
   // Older unread loads into Inbox and People; Starred and search results come whole.
   const moreIn = mode === "starred" || term ? [] : mail.moreIn.filter((id) => activeFilter === "all" || id === activeFilter);
   const signedOut = accounts.filter((a) => a.status === "reconnect" && (activeFilter === "all" || a.id === activeFilter));
+
+  // With "Explain what needs me" on, opening the popup asks Assist about needs-you mail it hasn't explained yet.
+  const explainIds = glance?.settled && assist.explainReady ? glance.needs.map((m) => m.id).join("\n") : "";
+  useEffect(() => {
+    if (explainIds && glance) assist.explainAsks(glance.needs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the needs-you list changes
+  }, [explainIds]);
+  const asks = Object.fromEntries((glance?.needs ?? []).flatMap((m) => {
+    const line = assist.explainOn ? assist.ask(m.id) : undefined;
+    return line ? [[m.id, line]] : [];
+  }));
+
+  // Needs-you mail on screen counts as seen, so the badge stops counting it.
+  useEffect(() => {
+    if (unseenIds) actions.markGlanced(unseenIds.split("\n"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions are stable
+  }, [unseenIds]);
 
   const markAll = () => {
     nav.setCursor(null);
@@ -40,6 +64,15 @@ export function InboxView({ mail, nav, now }: InboxViewProps) {
     if (open) nav.openPeek(first);
   };
 
+  async function ask() {
+    const text = nav.query?.trim();
+    if (!text || asking) return;
+    setAsking(true);
+    const query = await assist.toQuery(text);
+    setAsking(false);
+    if (query) nav.setQuery(query);
+  }
+
   function header() {
     if (selected.length) {
       return (
@@ -49,7 +82,10 @@ export function InboxView({ mail, nav, now }: InboxViewProps) {
       );
     }
     if (nav.query !== null) {
-      return <SearchHeader query={nav.query} searching={nav.searching} onChange={nav.setQuery} onClose={nav.closeSearch} onFirst={leaveSearch} />;
+      return (
+        <SearchHeader query={nav.query} searching={nav.searching} onChange={nav.setQuery} onClose={nav.closeSearch} onFirst={leaveSearch}
+          onAsk={assist.enabled ? () => void ask() : undefined} asking={asking} />
+      );
     }
     return (
       <ListHeader mode={mode} count={mode === "inbox" ? inboxUnread : listed.length} loading={loading}
@@ -85,8 +121,9 @@ export function InboxView({ mail, nav, now }: InboxViewProps) {
           refreshing={mail.refreshing} onRetry={actions.retry} onReconnect={actions.reconnect} />
         {loading ? (
           <Skeleton />
-        ) : visible.length ? (
-          <MessageList messages={listed} remote={remote} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
+        ) : hasRows ? (
+          <MessageList messages={glance ? glance.others : listed} remote={remote}
+            glance={glance && { ...glance, asks, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}

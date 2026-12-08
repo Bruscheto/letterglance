@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
 import { forgetAccountToken } from "./auth.ts";
 import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
+import { firstName, unseenNeeds } from "../shared/glance.ts";
+import { removeGlanceCache } from "./glance.ts";
+import { useGlance } from "./useGlance.ts";
 import { useInboxes } from "./useInboxes.ts";
 import { useMailActions } from "./useMailActions.ts";
 import { useRemoteList } from "./useRemoteList.ts";
@@ -11,7 +14,7 @@ import {
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Message, Settings, SigninChoice } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SigninChoice } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
 /** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
@@ -47,6 +50,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   });
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
   const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies);
+  const glance = useGlance(accounts, inbox.inboxes, start.glance);
   const snoozed = shared.snoozed;
   const liveAccounts = useRef(accounts);
   liveAccounts.current = accounts;
@@ -75,6 +79,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     account,
     unread: unreadFor(account.id),
     people: messages.filter((m) => m.accountId === account.id && !m.automated).length,
+    needs: unseenNeeds(messages.filter((m) => m.accountId === account.id), glance.contexts[account.id], glance.glanced).length,
   }));
   const total = rows.reduce((sum, row) => sum + row.unread, 0);
   const badge = badgeText(badgeCount(shared.settings, rows));
@@ -85,7 +90,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   }, [badge]);
 
   const { load, loadMore, markSeen } = inbox;
-  const { notify } = mail.actions;
+  const { notify, remember } = mail.actions;
+  const { mark, currentMark, markGlanced } = glance;
+  const onError = inbox.setError;
   const loadStarred = starredList.load;
   const loadSearch = searchList.load;
   const actions = useMemo<MailActions>(() => ({
@@ -127,13 +134,26 @@ export function useGmailMail(start: PopupStart): MailSource {
     async removeAccount(id: string) {
       if (id === PRIMARY_ID) return;
       await updateShared("accounts", (list) => withoutAccount(list, id));
-      await Promise.all([removeInbox(id), forgetAccountToken(id)]);
+      await Promise.all([removeInbox(id), removeGlanceCache(id), forgetAccountToken(id)]);
       notify("Account removed");
     },
     updateSettings: (patch: Partial<Settings>) => {
       updateShared("settings", (settings) => ({ ...settings, ...patch }));
     },
-  }), [mail.actions, load, loadMore, markSeen, notify, loadStarred, loadSearch]);
+    markSender(accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) {
+      const previous = currentMark(accountId, sender);
+      const name = firstName(sender);
+      const fail = (error: unknown) => onError(error instanceof Error ? error.message : "Gmail could not save that choice.");
+      mark(accountId, sender, choice, messageId).catch(fail);
+      if (!choice) {
+        notify(`${name} follows the usual rules again`);
+        return;
+      }
+      remember(choice === "never" ? `${name} moved to others` : `${name} will always show first`,
+        () => mark(accountId, sender, previous, messageId));
+    },
+    markGlanced,
+  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, onError]);
 
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
@@ -158,6 +178,8 @@ export function useGmailMail(start: PopupStart): MailSource {
     canReceive: false,
     toast: mail.toast,
     settings: shared.settings,
+    glance: glance.contexts,
+    glanced: glance.glanced,
     capabilities: { archive: true, snooze: true, body: true, removePrimary: false },
     actions,
   };

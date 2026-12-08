@@ -1,0 +1,366 @@
+/**
+ * Assist state for the popup: setup and consent, the actions, an in-memory cache and footer notices.
+ * Results and message text live only in this hook's memory and go when the popup closes, except "what it asks"
+ * lines, which stay in session memory (never on disk) so reopening the popup sends nothing again.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EMPTY_MEMORY, isPaused, parseMemory, pickToExplain, withAnswer, withFailure } from "./explain.ts";
+import type { ExplainMemory } from "./explain.ts";
+import { CONSENT_VERSION, PROVIDER_HOSTS, PROVIDER_NAMES, askInput, makeAssistant, prepareMessage } from "./prompts.ts";
+import { clearAssist, keyHint, readAssist, saveAssist } from "./store.ts";
+import { AssistError } from "./types.ts";
+import type { AssistConfig, AssistErrorKind, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
+import type { MailSource, Message, Paragraph } from "../shared/types.ts";
+
+const NOTICE_MS = 4000;
+const ASKS_KEY = "lg:asks";
+const KEY_CHECK_TEXT = "unread mail";
+
+export interface AssistNotice {
+  key: number;
+  text: string;
+  busy: boolean;
+}
+
+export interface AssistSetup {
+  provider: AssistProvider;
+  model: string;
+  apiKey: string;
+}
+
+/** What Settings may show about the saved setup: never the key itself. */
+export interface AssistView {
+  provider: AssistProvider;
+  model: string;
+  keyHint: string;
+}
+
+export type SummaryEntry = { state: "loading" } | { state: "ready"; text: string };
+
+export interface Assist {
+  view: AssistView | null;
+  /** Set up, consented to the current text, and allowed to reach the provider. */
+  enabled: boolean;
+  needsConsent: boolean;
+  keyRejected: boolean;
+  saving: boolean;
+  /** Why the last setup failed, in full, for the Settings card. */
+  setupError: string | null;
+  notice: AssistNotice | null;
+  /** Call straight from a click: Chrome only shows its permission prompt during a user gesture. */
+  setup(input: AssistSetup): Promise<boolean>;
+  agree(): void;
+  remove(): void;
+  setModel(model: string): void;
+  toQuery(text: string): Promise<string | null>;
+  summary(messageId: string): SummaryEntry | undefined;
+  summarize(message: Message, paragraphs: Paragraph[]): void;
+  suggestReplies(message: Message, paragraphs: Paragraph[]): Promise<string[] | null>;
+  /** "Explain what needs me" is on and allowed. */
+  explainOn: boolean;
+  /** On, its session memory is read, and it is not paused after an error: it may send now. */
+  explainReady: boolean;
+  setExplain(on: boolean): void;
+  /** Asks for lines about the newest needs-you messages that have none yet. Call only from the open popup. */
+  explainAsks(messages: Message[]): void;
+  ask(messageId: string): string | undefined;
+}
+
+const FAILED: Record<AssistTask, string> = {
+  query: "Couldn't turn that into a search",
+  summary: "Couldn't summarize this message",
+  replies: "Couldn't suggest replies",
+  asks: "Couldn't explain what needs you",
+};
+
+const MAX_DETAIL_CHARS = 140;
+
+/** The provider's own reason, trimmed for the one-line footer. */
+const detail = (message: string): string => {
+  const text = message.replace(/\s+/g, " ").trim();
+  return text.length > MAX_DETAIL_CHARS ? text.slice(0, MAX_DETAIL_CHARS - 1) + "…" : text;
+};
+
+function errorText(error: unknown, task: AssistTask, provider: AssistProvider, model: string): string {
+  const name = PROVIDER_NAMES[provider];
+  const kind: AssistErrorKind = error instanceof AssistError ? error.kind : "failed";
+  if (kind === "auth") return `${name} didn't accept the API key`;
+  if (kind === "busy") return `${name} is busy or out of credit. Try again later`;
+  if (kind === "offline") return "You're offline";
+  if (kind === "model") return `Your ${name} account can't use ${model}. Choose another model`;
+  if (kind === "request" && error instanceof Error) return `${name}: ${detail(error.message)}`;
+  return FAILED[task];
+}
+
+async function loadCompletion(source: MailSource["source"], config: Pick<AssistConfig, "provider" | "model" | "apiKey">): Promise<Complete> {
+  if (source === "mock") return (await import("./mock.ts")).mockCompletion;
+  if (config.provider === "anthropic") return (await import("./anthropic.ts")).anthropicCompletion(config.apiKey, config.model);
+  return (await import("./openai.ts")).openaiCompletion(config.apiKey, config.model);
+}
+
+const hostName = (provider: AssistProvider): string => new URL(PROVIDER_HOSTS[provider].replace("/*", "/")).host;
+
+const hostAllowed = (provider: AssistProvider): Promise<boolean> =>
+  chrome.permissions.contains({ origins: [PROVIDER_HOSTS[provider]] });
+
+const dropHost = (provider: AssistProvider): Promise<boolean> =>
+  chrome.permissions.remove({ origins: [PROVIDER_HOSTS[provider]] });
+
+export function useAssist(source: MailSource["source"]): Assist {
+  const live = source === "gmail";
+  const [config, setConfig] = useState<AssistConfig | null>(null);
+  const [allowed, setAllowed] = useState(!live);
+  const [keyRejected, setKeyRejected] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AssistNotice | null>(null);
+  const [summaries, setSummaries] = useState<Record<string, SummaryEntry>>({});
+  const [memory, setMemory] = useState<ExplainMemory>(EMPTY_MEMORY);
+  /** Lines from earlier openings are read before anything is sent, so they are never sent again. */
+  const [memoryLoaded, setMemoryLoaded] = useState(!live);
+  /** Requests on their way, so a render while one runs can't send the same messages again. */
+  const inFlight = useRef(new Set<string>());
+  const replies = useRef(new Map<string, string[]>());
+  const assistant = useRef<{ key: string; value: Assistant } | null>(null);
+  const noticeKey = useRef(0);
+
+  useEffect(() => {
+    if (!live) return;
+    let active = true;
+    readAssist()
+      .then(async (stored) => {
+        const permitted = stored ? await hostAllowed(stored.provider) : false;
+        if (!active) return;
+        setConfig(stored);
+        setAllowed(permitted);
+      })
+      .catch((error: unknown) => console.warn("Letterglance could not read Assist settings", error));
+    return () => {
+      active = false;
+    };
+  }, [live]);
+
+  useEffect(() => {
+    if (!live) return;
+    chrome.storage.session.get(ASKS_KEY)
+      .then((stored) => {
+        const saved = parseMemory(stored[ASKS_KEY]);
+        setMemory((current) => ({
+          lines: { ...saved.lines, ...current.lines },
+          tried: [...new Set([...saved.tried, ...current.tried])],
+          pause: current.pause ?? saved.pause,
+        }));
+      })
+      .catch((error: unknown) => console.warn("Letterglance could not read Assist lines", error))
+      .finally(() => setMemoryLoaded(true));
+  }, [live]);
+
+  // Kept in session memory, so reopening the popup neither resends lines nor retries what failed.
+  useEffect(() => {
+    if (!live || !memoryLoaded) return;
+    chrome.storage.session.set({ [ASKS_KEY]: memory }).catch((error: unknown) => console.warn("Letterglance could not keep Assist lines", error));
+  }, [live, memoryLoaded, memory]);
+
+  const forgetAsks = () => {
+    setMemory(EMPTY_MEMORY);
+    inFlight.current.clear();
+  };
+
+  // Error and info notices fade; progress stays until its request ends.
+  useEffect(() => {
+    if (!notice || notice.busy) return undefined;
+    const timer = setTimeout(() => setNotice((current) => (current?.key === notice.key ? null : current)), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const show = useCallback((text: string, busy = false): number => {
+    noticeKey.current += 1;
+    setNotice({ key: noticeKey.current, text, busy });
+    return noticeKey.current;
+  }, []);
+  const clearBusy = (key: number) => setNotice((current) => (current?.key === key ? null : current));
+
+  const enabled = Boolean(config && allowed && config.consentVersion === CONSENT_VERSION);
+  const cacheKey = (id: string): string => (config ? `${config.provider}:${config.model}:${id}` : id);
+
+  async function current(): Promise<Assistant> {
+    if (!config) throw new AssistError("failed");
+    const id = `${config.provider}:${config.model}:${config.apiKey}`;
+    if (assistant.current?.key === id) return assistant.current.value;
+    const value = makeAssistant(await loadCompletion(source, config));
+    assistant.current = { key: id, value };
+    return value;
+  }
+
+  /**
+   * Runs one request with a footer progress line; failures become one quiet footer message. With `quietInvalid`,
+   * an unusable answer shows nothing: the list just keeps what it had. `onFailure` hears why it failed.
+   */
+  async function run<T>(task: AssistTask, progress: string, work: (assist: Assistant) => Promise<T>, quietInvalid = false,
+    onFailure?: (kind: AssistErrorKind) => void): Promise<T | null> {
+    if (!config || !enabled) return null;
+    const busyKey = show(progress, true);
+    try {
+      const result = await work(await current());
+      clearBusy(busyKey);
+      return result;
+    } catch (error) {
+      console.warn(`Letterglance Assist ${task} failed`, error);
+      if (error instanceof AssistError && error.kind === "auth") setKeyRejected(true);
+      const unusable = error instanceof AssistError && (error.kind === "invalid" || error.kind === "refused");
+      if (quietInvalid && unusable) clearBusy(busyKey);
+      else show(errorText(error, task, config.provider, config.model));
+      onFailure?.(error instanceof AssistError ? error.kind : "failed");
+      return null;
+    }
+  }
+
+  async function setup({ provider, model, apiKey }: AssistSetup): Promise<boolean> {
+    const key = apiKey.trim();
+    if (!key) return false;
+    setSetupError(null);
+    // Requested before any await, so Chrome still sees the click.
+    const granted = live ? chrome.permissions.request({ origins: [PROVIDER_HOSTS[provider]] }) : Promise.resolve(true);
+    setSaving(true);
+    try {
+      if (!(await granted)) {
+        setSetupError(`Assist needs access to ${hostName(provider)}. Allow it when Chrome asks.`);
+        return false;
+      }
+      const next: AssistConfig = { provider, model, apiKey: key, consentVersion: CONSENT_VERSION, consentedAt: Date.now() };
+      // A tiny request that checks the key before anything is saved.
+      await makeAssistant(await loadCompletion(source, next)).toQuery(KEY_CHECK_TEXT, new Date());
+      if (live) await saveAssist(next);
+      setConfig(next);
+      setAllowed(true);
+      setKeyRejected(false);
+      show(`Assist is on with ${PROVIDER_NAMES[provider]}`);
+      return true;
+    } catch (error) {
+      console.warn("Letterglance Assist setup failed", error);
+      if (live) await dropHost(provider).catch(() => false);
+      const generic = !(error instanceof AssistError) || ["refused", "invalid", "failed"].includes(error.kind);
+      const reason = generic
+        ? `Couldn't check the key with ${PROVIDER_NAMES[provider]}${error instanceof Error && error.message ? `: ${detail(error.message)}` : ""}`
+        : errorText(error, "query", provider, model);
+      setSetupError(reason);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Confirms the current consent text again, and restores host access if it was removed in Chrome. */
+  function agree() {
+    if (!config) return;
+    const granted = live ? chrome.permissions.request({ origins: [PROVIDER_HOSTS[config.provider]] }) : Promise.resolve(true);
+    granted
+      .then(async (ok) => {
+        if (!ok) {
+          show(`Assist needs access to ${hostName(config.provider)}`);
+          return;
+        }
+        const next = { ...config, consentVersion: CONSENT_VERSION, consentedAt: Date.now() };
+        if (live) await saveAssist(next);
+        setConfig(next);
+        setAllowed(true);
+      })
+      .catch((error: unknown) => console.warn("Letterglance could not save Assist consent", error));
+  }
+
+  function remove() {
+    const provider = config?.provider;
+    setConfig(null);
+    setKeyRejected(false);
+    setSummaries({});
+    replies.current.clear();
+    forgetAsks();
+    assistant.current = null;
+    show("Assist is off and the key is removed");
+    if (!live) return;
+    clearAssist().catch((error: unknown) => console.warn("Letterglance could not remove the Assist key", error));
+    if (provider) dropHost(provider).catch(() => false);
+  }
+
+  function setModel(model: string) {
+    if (!config || model === config.model) return;
+    const next = { ...config, model };
+    setConfig(next);
+    if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist model", error));
+  }
+
+  const toQuery = (text: string) => run("query", "Turning that into a search…", (assist) => assist.toQuery(text, new Date()));
+
+  function summarize(message: Message, paragraphs: Paragraph[]) {
+    const key = cacheKey(message.id);
+    if (summaries[key] || !enabled) return;
+    const { input, truncated } = prepareMessage(message, paragraphs);
+    setSummaries((all) => ({ ...all, [key]: { state: "loading" } }));
+    void run("summary", "Summarizing…", (assist) => assist.summarize(input)).then((text) => {
+      setSummaries((all) => {
+        const { [key]: _pending, ...rest } = all;
+        return text ? { ...rest, [key]: { state: "ready", text } } : rest;
+      });
+      if (text && truncated) show("The summary covers the first part of this long message");
+    });
+  }
+
+  async function suggestReplies(message: Message, paragraphs: Paragraph[]): Promise<string[] | null> {
+    const key = cacheKey(message.id);
+    const cached = replies.current.get(key);
+    if (cached) return cached;
+    const result = await run("replies", "Suggesting replies…", (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input));
+    if (result) replies.current.set(key, result);
+    return result;
+  }
+
+  const explainOn = enabled && Boolean(config?.explain);
+  /** Which setup a "key not accepted" pause belongs to: a new key, model or consent lifts it. */
+  const setupId = config ? `${config.provider}:${config.model}:${config.consentedAt}` : "";
+  const explainReady = explainOn && memoryLoaded && !isPaused(memory, setupId, Date.now());
+
+  function setExplain(on: boolean) {
+    if (!config || on === Boolean(config.explain)) return;
+    const next = { ...config, explain: on };
+    setConfig(next);
+    if (!on) forgetAsks();
+    if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist setting", error));
+  }
+
+  function explainAsks(messages: Message[]) {
+    if (!explainReady) return;
+    const wanted = pickToExplain(messages, cacheKey, memory, inFlight.current, setupId, Date.now());
+    if (!wanted.length) return;
+    const keys = wanted.map((m) => cacheKey(m.id));
+    keys.forEach((key) => inFlight.current.add(key));
+    const setup = setupId;
+    const failed = (kind: AssistErrorKind) => setMemory((current) => withFailure(current, keys, kind, setup, Date.now()));
+    void run("asks", "Reading what needs you…", (assist) => assist.explainAsks(wanted.map(askInput)), true, failed).then((lines) => {
+      keys.forEach((key) => inFlight.current.delete(key));
+      if (lines) setMemory((current) => withAnswer(current, keys, lines));
+    });
+  }
+
+  return {
+    view: config ? { provider: config.provider, model: config.model, keyHint: keyHint(config.apiKey) } : null,
+    enabled,
+    needsConsent: Boolean(config && !enabled),
+    keyRejected,
+    saving,
+    setupError,
+    notice,
+    setup,
+    agree,
+    remove,
+    setModel,
+    toQuery,
+    summary: (id) => summaries[cacheKey(id)],
+    summarize,
+    suggestReplies,
+    explainOn,
+    explainReady,
+    setExplain,
+    explainAsks,
+    ask: (id) => memory.lines[cacheKey(id)],
+  };
+}

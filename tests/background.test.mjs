@@ -4,16 +4,24 @@ import { beforeEach, test } from "node:test";
 // ---- Fake Chrome and Gmail -------------------------------------------------
 const env = {};
 
-// Higher ids arrived later, like Gmail's internalDate.
-function message(id, name, email, subject) {
-  return { id, threadId: "t" + id, from: `${name} <${email}>`, subject, receivedAt: 1_700_000_000_000 + Number(id) * 60_000 };
+// Higher ids arrived later, like Gmail's internalDate. Mail is addressed to the inbox's owner unless `to` says otherwise.
+function message(id, name, email, subject, to) {
+  return { id, threadId: "t" + id, from: `${name} <${email}>`, subject, to, receivedAt: 1_700_000_000_000 + Number(id) * 60_000 };
 }
+const ownAddress = (token) => (token === "primary" ? "me@gmail.com" : token);
 
 const VALID_GRANT = { token: "work@co.com", expires: Date.now() + 3_600_000 };
 
-function reset({ mail = {}, local = {}, forbidMessages = false, session = { "grant:work@co.com": VALID_GRANT }, googleSignedIn = [], tokenOwner = null } = {}) {
+function reset({ mail = {}, local = {}, forbidMessages = false, session = { "grant:work@co.com": VALID_GRANT }, googleSignedIn = [], tokenOwner = null,
+  sent = [], starred = [], labels = [], labelled = {} } = {}) {
   env.mail = mail; // accountId -> message[]
-  env.local = structuredClone(local);
+  // These tests count all unread unless they set a badge mode; the "Needs you" default has its own tests.
+  env.local = structuredClone({ ...local, "lg:settings": { badge: "all", ...local["lg:settings"] } });
+  env.sent = sent; // addresses the user has written to
+  env.starred = starred; // senders whose mail the user starred
+  env.labels = labels; // Gmail labels: { id, name }
+  env.labelled = labelled; // label id -> message ids
+  env.lookups = [];
   env.session = structuredClone(session);
   env.googleSignedIn = googleSignedIn; // accounts Google can renew silently
   env.tokenOwner = tokenOwner; // force silent sign-in to return another account's token
@@ -25,11 +33,13 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { "gra
   env.forbidMessages = forbidMessages;
   env.detailFetches = 0;
   env.onList = null;
+  env.hosts = new Set();
 }
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 
 globalThis.fetch = async (url, options = {}) => {
+  env.hosts.add(new URL(url, "chrome-extension://ext/").host);
   if (url.endsWith("account-picker.json")) return ok({ clientId: "web-client" });
   const token = options.headers.Authorization.slice("Bearer ".length);
   if (token === "stale") return { ok: false, status: 401, json: async () => ({}) };
@@ -38,6 +48,19 @@ globalThis.fetch = async (url, options = {}) => {
   if (path === "profile") return ok({ emailAddress: token === "primary" ? "me@gmail.com" : token });
   if (path === "labels/INBOX") return ok({ messagesUnread: inbox.length, messagesTotal: inbox.length + 20 });
   if (env.forbidMessages && path.startsWith("messages")) return { ok: false, status: 403, json: async () => ({}) };
+  if (path === "settings/sendAs") return ok({ sendAs: [{ sendAsEmail: ownAddress(token) }] });
+  if (path === "labels") return ok({ labels: env.labels });
+  const params = new URL(url).searchParams;
+  if (path === "messages" && params.get("q")) {
+    const q = params.get("q");
+    env.lookups.push(q);
+    const sent = q.match(/^in:sent to:(.+)$/)?.[1];
+    const starredFrom = q.match(/^from:(.+) is:starred$/)?.[1];
+    const hit = sent ? env.sent.includes(sent) : starredFrom ? env.starred.includes(starredFrom) : false;
+    return ok({ messages: hit ? [{ id: "found", threadId: "found" }] : [] });
+  }
+  const custom = params.getAll("labelIds").find((l) => !["INBOX", "UNREAD", "STARRED"].includes(l));
+  if (path === "messages" && custom) return ok({ messages: (env.labelled[custom] ?? []).map((id) => ({ id, threadId: "t" + id })) });
   if (path === "messages") {
     const listed = ok({ messages: inbox.map((m) => ({ id: m.id, threadId: m.threadId })) });
     env.onList?.();
@@ -54,7 +77,7 @@ globalThis.fetch = async (url, options = {}) => {
   return ok({
     threadId: m?.threadId, internalDate: String(m?.receivedAt ?? 1_700_000_000_000), snippet: "Hi &amp; hello",
     labelIds: m ? ["INBOX", "UNREAD"] : ["INBOX"],
-    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "Subject", value: m?.subject ?? "" }] },
+    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "To", value: m?.to ?? ownAddress(token) }, { name: "Subject", value: m?.subject ?? "" }] },
   });
 };
 
@@ -143,7 +166,7 @@ test("muted accounts and Notify off send nothing", async () => {
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
 
-  env.local["lg:settings"] = { notify: "off" };
+  env.local["lg:settings"] = { badge: "all", notify: "off" };
   env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
   await checkMail();
   assert.equal(env.notifications.length, 1);
@@ -159,7 +182,7 @@ test("quiet hours hold back notifications but not the badge", async () => {
   assert.equal(env.notifications.length, 0);
   assert.equal(env.badge, "1");
 
-  env.local["lg:settings"] = { ...quiet, quietHours: false };
+  env.local["lg:settings"] = { badge: "all", ...quiet, quietHours: false };
   env.mail.primary = [jamie];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
@@ -294,4 +317,53 @@ test("a token Google revoked early is replaced once and the check succeeds", asy
   await checkMail();
   assert.equal(env.badge, "1");
   assert.equal(env.session["grant:work@co.com"].token, "work@co.com");
+});
+
+test("the Needs you badge counts direct mail from people the user knows, until it is seen", async () => {
+  const lunch = message("4", "Ana", "ana@gmail.com", "Lunch", "friends@lists.example");
+  reset({
+    mail: { primary: [jamie, lunch], "work@co.com": [priya, receipt] },
+    local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } },
+    sent: ["priya@co.com", "ana@gmail.com"],
+  });
+  await checkMail();
+  // Priya: written to before. Jamie: a stranger. Ana: not addressed to the user. The receipt: automated.
+  assert.equal(env.badge, "1");
+  assert.deepEqual(env.lookups.sort(), ["from:jamie@gmail.com is:starred", "in:sent to:jamie@gmail.com", "in:sent to:priya@co.com"]);
+
+  env.session["lg:glanced"] = ["1"];
+  await checkMail();
+  assert.equal(env.badge, "");
+  assert.equal(env.lookups.length, 3, "sender history is looked up once per browser session");
+});
+
+test("a sender marked Doesn't need me in Gmail stops counting; Always show counts even automated mail", async () => {
+  reset({
+    mail: { primary: [], "work@co.com": [priya, receipt] },
+    local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } },
+    sent: ["priya@co.com"],
+    labels: [{ id: "L1", name: "Letterglance/Doesn't need me" }, { id: "L2", name: "Letterglance/Always show" }],
+    labelled: { L1: ["1"], L2: ["2"] },
+  });
+  await checkMail();
+  assert.equal(env.badge, "1");
+  const cache = env.session["lg:glance:work@co.com"];
+  assert.deepEqual(Object.values(cache.marked).map((m) => [m.mark, m.from]).sort(), [["always", "orders@shop.com"], ["never", "priya@co.com"]]);
+  assert.deepEqual(Object.keys(env.local).filter((key) => key.includes("glance")), [], "sender choices never go to disk");
+});
+
+test("seen ids are dropped once the mail is no longer unread", async () => {
+  reset({ mail: { primary: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: { "grant:work@co.com": VALID_GRANT, "lg:glanced": ["1", "gone"] } });
+  await checkMail();
+  assert.deepEqual(env.session["lg:glanced"], ["1"]);
+});
+
+test("background checks never reach an AI provider, even with Assist set up", async () => {
+  const assist = { provider: "anthropic", model: "claude-opus-5-5", sealedKey: { iv: "aXY=", data: "ZGF0YQ==" }, consentVersion: 1, consentedAt: 1 };
+  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:assist": assist } });
+  await checkMail();
+  env.mail["work@co.com"] = [priya, receipt];
+  await checkMail();
+  assert.equal(env.notifications.length, 1);
+  assert.deepEqual([...env.hosts].filter((host) => !host.endsWith("googleapis.com") && host !== "ext"), []);
 });

@@ -70,7 +70,7 @@ const MESSAGES: SampleMessage[] = [
     ],
   },
   {
-    id: "m4", accountId: "work", ago: 1 * HOUR + 5 * MIN, attachment: "Q1-roadmap-v3.pdf",
+    id: "m4", accountId: "work", ago: 1 * HOUR + 5 * MIN, attachment: "Q1-roadmap-v3.pdf", to: ["design-team@lumen.studio"],
     from: { name: "Marcus Webb", email: "marcus@lumen.studio" },
     subject: "Re: Q1 roadmap draft",
     snippet: "Attached the revised version. I moved search to February and cut the export work for now.",
@@ -113,7 +113,7 @@ const MESSAGES: SampleMessage[] = [
     ],
   },
   {
-    id: "m8", accountId: "work", ago: DAY + 2 * HOUR, attachment: "Halden-SOW.pdf", starred: true,
+    id: "m8", accountId: "work", ago: DAY + 2 * HOUR, attachment: "Halden-SOW.pdf", starred: true, important: true,
     from: { name: "Sofia Alvarez", email: "sofia@haldenco.com" },
     subject: "Contract for the Halden project",
     snippet: "Here's the statement of work for review. We'd like to start the week of the 15th if possible.",
@@ -184,9 +184,15 @@ export const ARRIVING_MESSAGES: SampleMessage[] = [
   },
 ];
 
+/** Addresses the sample user has written to, so their mail needs the user. Everyone else is a stranger. */
+export const MOCK_CORRESPONDENTS: readonly string[] = ["priya@lumen.studio", "marcus@lumen.studio", "jamie.chen@gmail.com", "ellen.rivera@gmail.com"];
+
+const addressOf = (accountId: string): string => MOCK_ACCOUNTS.find((a) => a.id === accountId)?.email ?? "";
+
 export function withTimestamps(messages: SampleMessage[], now = Date.now()): MockMessage[] {
   return messages.map(({ ago, read, ...message }) => ({
     ...message,
+    to: message.to ?? [addressOf(message.accountId)],
     threadId: message.id,
     receivedAt: now - ago,
     done: read ? "read" : null,

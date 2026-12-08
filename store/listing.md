@@ -13,8 +13,14 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 
 **Description:**
 
-> Letterglance puts the unread mail from every Gmail account you use in one quiet list in your toolbar.
+> Letterglance puts the unread mail from every Gmail account you use in one quiet list in your toolbar, and
+> answers the question you open it with: does anything need me?
 >
+> - Opens with a one-line answer: "Nothing needs you." or "2 need you.", with those messages first and the rest
+>   folded away
+> - Decides what needs you without AI: people who wrote to you directly and whom you know, or mail Gmail marked
+>   important. Tell it "Doesn't need me" or "Always show" for any sender
+> - A toolbar badge that counts only new mail that needs you
 > - See who wrote, the subject and a short preview at a glance
 > - Mark as read, archive or snooze without opening Gmail, and undo if you change your mind
 > - Open a message to read it in full, then move straight to the next one
@@ -23,9 +29,13 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 > - Reply in a line or two without opening Gmail, with a few seconds to undo
 > - Search every account at once, and keep starred mail one tab away
 > - Use it from the keyboard: J and K to move, R to mark as read, E to archive, S to snooze, / to search
+> - Optional Assist with your own OpenAI or Claude API key: summarize a long message, get reply suggestions,
+>   search in plain words, or see one line about what each message that needs you is asking
 >
 > Your mail goes straight from Google to your browser. Letterglance has no servers, runs no analytics, never
-> deletes mail and sends only the replies you write.
+> deletes mail and sends only the replies you write. Assist is off by default; when you turn it on, a message
+> goes to the AI provider you chose only when you ask for a summary or suggestions, or, if you also turn on
+> Explain what needs me, the previews of up to five messages that need you when you open the popup.
 
 **Category:** Productivity (Workflow & Planning)
 
@@ -49,7 +59,8 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 **Single purpose:**
 
 > Letterglance shows unread Gmail messages from the accounts the user connects in the browser toolbar, and lets
-> the user read, mark as read, archive and snooze them.
+> the user read, mark as read, archive, snooze and reply to them, with optional AI help (summaries, reply
+> suggestions and search) through the user's own OpenAI or Anthropic API key.
 
 **Permission justifications:**
 
@@ -60,16 +71,20 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 | `alarms` | Checks for new mail once a minute in the background and brings snoozed messages back at the time the user picked. |
 | `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
 | Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages and to mark them read or archive them when the user asks. |
+| Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Explain what needs me, the sender, subject and preview of up to five messages that need them when they open the popup. Removed when Assist is turned off. |
+| Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
 
 **Remote code:** No, I am not using remote code. All JavaScript, fonts and images ship in the package.
 
 **Data usage** (check these boxes):
 
 - [x] Personally identifiable information: the email addresses of connected accounts
-- [x] Authentication information: Google OAuth access tokens, kept in memory only
+- [x] Authentication information: Google OAuth access tokens, kept in memory only, and the user's own AI
+  provider API key if they turn on Assist
 - [x] Personal communications: email senders, subjects, previews and message text
 
-**Certifications** (all three are true for this code):
+**Certifications** (all three are true for this code; sending a message to the user's chosen AI provider,
+only on their request and with their consent, is a user-facing feature of the single purpose):
 
 - [x] I do not sell or transfer user data to third parties, outside of the approved use cases
 - [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose
@@ -78,8 +93,9 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 ## Google OAuth verification (Google Cloud console)
 
 `gmail.modify` is a **restricted** scope, so the OAuth consent screen must pass restricted-scope verification
-before anyone outside your test users can sign in. Because Letterglance has no server that stores or transmits
-Gmail data, the third-party security assessment should not apply; say so in the submission.
+before anyone outside your test users can sign in. Google requires an annual third-party security assessment
+(CASA) for restricted scopes; its level depends on user count and data handling. Describe the Assist data flow
+below plainly in the submission.
 
 **Scope:** `https://www.googleapis.com/auth/gmail.modify`
 
@@ -96,9 +112,25 @@ Gmail data, the third-party security assessment should not apply; say so in the 
 **Data handling** (security questions):
 
 > All Gmail data is processed client-side in the user's browser. Requests go directly from the extension to
-> gmail.googleapis.com over HTTPS. The developer operates no servers and never receives, stores or transmits
-> Gmail data. Message summaries and tokens are kept in chrome.storage.session (memory) and cleared when the
-> browser closes; only account addresses, settings and message ids are stored on disk.
+> gmail.googleapis.com over HTTPS. The developer operates no servers and never receives or stores Gmail data.
+> Message summaries and tokens are kept in chrome.storage.session (memory) and cleared when the browser closes;
+> only account addresses, settings and message ids are stored on disk.
+>
+> Optional Assist feature: off by default. To turn it on, the user chooses OpenAI or Anthropic, pastes their
+> own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks
+> Summarize or Suggest replies on a message, that one message's sender, subject and text are sent directly
+> from the browser to the chosen provider's API (api.openai.com or api.anthropic.com) under the user's own key.
+> Search's Ask button sends only the words the user typed. A separate, opt-in switch, Explain what needs me,
+> sends the sender, subject and Gmail snippet (never the body) of up to five messages that need the user when
+> they open the popup, and shows one line about each. Nothing is sent in the background, summaries and
+> suggestions are kept only while the popup is open, explanations stay in chrome.storage.session (memory) until
+> the browser closes, and Gmail data is never used to train models by Letterglance.
+>
+> The glance (what needs the user) runs locally without AI. It searches Gmail for whether the user has written
+> to or starred a sender, and saves the user's "Doesn't need me" and "Always show" choices as two hidden labels
+> in the user's own Gmail, added only when the user chooses one. The key is
+> stored encrypted (AES-GCM, non-extractable key in the extension's IndexedDB) in chrome.storage.local on the
+> user's device and deleted when the user turns Assist off.
 
 **Demo video** (unlisted YouTube link, **TODO** record):
 
@@ -106,8 +138,15 @@ Gmail data, the third-party security assessment should not apply; say so in the 
 2. Open the popup: the unread list from the connected account.
 3. Mark a message as read, then show it read in Gmail; archive one and show it archived; use Undo.
 4. Open a message to show its text being displayed.
-5. Show Settings > remove account, and that no data leaves the browser (DevTools network tab: only
-   googleapis.com requests).
+5. Show Settings > Assist: choose a provider, paste a key, read the consent statement, Agree and turn on, and
+   Chrome's permission prompt for the provider's site.
+6. Open a message and click Summarize; in the DevTools network tab, show the one request going to the
+   provider and nothing else leaving the browser besides googleapis.com.
+7. Open the reply box, click Suggest replies, pick one and edit it before sending.
+8. Back in the inbox, show the verdict, choose "Doesn't need me" on a row and show the hidden label in Gmail.
+   Turn on Explain what needs me, reopen the popup and show the one request carrying only senders, subjects and
+   previews.
+9. Show Settings > Remove key and turn off, and Settings > remove account.
 
 **Other requirements:** app homepage and privacy policy on a verified domain, the app name and logo on the
 consent screen matching the store listing, and the support email diego.zq.chou@gmail.com (the same contact as the privacy policy).
