@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useReducer, useRef } from "react";
-import { build, reducer } from "./reducer.ts";
-import type { MockAction, ScenarioId } from "./reducer.ts";
-import { snoozeUntil } from "../shared/model.ts";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { build, nextToastKey, reducer } from "./reducer.ts";
+import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
+import type { MockMessage } from "./data.ts";
+import { REPLY_CANCELLED, SEND_DELAY_MS, matchesQuery } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
-import type { MailActions, MailSource, SigninChoice } from "../shared/types.ts";
+import type { MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
 
 const LATENCY_MS = 900;
 const LOADING_MS = 1800;
@@ -12,10 +13,20 @@ const PICKER_MS = 1200;
 
 const cleared = (count: number, done: string): string => (count > 1 ? `${count} messages ${done.toLowerCase()}` : done);
 
+const toMessage = ({ done, ...m }: MockMessage): Message => ({
+  ...m,
+  unread: done === null,
+  attachments: m.attachment ? [{ name: m.attachment }] : undefined,
+});
+
 /** Sample mail for the web prototype, with simulated latency so loading and sign-in states are visible. */
 export function useMockMail(scenario: ScenarioId): MailSource {
   const [state, dispatch] = useReducer(reducer, scenario, (s) => build(s));
+  const [search, setSearch] = useState<{ query: string; loading: boolean; ids: string[] } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const replies = useRef(new Map<number, () => void>());
+  const live = useRef<MockState>(state);
+  live.current = state;
 
   const later = (step: () => void, ms = LATENCY_MS) => {
     timers.current = [...timers.current, setTimeout(step, ms)];
@@ -27,6 +38,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
 
   useEffect(() => {
     dispatch({ type: "reset", scenario });
+    setSearch(null);
     if (scenario === "loading") later(() => dispatch({ type: "status", status: "ready" }), LOADING_MS);
     return cancelPending;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- timers live in a ref
@@ -58,8 +70,42 @@ export function useMockMail(scenario: ScenarioId): MailSource {
       },
       markRead: (ids) => send({ type: "done", ids, kind: "read", label: cleared(ids.length, "Marked as read") }),
       archive: (ids) => send({ type: "done", ids, kind: "archived", label: cleared(ids.length, "Archived") }),
-      snooze: (ids, optionId) => send({ type: "done", ids, kind: "snoozed", label: `Snoozed until ${snoozeTime(snoozeUntil(optionId))}` }),
-      undo: () => send({ type: "undo" }),
+      snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: `Snoozed until ${snoozeTime(until)}` }),
+      setStarred: (ids, starred) => send({ type: "star", ids, starred, label: cleared(ids.length, starred ? "Starred" : "Star removed") }),
+      reply: () => new Promise<void>((resolve, reject) => {
+        const key = nextToastKey();
+        const timer = setTimeout(() => {
+          replies.current.delete(key);
+          send({ type: "reply-sent", key });
+          resolve();
+        }, SEND_DELAY_MS);
+        replies.current.set(key, () => {
+          clearTimeout(timer);
+          replies.current.delete(key);
+          reject(new Error(REPLY_CANCELLED));
+        });
+        send({ type: "reply-pending", key });
+      }),
+      loadStarred: () => {},
+      search(query) {
+        const trimmed = query.trim();
+        if (!trimmed) {
+          setSearch(null);
+          return;
+        }
+        setSearch({ query: trimmed, loading: true, ids: [] });
+        // Sample mail stands in for all of Gmail: read, archived and snoozed mail match too.
+        later(() => setSearch((current) => (current?.query !== trimmed ? current : {
+          query: trimmed,
+          loading: false,
+          ids: live.current.messages.filter((m) => matchesQuery(m, trimmed)).map((m) => m.id),
+        })));
+      },
+      undo() {
+        const last = live.current.history.at(-1);
+        if (last?.reply) replies.current.get(last.key)?.();
+        send({ type: "undo" });
+      },
       dismissToast: () => send({ type: "dismiss-toast" }),
       markSeen: (id) => send({ type: "seen", id }),
       receive: () => send({ type: "receive" }),
@@ -72,12 +118,14 @@ export function useMockMail(scenario: ScenarioId): MailSource {
         send({ type: "toast", label: "Account removed" });
       },
       updateSettings: (patch) => send({ type: "settings", patch }),
+      loadMore: async () => 0,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatch and the timer ref are stable
   }, []);
 
   const accountIds = new Set(state.accounts.map((a) => a.id));
-  const messages = state.messages.filter((m) => m.done === null && accountIds.has(m.accountId));
+  const listed = state.messages.filter((m) => accountIds.has(m.accountId));
+  const messages = listed.filter((m) => m.done === null).map(toMessage);
   const unreadIn = (id: string) => messages.filter((m) => m.accountId === id).length;
 
   return {
@@ -89,8 +137,17 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     error: null,
     accounts: state.accounts.map((a) => ({ ...a, unread: unreadIn(a.id) })),
     messages,
+    // Every sample message ever starred, so one unstarred in Starred still opens with its current state.
+    starred: listed.filter((m) => m.starred !== undefined).map(toMessage),
+    starredLoading: false,
+    search: search && {
+      query: search.query,
+      loading: search.loading,
+      results: listed.filter((m) => search.ids.includes(m.id)).map(toMessage).sort((a, b) => b.receivedAt - a.receivedAt),
+    } satisfies SearchState,
     total: messages.length,
-    hasMore: false,
+    moreIn: [],
+    loadingMore: false,
     lastChecked: state.lastChecked,
     freshIds: state.freshIds,
     canReceive: state.status === "ready" && !state.offline && state.arriving.some((m) => accountIds.has(m.accountId)),

@@ -1,6 +1,6 @@
 # Letterglance
 
-A quiet Gmail toolbar popup. Glance at unread mail from every account in one list, filter by account, peek at a message without opening Gmail, and clear it with Done, Archive or Snooze (all undoable, all keyboard-driven). The web preview wraps the popup in a mock browser with a state switcher (first run, loading, caught up, needs sign-in, offline) and uses local sample mail that resets on refresh.
+A quiet Gmail toolbar popup. Glance at unread mail from every account in one list, filter by account, peek at a message without opening Gmail, and clear it with Done, Archive or Snooze (all undoable, all keyboard-driven). Switch between Inbox, People (no automated mail) and Starred, search every account with `/`, select several messages with `X`, reply from the message view with a short undo window, and snooze to any date. Quiet hours hold back notifications, and Alt+Shift+G (Option+Shift+G on a Mac) opens the popup from any tab. The web preview wraps the popup in a mock browser with a state switcher (first run, loading, caught up, needs sign-in, offline) and uses local sample mail that resets on refresh.
 
 ## Run locally
 

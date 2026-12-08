@@ -11,8 +11,11 @@ Use English for the interface and all sample content.
 Keep the popup minimal, modern, gentle, and quiet, with restrained account colors and lightweight typography.
 
 ## Design decisions
-- The serif / cream / tinted-avatar look was rejected as "too AI". The popup should feel like a modern, quiet everyday utility: neutral cool grays, one typeface (Atkinson Hyperlegible Next), hierarchy through weight rather than size.
+- The serif / cream / tinted-avatar look was rejected as "too AI". Exception chosen by the user (Dec 2026, from their mock): Settings account rows use a solid account-color tile with the account's initial. The popup should feel like a modern, quiet everyday utility: neutral cool grays, one typeface (Atkinson Hyperlegible Next), hierarchy through weight rather than size.
 - Color only identifies accounts (blue, green, amber, violet). Primary buttons use ink, not a brand color.
 - The sorting bar under the account tabs (unread split by account) is the one signature element. Status, confirmations and Undo live in the footer status bar, not floating toasts.
 - No all-caps labels, middle-dot meta strings, or arrows appended to links.
 - Users choose the popup size (Small, Medium, Large, Extra large; also + / − keys). The original size felt too small, so Medium (1.1×) is the default. Every size must stay within Chrome's 600px popup height.
+- Mail content never goes to disk. The instant-open paint of the last inbox (public/boot.js, src/gmail/firstPaint.ts) stays in chrome.storage.session, even though the first open after a Chrome restart can't use it; only the popup's size and color are kept in localStorage.
+- Settings account cards follow the user's mock: initial tile header, "Appearance" (name field and round color dots with a check) and "Preferences" (switch rows) sections divided by inset rules, and a footer with a drag handle ("Reorder account") and a "…" menu holding Sign in again and Remove account.
+- No black focus or selection frames (Dec 2026, the user found them ugly). Buttons, tabs and rows use a mid-gray ring (`--ring`) only for keyboard focus; fields use a darker border with a faint halo (`--halo`); a shortcut drops focus from the last clicked button so its ring doesn't linger; selected rows use a light tint and a gray check.

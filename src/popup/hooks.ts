@@ -8,7 +8,8 @@ function isTyping(target: EventTarget | null): boolean {
 
 /**
  * Binds single-key shortcuts while `enabled`. Keys are matched on `event.key` lower-cased; "mod+z" matches
- * Cmd/Ctrl+Z. Keys typed into fields are ignored.
+ * Cmd/Ctrl+Z and "shift+r" a shifted letter (symbols such as "?" and "*" match as typed). Keys typed into fields
+ * are ignored.
  */
 export function useShortcuts(bindings: Bindings, enabled = true): void {
   const latest = useRef(bindings);
@@ -19,11 +20,14 @@ export function useShortcuts(bindings: Bindings, enabled = true): void {
     function onKey(event: KeyboardEvent) {
       if (isTyping(event.target) || event.altKey) return;
       const mod = event.metaKey || event.ctrlKey;
-      const key = (mod ? "mod+" : "") + event.key.toLowerCase();
+      const shifted = event.shiftKey && /^[a-z]$/i.test(event.key);
+      const key = (mod ? "mod+" : "") + (shifted ? "shift+" : "") + event.key.toLowerCase();
       if (mod && key !== "mod+z") return;
       const handler = latest.current[key];
       if (!handler) return;
       event.preventDefault();
+      // A shortcut moves on from whatever button was last clicked, so its focus ring shouldn't linger there.
+      if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
       handler(event);
     }
     window.addEventListener("keydown", onKey);

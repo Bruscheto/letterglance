@@ -22,6 +22,10 @@ type DoneKind = NonNullable<MockMessage["done"]>;
 
 interface HistoryEntry extends Toast {
   ids: string[];
+  /** Stars before a star change, so Undo can put them back. */
+  stars?: Record<string, boolean>;
+  /** A reply still waiting to be sent: Undo cancels it. */
+  reply?: boolean;
 }
 
 export interface MockState {
@@ -52,6 +56,9 @@ export type MockAction =
   | { type: "seen"; id: string }
   | { type: "online" }
   | { type: "done"; ids: string[]; kind: DoneKind; label: string }
+  | { type: "star"; ids: string[]; starred: boolean; label: string }
+  | { type: "reply-pending"; key: number }
+  | { type: "reply-sent"; key: number }
   | { type: "undo" }
   | { type: "dismiss-toast" }
   | { type: "toast"; label: string }
@@ -68,6 +75,7 @@ export const AUTH_ERROR = "Google didn't give Letterglance access to Gmail. Choo
 
 let toastKey = 0;
 const info = (label: string): Toast => ({ key: ++toastKey, label, info: true });
+export const nextToastKey = (): number => ++toastKey;
 const connectedAccount = (account: Account): MockAccount => ({ ...account, status: "ok" });
 
 export function build(scenario: ScenarioId, now = Date.now()): MockState {
@@ -151,10 +159,28 @@ export function reducer(state: MockState, action: MockAction): MockState {
       const entry: HistoryEntry = { key: ++toastKey, ids: action.ids, label: action.label };
       return { ...state, messages: setDone(state.messages, action.ids, action.kind), history: [...state.history, entry], toast: entry };
     }
+    case "star": {
+      const stars = Object.fromEntries(state.messages.filter((m) => action.ids.includes(m.id)).map((m) => [m.id, Boolean(m.starred)]));
+      const entry: HistoryEntry = { key: ++toastKey, ids: action.ids, label: action.label, stars };
+      const messages = state.messages.map((m) => (action.ids.includes(m.id) ? { ...m, starred: action.starred } : m));
+      return { ...state, messages, history: [...state.history, entry], toast: entry };
+    }
+    case "reply-pending": {
+      const entry: HistoryEntry = { key: action.key, ids: [], label: "Sending reply…", reply: true };
+      return { ...state, history: [...state.history, entry], toast: entry };
+    }
+    case "reply-sent":
+      return { ...state, history: state.history.filter((h) => h.key !== action.key), toast: info("Reply sent") };
     case "undo": {
       const last = state.history.at(-1);
       if (!last) return state;
-      return { ...state, messages: setDone(state.messages, last.ids, null), history: state.history.slice(0, -1), toast: null };
+      const history = state.history.slice(0, -1);
+      if (last.reply) return { ...state, history, toast: null };
+      const { stars } = last;
+      const messages = stars
+        ? state.messages.map((m) => (m.id in stars ? { ...m, starred: stars[m.id] } : m))
+        : setDone(state.messages, last.ids, null);
+      return { ...state, messages, history, toast: null };
     }
     case "dismiss-toast":
       return { ...state, toast: null };

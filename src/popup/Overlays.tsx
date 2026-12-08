@@ -2,18 +2,27 @@ import { X } from "@phosphor-icons/react";
 import { IconButton, Kbd } from "./ui.tsx";
 import type { Capabilities } from "../shared/types.ts";
 
+/** Matches the manifest's _execute_action command (Alt+Shift+G, which is Option+Shift+G on a Mac). */
+const OPEN_KEYS = { modifier: /Mac/i.test(navigator.platform) ? "Option" : "Alt" };
+
 const SHORTCUTS: readonly [label: string, keys: string[]][] = [
   ["Next or previous message", ["J", "K"]],
   ["Open message", ["Enter"]],
   ["Mark as read", ["R"]],
   ["Archive", ["E"]],
   ["Snooze", ["S"]],
+  ["Select message", ["X"]],
+  ["Star", ["*"]],
+  ["Reply", ["Shift", "R"]],
   ["Undo", ["U"]],
+  ["Search", ["/"]],
+  ["Switch Inbox, People, Starred", ["V"]],
   ["Open in Gmail", ["G"]],
   ["Show one account", ["1", "2", "3"]],
   ["Show all accounts", ["0"]],
   ["Make bigger or smaller", ["+", "−"]],
   ["Back", ["Esc"]],
+  ["Open Letterglance from any tab", [OPEN_KEYS.modifier, "Shift", "G"]],
 ];
 
 export function Shortcuts({ capabilities, onClose }: { capabilities: Capabilities; onClose: () => void }) {

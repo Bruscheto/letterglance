@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isAutomated, loadInbox } from "./client.ts";
+import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
 import { RECONNECT_MESSAGE } from "./auth.ts";
 import { PRIMARY_ID, readInbox, updateShared, withPrimaryEmail, writeInbox } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
@@ -8,6 +8,8 @@ import type { Account, Message } from "../shared/types.ts";
 const CACHE_MS = 86_400_000;
 /** The worker refreshes snapshots every minute; one this recent is shown as is when the popup opens. */
 const FRESH_MS = 30_000;
+/** Older mail comes in larger steps than the first page, so scrolling waits on Gmail less often. */
+const LOAD_MORE_STEP = INBOX_PAGE_SIZE * 2;
 
 export type Inboxes = Record<string, InboxSnapshot | null>;
 
@@ -37,18 +39,24 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
   const [refreshing, setRefreshing] = useState(() => enabled && accounts.some((a) => !isFresh(initial[a.id])));
   const [error, setError] = useState<string | null>(null);
   const [freshIds, setFreshIds] = useState<string[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  /** How many unread to list per account; grows as the user scrolls, so a refresh keeps older mail in view. */
+  const limits = useRef<Record<string, number>>({});
   const live = useRef({ accounts, inboxes });
   live.current = { accounts, inboxes };
 
   const loadAccount = useCallback(async (accountId: string) => {
     const previous = live.current.inboxes[accountId] ?? null;
-    const data = await loadInbox(accountId, previous);
-    const arrived = previous ? data.messages.filter((m) => !previous.messages.some((p) => p.id === m.id)) : [];
+    const data = await loadInbox(accountId, previous, limits.current[accountId]);
+    // Older unread that comes into the list (more loaded, or newer mail read) is not new.
+    const newestBefore = Math.max(-Infinity, ...(previous?.messages ?? []).map((m) => m.receivedAt));
+    const arrived = previous ? data.messages.filter((m) => !previous.messages.some((p) => p.id === m.id) && m.receivedAt > newestBefore) : [];
     const snapshot: InboxSnapshot = { ...data, updated: Date.now() };
-    await writeInbox(accountId, snapshot);
-    if (accountId === PRIMARY_ID && data.email) await updateShared("accounts", (list) => withPrimaryEmail(list, data.email));
+    // Show the mail first; saving it only matters for the next time the popup opens.
     setInboxes((prev) => ({ ...prev, [accountId]: snapshot }));
     if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map((m) => m.id)]);
+    await writeInbox(accountId, snapshot);
+    if (accountId === PRIMARY_ID && data.email) await updateShared("accounts", (list) => withPrimaryEmail(list, data.email));
     return { accountId, snapshot, arrived };
   }, []);
 
@@ -85,6 +93,18 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
     return { arrived: loaded.flatMap((l) => l.arrived), failed: failures.length };
   }, [loadAccount]);
 
+  /** Lists the next page of older unread for these accounts. Resolves with how many messages were added. */
+  const loadMore = useCallback(async (ids: string[]): Promise<number> => {
+    const before = Object.fromEntries(ids.map((id) => [id, live.current.inboxes[id]?.messages.length ?? 0]));
+    limits.current = { ...limits.current, ...Object.fromEntries(ids.map((id) => [id, before[id] + LOAD_MORE_STEP])) };
+    setLoadingMore(true);
+    const results = await Promise.allSettled(ids.map((id) => loadAccount(id)));
+    setLoadingMore(false);
+    const failure = results.find((r) => r.status === "rejected");
+    if (failure && navigator.onLine && !needsReconnect(failure.reason)) setError(errorMessage(failure.reason));
+    return results.reduce((sum, r, i) => sum + (r.status === "fulfilled" ? Math.max(0, r.value.snapshot.messages.length - before[ids[i]]) : 0), 0);
+  }, [loadAccount]);
+
   // Show cached mail immediately, then load everything once accounts are known.
   const idsKey = accounts.map((a) => a.id).join("\n");
   const loadedOnce = useRef(false);
@@ -118,5 +138,5 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
 
   const markSeen = useCallback((id: string) => setFreshIds((prev) => prev.filter((m) => m !== id)), []);
 
-  return { inboxes, reconnect, signedOut, offline, refreshing, error, setError, freshIds, markSeen, load };
+  return { inboxes, reconnect, signedOut, offline, refreshing, loadingMore, error, setError, freshIds, markSeen, load, loadMore };
 }

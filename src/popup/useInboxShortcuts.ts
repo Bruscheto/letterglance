@@ -1,19 +1,37 @@
 import { useShortcuts } from "./hooks.ts";
-import { PEEK_MENU } from "./useInboxNavigation.ts";
-import type { InboxNavigation } from "./useInboxNavigation.ts";
+import { PEEK_MENU, SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
+import type { InboxNavigation, RowAction } from "./useInboxNavigation.ts";
 import { gmailUrl, stepSize } from "../shared/model.ts";
 import type { MailSource } from "../shared/types.ts";
 
 const MAX_ACCOUNT_KEYS = 9;
 
-/** Keyboard triage: J/K move, Enter opens, R/E/S act, U undoes, 0–9 switch accounts, +/− resize. */
+/**
+ * Keyboard triage: J/K move, Enter opens, R/E/S act (on the selection when there is one), X selects, / searches,
+ * V switches lists, * stars, Shift+R replies, U undoes, 0–9 switch accounts, +/− resize.
+ */
 export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation): void {
   const { accounts, capabilities, actions, settings, toast } = mail;
-  const { view, peek, cursorId, visible } = nav;
+  const { view, peek, cursorId, visible, selected } = nav;
   const inList = view.name === "inbox";
   const ready = mail.status === "ready" || mail.status === "loading";
   const cursorMessage = () => visible.find((m) => m.id === cursorId);
   const undo = () => toast && !toast.info && actions.undo();
+
+  /** In the message view acts on the open message, in the list on the selection or the cursor row. */
+  function act(kind: RowAction) {
+    if (peek) return peek.isUnread && peek.act(kind);
+    if (selected.length) return nav.bulk(kind);
+    const message = cursorMessage();
+    if (message && isUnread(message)) nav.actOnRow(kind, message.id);
+  }
+
+  function snooze() {
+    if (peek) return peek.isUnread && nav.setSnoozeFor(PEEK_MENU);
+    if (selected.length) return nav.setSnoozeFor(SELECTION_MENU);
+    const message = cursorMessage();
+    if (message && isUnread(message)) nav.setSnoozeFor(message.id);
+  }
 
   const accountKeys = Object.fromEntries(
     ["0", ...accounts.slice(0, MAX_ACCOUNT_KEYS).map((_, i) => String(i + 1))]
@@ -28,9 +46,14 @@ export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation): void 
     arrowup: () => inList && nav.moveCursor(-1),
     enter: () => inList && cursorMessage() && nav.openPeek(cursorMessage()!),
     o: () => inList && cursorMessage() && nav.openPeek(cursorMessage()!),
-    r: () => (peek ? peek.act("read") : cursorId && nav.actOnRow("read", cursorId)),
-    e: () => capabilities.archive && (peek ? peek.act("archive") : cursorId && nav.actOnRow("archive", cursorId)),
-    s: () => capabilities.snooze && (peek ? nav.setSnoozeFor(PEEK_MENU) : cursorId && nav.setSnoozeFor(cursorId)),
+    r: () => act("read"),
+    e: () => capabilities.archive && act("archive"),
+    s: () => capabilities.snooze && snooze(),
+    x: () => inList && cursorId && nav.toggleSelect(cursorId),
+    "/": () => inList && nav.openSearch(),
+    v: () => inList && nav.cycleMode(),
+    "*": () => (peek ? peek.toggleStar() : cursorMessage() && nav.toggleStar(cursorMessage()!)),
+    "shift+r": () => peek && nav.setReplyOpen(true),
     u: undo,
     "mod+z": undo,
     g: () => window.open(gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message), "_blank", "noreferrer"),

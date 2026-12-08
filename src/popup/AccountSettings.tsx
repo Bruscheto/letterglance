@@ -1,15 +1,22 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp, CaretRight, Plus, WarningCircle } from "@phosphor-icons/react";
-import { IconButton, Swatch } from "./ui.tsx";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, PointerEvent, RefObject } from "react";
+import { CaretDown, Check, DotsSixVertical, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react";
+import { IconButton, Menu } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
 import { PRIMARY_ID } from "../shared/store.ts";
 import type { Account, AccountView, Capabilities } from "../shared/types.ts";
 
-function MiniToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function Avatar({ account }: { account: AccountView }) {
+  const initial = [...(account.label || account.email || "?")][0].toUpperCase();
+  return <span className="account-avatar" data-color={account.color} aria-hidden="true">{initial}</span>;
+}
+
+function Toggle({ label, detail, checked, onChange }: { label: string; detail: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="mini-toggle">
+    <label className="account-pref" title={detail}>
       <span>{label}</span>
-      <input type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" className="switch" aria-description={detail} checked={checked}
+        onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
@@ -26,9 +33,66 @@ function RemoveConfirm({ account, onConfirm, onCancel }: { account: AccountView;
   );
 }
 
+/**
+ * Drag the handle past a neighbouring account to swap places; the list reorders live, so the row stays under the
+ * pointer. Arrow keys do the same from the keyboard.
+ */
+function useReorder(rowRef: RefObject<HTMLLIElement | null>, onMove: (delta: number) => void) {
+  const [dragging, setDragging] = useState(false);
+  const move = useRef(onMove);
+  move.current = onMove;
+
+  // Listen on the window: React moves the row in the DOM mid-drag, and the handle would lose the pointer.
+  useEffect(() => {
+    if (!dragging) return;
+    // Siblings when the last move was asked for: until React has reordered the list, don't ask again.
+    let pending: { prev: Element | null; next: Element | null } | null = null;
+    const midpoint = (el: Element | null) => {
+      if (!el?.classList.contains("account-row")) return null;
+      const rect = el.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
+    const onPointerMove = (event: globalThis.PointerEvent) => {
+      const row = rowRef.current;
+      if (!row) return;
+      const siblings = { prev: row.previousElementSibling, next: row.nextElementSibling };
+      if (pending?.prev === siblings.prev && pending?.next === siblings.next) return;
+      const above = midpoint(siblings.prev);
+      const below = midpoint(siblings.next);
+      const delta = above !== null && event.clientY < above ? -1 : below !== null && event.clientY > below ? 1 : 0;
+      if (!delta) return;
+      pending = siblings;
+      move.current(delta);
+    };
+    const stop = () => setDragging(false);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, [dragging, rowRef]);
+
+  return {
+    dragging,
+    handle: {
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        event.preventDefault();
+        setDragging(true);
+      },
+      onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        move.current(event.key === "ArrowUp" ? -1 : 1);
+      },
+    },
+  };
+}
+
 interface AccountRowProps {
   account: AccountView;
-  index: number;
   count: number;
   expanded: boolean;
   canRemove: boolean;
@@ -39,78 +103,109 @@ interface AccountRowProps {
   onReconnect: () => void;
 }
 
-function AccountRow({ account, index, count, expanded, canRemove, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
+function AccountRow({ account, count, expanded, canRemove, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
   const [label, setLabel] = useState(account.label);
   const [confirming, setConfirming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const reorder = useReorder(rowRef, onMove);
+  // The editor stays mounted so it can animate closed; closing still drops a pending removal.
+  useEffect(() => {
+    if (expanded) return;
+    setConfirming(false);
+    setMenuOpen(false);
+  }, [expanded]);
   const commit = () => {
     const next = label.trim();
     if (!next) setLabel(account.label);
     else if (next !== account.label) onUpdate({ label: next });
   };
+  const signedOut = account.status === "reconnect";
+  const hasMenu = signedOut || canRemove;
 
   return (
-    <li className={"account-row" + (expanded ? " is-open" : "")}>
+    <li ref={rowRef} className={"account-row" + (expanded ? " is-open" : "") + (reorder.dragging ? " is-dragging" : "")}>
       <button type="button" className="account-summary" aria-expanded={expanded} onClick={onToggle}>
-        <Swatch color={account.color} />
+        <Avatar account={account} />
         <span className="account-names">
-          <span className="setting-label">{account.label}</span>
+          <span className="account-name">{account.label}</span>
           <span className="setting-detail">{account.email || "Chrome profile account"}</span>
         </span>
-        {account.status === "reconnect" ? (
+        {signedOut ? (
           <span className="warn"><WarningCircle size={14} weight="fill" /> Signed out</span>
         ) : (
           <span className="account-meta">{fullCount(account.unread)} unread</span>
         )}
-        <CaretRight size={13} className="caret" />
+        <CaretDown size={13} className="caret" />
       </button>
 
-      {expanded && (
-        <div className="account-edit">
-          <label className="field">
-            <span>Name</span>
-            <input value={label} maxLength={24} onChange={(e) => setLabel(e.target.value)} onBlur={commit}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-          </label>
-          <div className="field">
-            <span>Color</span>
-            <div className="swatches" role="radiogroup" aria-label="Account color">
-              {ACCOUNT_COLORS.map((color) => (
-                <button key={color} type="button" role="radio" aria-checked={account.color === color}
-                  aria-label={color} title={color.charAt(0).toUpperCase() + color.slice(1)}
-                  className="swatch-pick" data-color={color} onClick={() => onUpdate({ color })} />
-              ))}
-            </div>
-          </div>
-          <div className="mini-toggles">
-            <MiniToggle label="Count in toolbar badge" checked={account.badge} onChange={(badge) => onUpdate({ badge })} />
-            <MiniToggle label="Notify me about new mail" checked={account.notify} onChange={(notify) => onUpdate({ notify })} />
-          </div>
+      <div className="account-edit-wrap" inert={!expanded}>
+        <div className="account-edit-clip">
+          <div className="account-edit">
+            <section className="account-section">
+              <h4 className="account-section-title">Appearance</h4>
+              <div className="account-ident">
+                <input className="account-name-input" aria-label="Account name" value={label} maxLength={24}
+                  onChange={(e) => setLabel(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+                <div className="swatches" role="radiogroup" aria-label="Account color">
+                  {ACCOUNT_COLORS.map((color) => (
+                    <button key={color} type="button" role="radio" aria-checked={account.color === color}
+                      aria-label={color} title={color.charAt(0).toUpperCase() + color.slice(1)}
+                      className="swatch-pick" data-color={color} onClick={() => onUpdate({ color })}>
+                      {account.color === color && <Check size={11} weight="bold" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
 
-          {confirming ? (
-            <RemoveConfirm account={account} onConfirm={onRemove} onCancel={() => setConfirming(false)} />
-          ) : (
-            <div className="account-edit-actions">
-              {count > 1 && (
+            <section className="account-section">
+              <h4 className="account-section-title">Preferences</h4>
+              <Toggle label="Toolbar badge" detail="Count this account's mail in the toolbar badge"
+                checked={account.badge} onChange={(badge) => onUpdate({ badge })} />
+              <Toggle label="Notifications" detail="Notify me about new mail in this account"
+                checked={account.notify} onChange={(notify) => onUpdate({ notify })} />
+            </section>
+
+            <div className="account-section account-foot">
+              {confirming ? (
+                <RemoveConfirm account={account} onConfirm={onRemove} onCancel={() => setConfirming(false)} />
+              ) : (
                 <>
-                  <span className="field-name">Order</span>
-                  <span className="order">
-                    <IconButton label="Move up" disabled={index === 0} onClick={() => onMove(-1)}><ArrowUp size={14} /></IconButton>
-                    <IconButton label="Move down" disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDown size={14} /></IconButton>
-                  </span>
+                  {count > 1 ? (
+                    <button type="button" className="reorder-handle" aria-label="Reorder account: drag, or use the arrow keys"
+                      title="Drag to reorder" {...reorder.handle}>
+                      <DotsSixVertical size={16} weight="bold" />
+                      <span>Reorder account</span>
+                    </button>
+                  ) : <span />}
+                  {hasMenu ? (
+                    <span className="menu-anchor account-more">
+                      <IconButton label="More account actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+                        <DotsThree size={18} weight="bold" />
+                      </IconButton>
+                      {menuOpen && (
+                        <Menu label={`${account.label} actions`} up onClose={() => setMenuOpen(false)}>
+                          {signedOut && (
+                            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onReconnect(); }}>Sign in again</button>
+                          )}
+                          {canRemove && (
+                            <button type="button" role="menuitem" className="menu-danger" onClick={() => { setMenuOpen(false); setConfirming(true); }}>
+                              Remove account…
+                            </button>
+                          )}
+                        </Menu>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="setting-detail">Uses your Chrome sign-in</span>
+                  )}
                 </>
               )}
-              <span className="account-edit-end">
-                {account.status === "reconnect" && <button type="button" className="text-btn" onClick={onReconnect}>Sign in again</button>}
-                {canRemove ? (
-                  <button type="button" className="text-btn remove-btn" onClick={() => setConfirming(true)}>Remove…</button>
-                ) : (
-                  <span className="setting-detail">Uses your Chrome sign-in</span>
-                )}
-              </span>
             </div>
-          )}
+          </div>
         </div>
-      )}
+      </div>
     </li>
   );
 }
@@ -131,8 +226,8 @@ export function AccountSettings({ accounts, capabilities, onAdd, onUpdate, onMov
     <section className="settings-group">
       <h3 className="settings-title">Accounts</h3>
       <ul className="card">
-        {accounts.map((account, index) => (
-          <AccountRow key={account.id} account={account} index={index} count={accounts.length} expanded={open === account.id}
+        {accounts.map((account) => (
+          <AccountRow key={account.id} account={account} count={accounts.length} expanded={open === account.id}
             canRemove={account.id !== PRIMARY_ID || capabilities.removePrimary}
             onToggle={() => setOpen(open === account.id ? null : account.id)}
             onUpdate={(patch) => onUpdate(account.id, patch)}
@@ -145,7 +240,7 @@ export function AccountSettings({ accounts, capabilities, onAdd, onUpdate, onMov
         ))}
         <li>
           <button type="button" className="account-summary add" onClick={onAdd}>
-            <Plus size={14} className="add-plus" />
+            <span className="account-avatar is-add" aria-hidden="true"><Plus size={14} /></span>
             <span className="setting-label">Add Gmail account</span>
           </button>
         </li>

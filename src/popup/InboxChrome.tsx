@@ -1,34 +1,10 @@
-import { ArrowClockwise, GearSix, Plus, Question, WarningCircle, WifiSlash } from "@phosphor-icons/react";
+import { Plus, Question, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { IconButton, Kbd, Swatch } from "./ui.tsx";
 import { compactCount, fullCount } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
-import type { AccountView, Toast } from "../shared/types.ts";
+import type { AccountView, ListMode, Toast } from "../shared/types.ts";
 
 const MIN_SEGMENT_PX = 6;
-
-interface HeaderProps {
-  total: number;
-  refreshing: boolean;
-  loading: boolean;
-  onRefresh: () => void;
-  onSettings: () => void;
-}
-
-export function Header({ total, refreshing, loading, onRefresh, onSettings }: HeaderProps) {
-  return (
-    <header className="head">
-      <h1 className="head-title">
-        Inbox {!loading && total > 0 && <span className="head-count">{fullCount(total)}</span>}
-      </h1>
-      <div className="head-actions">
-        <IconButton label="Check for new mail" className={refreshing ? "is-spinning" : ""} disabled={refreshing || loading} onClick={onRefresh}>
-          <ArrowClockwise size={16} />
-        </IconButton>
-        <IconButton label="Settings" onClick={onSettings}><GearSix size={16} /></IconButton>
-      </div>
-    </header>
-  );
-}
 
 // The sorting bar shows how unread mail splits across accounts; it doubles as the filter indicator.
 function SortingBar({ accounts, filter }: { accounts: AccountView[]; filter: string }) {
@@ -116,6 +92,47 @@ export function Banners({ offline, lastChecked, error, reconnect, refreshing, on
         </div>
       ))}
     </>
+  );
+}
+
+interface EmptyListProps {
+  mode: ListMode;
+  account: AccountView | undefined;
+  /** Unread in the Inbox for this account filter, for the People list's way back. */
+  inboxCount: number;
+  onMode: (mode: ListMode) => void;
+}
+
+/** People and Starred when they have nothing to show. */
+export function EmptyList({ mode, account, inboxCount, onMode }: EmptyListProps) {
+  const where = account ? ` in ${account.label}` : "";
+  if (mode === "starred") {
+    return (
+      <div className="empty">
+        <h2>No starred mail{where}</h2>
+        <p>Star a message with <Kbd>*</Kbd> or the star in its view to keep it here, read or not.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="empty">
+      <h2>No unread mail from people{where}</h2>
+      <p>{inboxCount ? "Newsletters, receipts and other automated mail are still in Inbox." : "Nothing unread at all."}</p>
+      {inboxCount > 0 && (
+        <div className="empty-links">
+          <button type="button" className="tab" onClick={() => onMode("inbox")}>Show Inbox <span className="tab-count">{compactCount(inboxCount)}</span></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NoMatches({ query, searching }: { query: string; searching: boolean }) {
+  return (
+    <div className="empty">
+      <h2>No matches for “{query}”</h2>
+      <p>{searching ? "Searching all of Gmail…" : "Nothing in this list or in Gmail matches. Try fewer or different words."}</p>
+    </div>
   );
 }
 

@@ -4,8 +4,9 @@ import { beforeEach, test } from "node:test";
 // ---- Fake Chrome and Gmail -------------------------------------------------
 const env = {};
 
+// Higher ids arrived later, like Gmail's internalDate.
 function message(id, name, email, subject) {
-  return { id, threadId: "t" + id, from: `${name} <${email}>`, subject };
+  return { id, threadId: "t" + id, from: `${name} <${email}>`, subject, receivedAt: 1_700_000_000_000 + Number(id) * 60_000 };
 }
 
 const VALID_GRANT = { token: "work@co.com", expires: Date.now() + 3_600_000 };
@@ -51,7 +52,7 @@ globalThis.fetch = async (url, options = {}) => {
   const id = decodeURIComponent(path.slice("messages/".length));
   const m = inbox.find((x) => x.id === id);
   return ok({
-    threadId: m?.threadId, internalDate: "1700000000000", snippet: "Hi &amp; hello",
+    threadId: m?.threadId, internalDate: String(m?.receivedAt ?? 1_700_000_000_000), snippet: "Hi &amp; hello",
     labelIds: m ? ["INBOX", "UNREAD"] : ["INBOX"],
     payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "Subject", value: m?.subject ?? "" }] },
   });
@@ -148,6 +149,22 @@ test("muted accounts and Notify off send nothing", async () => {
   assert.equal(env.notifications.length, 1);
 });
 
+test("quiet hours hold back notifications but not the badge", async () => {
+  const hour = new Date().getHours();
+  const quiet = { quietHours: true, quietFrom: hour, quietTo: (hour + 1) % 24 };
+  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet } });
+  await checkMail();
+  env.mail["work@co.com"] = [priya];
+  await checkMail();
+  assert.equal(env.notifications.length, 0);
+  assert.equal(env.badge, "1");
+
+  env.local["lg:settings"] = { ...quiet, quietHours: false };
+  env.mail.primary = [jamie];
+  await checkMail();
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
+});
+
 test("badge follows the badge setting and per-account opt-out", async () => {
   const noWork = ACCOUNTS.map((a) => (a.id === "work@co.com" ? { ...a, badge: false } : a));
   reset({ mail: { primary: [jamie, receipt], "work@co.com": [priya] }, local: { "lg:accounts": noWork, "lg:settings": { badge: "people" } } });
@@ -182,6 +199,20 @@ test("each check leaves the popup a snapshot and only fetches messages it has no
   env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
   await checkMail();
   assert.equal(env.detailFetches, 4, "only the new message is fetched");
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Ana"]);
+});
+
+test("older unread mail that resurfaces after newer mail is read does not notify", async () => {
+  // Only the newest few unread are listed; Nina is older and waits below them.
+  const nina = message("0", "Nina", "nina@gmail.com", "Old thread");
+  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  await checkMail();
+  env.mail.primary = [nina];
+  await checkMail();
+  assert.equal(env.notifications.length, 0);
+
+  env.mail.primary = [message("5", "Ana", "ana@gmail.com", "Lunch"), nina];
+  await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Ana"]);
 });
 

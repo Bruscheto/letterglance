@@ -1,0 +1,70 @@
+import type { FormEvent, KeyboardEvent } from "react";
+import { Paperclip } from "@phosphor-icons/react";
+import { Kbd } from "./ui.tsx";
+import { fileSize } from "../shared/model.ts";
+import type { AccountView, Attachment, Message } from "../shared/types.ts";
+
+/** Attachment names and sizes; each opens the message in Gmail, where it can be previewed or downloaded. */
+export function Attachments({ attachments, href }: { attachments: Attachment[]; href: string }) {
+  if (!attachments.length) return null;
+  return (
+    <ul className="attachments" aria-label="Attachments">
+      {attachments.map((attachment, i) => (
+        <li key={i}>
+          <a className="attachment" href={href} target="_blank" rel="noreferrer" title={`Open ${attachment.name} in Gmail`}>
+            <Paperclip size={14} aria-hidden="true" />
+            <span className="attachment-name">{attachment.name}</span>
+            {attachment.size ? <span className="attachment-size">{fileSize(attachment.size)}</span> : null}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SEND_KEYS = /Mac/i.test(navigator.platform) ? "⌘↵" : "Ctrl ↵";
+
+interface ComposerProps {
+  message: Message;
+  account: AccountView | undefined;
+  draft: string;
+  onDraft: (text: string) => void;
+  onSend: (text: string) => void;
+  onCancel: () => void;
+}
+
+/** A plain-text reply in the same thread. Esc closes it and keeps the draft; Cmd/Ctrl+Enter sends. */
+export function Composer({ message, account, draft, onDraft, onSend, onCancel }: ComposerProps) {
+  const canSend = draft.trim().length > 0;
+
+  function submit(event?: FormEvent) {
+    event?.preventDefault();
+    if (canSend) onSend(draft);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+    }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      submit();
+    }
+  }
+
+  return (
+    <form className="composer" onSubmit={submit}>
+      <p className="composer-to">
+        To <span className="composer-name">{message.from.name}</span>
+        {account?.email && <span className="composer-from">from {account.email}</span>}
+      </p>
+      <textarea className="composer-text" autoFocus rows={4} value={draft} placeholder="Write a reply"
+        aria-label={`Reply to ${message.from.name}`} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} />
+      <div className="composer-actions">
+        <button type="button" className="text-btn" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="primary-btn compact" disabled={!canSend}>Send <Kbd>{SEND_KEYS}</Kbd></button>
+      </div>
+    </form>
+  );
+}

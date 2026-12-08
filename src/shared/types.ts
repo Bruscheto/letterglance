@@ -32,6 +32,12 @@ export interface Segment {
 /** Sample mail uses plain strings; Gmail bodies arrive as text and link segments. */
 export type Paragraph = string | Segment[];
 
+export interface Attachment {
+  name: string;
+  /** Bytes, when Gmail reports it. */
+  size?: number;
+}
+
 export interface Message {
   id: string;
   threadId?: string;
@@ -40,9 +46,34 @@ export interface Message {
   subject: string;
   snippet: string;
   receivedAt: number;
+  /** Inbox mail is unread; Starred and search results can hold read mail, marked `false`. */
+  unread?: boolean;
+  starred?: boolean;
   attachment?: string;
+  attachments?: Attachment[];
   automated?: boolean;
   body?: Paragraph[];
+  /** The List-Unsubscribe target: a web page when the sender offers one, otherwise a mailto: address. */
+  unsubscribe?: string;
+  /** Headers a reply needs to land in the same thread. */
+  replyTo?: string;
+  rfcId?: string;
+  references?: string;
+}
+
+export interface MessageBody {
+  paragraphs: Paragraph[];
+  attachments: Attachment[];
+}
+
+/** Which list the inbox view shows: all unread, unread from people, or starred mail (read or not). */
+export type ListMode = "inbox" | "people" | "starred";
+
+export interface SearchState {
+  query: string;
+  loading: boolean;
+  /** Matches from all of Gmail, read or not, newest first. */
+  results: Message[];
 }
 
 export type SizeId = "small" | "medium" | "large" | "xlarge";
@@ -57,6 +88,10 @@ export interface Settings {
   notify: NotifyMode;
   markOnOpen: boolean;
   seenHint: boolean;
+  /** No notifications from quietFrom to quietTo (hours, 0–23, local time); the badge still updates. */
+  quietHours: boolean;
+  quietFrom: number;
+  quietTo: number;
 }
 
 export type SnoozeOptionId = "later" | "tomorrow" | "weekend" | "next-week";
@@ -97,7 +132,14 @@ export interface MailActions {
   retry(): void;
   markRead(ids: string[]): void;
   archive(ids: string[]): void;
-  snooze(ids: string[], optionId: SnoozeOptionId): void;
+  snooze(ids: string[], until: number): void;
+  setStarred(ids: string[], starred: boolean): void;
+  /** Sends after a short delay that Undo can cancel; rejects with REPLY_CANCELLED when it does. */
+  reply(message: Message, text: string): Promise<void>;
+  /** Shows Starred from cache and reloads it when stale; `force` reloads regardless. */
+  loadStarred(force?: boolean): void;
+  /** Searches all of Gmail; an empty query clears the results. */
+  search(query: string): void;
   undo(): void;
   dismissToast(): void;
   markSeen(id: string): void;
@@ -108,7 +150,9 @@ export interface MailActions {
   moveAccount(id: string, delta: number): void;
   removeAccount(id: string): void;
   updateSettings(patch: Partial<Settings>): void;
-  loadBody?(message: Message): Promise<Paragraph[]>;
+  /** Loads older unread for these accounts; resolves with how many messages were added. */
+  loadMore(accountIds: string[]): Promise<number>;
+  loadBody?(message: Message): Promise<MessageBody>;
 }
 
 /** Everything the popup needs. The sample-mail prototype and real Gmail both produce this. */
@@ -121,8 +165,14 @@ export interface MailSource {
   error: string | null;
   accounts: AccountView[];
   messages: Message[];
+  /** Starred mail once loaded; unstarred mail stays listed with `starred: false` until the next load. */
+  starred: Message[] | null;
+  starredLoading: boolean;
+  search: SearchState | null;
   total: number;
-  hasMore: boolean;
+  /** Accounts with more unread than the list holds. */
+  moreIn: string[];
+  loadingMore: boolean;
   lastChecked: number;
   freshIds: string[];
   canReceive: boolean;

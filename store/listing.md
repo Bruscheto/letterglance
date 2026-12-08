@@ -20,10 +20,12 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 > - Open a message to read it in full, then move straight to the next one
 > - Get a notification for new mail from people, with newsletters and receipts kept quiet
 > - Keep work, school and personal accounts apart with tabs and colors
-> - Use it from the keyboard: J and K to move, R to mark as read, E to archive, S to snooze
+> - Reply in a line or two without opening Gmail, with a few seconds to undo
+> - Search every account at once, and keep starred mail one tab away
+> - Use it from the keyboard: J and K to move, R to mark as read, E to archive, S to snooze, / to search
 >
-> Your mail goes straight from Google to your browser. Letterglance has no servers, runs no analytics and never
-> sends or deletes mail.
+> Your mail goes straight from Google to your browser. Letterglance has no servers, runs no analytics, never
+> deletes mail and sends only the replies you write.
 
 **Category:** Productivity (Workflow & Planning)
 
@@ -85,10 +87,11 @@ Gmail data, the third-party security assessment should not apply; say so in the 
 
 > Letterglance is a Chrome extension that shows the user's unread Gmail messages in the browser toolbar and lets
 > them clear them. It reads the sender, subject, preview and, when the user opens a message, the message text,
-> to display them. It changes labels only on the user's request: removing UNREAD to mark a message as read and
-> removing INBOX to archive it, plus the reverse for Undo. gmail.readonly and gmail.metadata cannot change
-> labels, so they cannot mark mail as read or archive it, which is the extension's core function.
-> gmail.modify is the narrowest scope that allows this. Letterglance never sends or deletes mail.
+> to display them. It changes labels only on the user's request: removing UNREAD to mark a message as read,
+> removing INBOX to archive it and adding or removing STARRED, plus the reverse for Undo. It sends a message only
+> when the user writes a reply in the extension and sends it. gmail.readonly and gmail.metadata cannot change
+> labels or send, so they cannot mark mail as read, archive it or reply, which is the extension's core function.
+> gmail.modify is the narrowest single scope that allows all of this. Letterglance never deletes mail.
 
 **Data handling** (security questions):
 

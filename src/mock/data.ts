@@ -1,8 +1,9 @@
 import type { Account, Message } from "../shared/types.ts";
 
-/** A sample message, timed relative to when the prototype loads. */
-export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId"> {
+/** A sample message, timed relative to when the prototype loads. `read` mail only shows in Starred and search. */
+export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId" | "unread"> {
   ago: number;
+  read?: boolean;
 }
 
 /** A sample message in the prototype's inbox; `done` records how it was cleared. */
@@ -22,7 +23,7 @@ export const MOCK_ACCOUNTS: Account[] = [
 
 const MESSAGES: SampleMessage[] = [
   {
-    id: "m0", automated: true, accountId: "personal", ago: 6 * MIN,
+    id: "m0", automated: true, accountId: "personal", ago: 6 * MIN, unsubscribe: "https://fieldnote.app/email-preferences",
     from: { name: "Fieldnote Accounts", email: "no-reply@fieldnote.app" },
     subject: "Verify your email",
     snippet: "Welcome to Fieldnote! To finish setting up your account, verify your email address.",
@@ -36,7 +37,7 @@ const MESSAGES: SampleMessage[] = [
     ],
   },
   {
-    id: "m1", accountId: "work", ago: 12 * MIN,
+    id: "m1", accountId: "work", ago: 12 * MIN, starred: true,
     from: { name: "Priya Natarajan", email: "priya@lumen.studio" },
     subject: "Design review moved to Thursday",
     snippet: "Could we push the review to Thursday at 2? I'd like to fold in the onboarding changes first.",
@@ -91,7 +92,7 @@ const MESSAGES: SampleMessage[] = [
     ],
   },
   {
-    id: "m6", automated: true, accountId: "work", ago: 3 * HOUR + 20 * MIN,
+    id: "m6", automated: true, accountId: "work", ago: 3 * HOUR + 20 * MIN, unsubscribe: "mailto:product-digest-off@lumen.studio",
     from: { name: "Product Team", email: "product@lumen.studio" },
     subject: "Friday demo lineup",
     snippet: "Five teams are presenting this week. Slots are 10 minutes each, questions at the end.",
@@ -112,7 +113,7 @@ const MESSAGES: SampleMessage[] = [
     ],
   },
   {
-    id: "m8", accountId: "work", ago: DAY + 2 * HOUR, attachment: "Halden-SOW.pdf",
+    id: "m8", accountId: "work", ago: DAY + 2 * HOUR, attachment: "Halden-SOW.pdf", starred: true,
     from: { name: "Sofia Alvarez", email: "sofia@haldenco.com" },
     subject: "Contract for the Halden project",
     snippet: "Here's the statement of work for review. We'd like to start the week of the 15th if possible.",
@@ -130,11 +131,32 @@ const MESSAGES: SampleMessage[] = [
     body: ["“The Overstory” is waiting for you at the front desk until Friday."],
   },
   {
-    id: "m10", automated: true, accountId: "personal", ago: 2 * DAY + 3 * HOUR,
+    id: "m10", automated: true, accountId: "personal", ago: 2 * DAY + 3 * HOUR, unsubscribe: "https://greenleaf.farm/newsletter/leave",
     from: { name: "Greenleaf Farm Share", email: "hello@greenleaf.farm" },
     subject: "This week's harvest box",
     snippet: "Delicata squash, chard, apples, and the last of the honey. Pickup is Thursday 4–7.",
     body: ["Delicata squash, chard, apples, and the last of the honey.", "Pickup is Thursday from 4 to 7pm."],
+  },
+  {
+    id: "r1", read: true, starred: true, accountId: "personal", ago: 4 * DAY,
+    from: { name: "Harbor Air", email: "itinerary@harborair.example" }, automated: true,
+    subject: "Your trip to Denver: confirmation HX7Q2L",
+    snippet: "Thursday, 7:40 AM from PDX. Seat 14C. Check in opens 24 hours before departure.",
+    body: ["Thursday, 7:40 AM from PDX to DEN. Seat 14C.", "Check in opens 24 hours before departure."],
+  },
+  {
+    id: "r2", read: true, starred: true, accountId: "work", ago: 6 * DAY, attachment: "Lease-renewal-2027.pdf",
+    from: { name: "Kendra Bell", email: "kendra@oakline-properties.com" },
+    subject: "Studio lease renewal",
+    snippet: "The renewal terms are attached. Rent stays the same if we sign before the 20th.",
+    body: ["Hi Alex,", "The renewal terms are attached. Rent stays the same if we sign before the 20th.", "Kendra"],
+  },
+  {
+    id: "r3", read: true, accountId: "personal", ago: 9 * DAY,
+    from: { name: "Jamie Chen", email: "jamie.chen@gmail.com" },
+    subject: "Trail map for Eagle Creek",
+    snippet: "Here's the map I mentioned. The loop past Tunnel Falls is about 12 miles.",
+    body: ["Here's the map I mentioned. The loop past Tunnel Falls is about 12 miles round trip."],
   },
 ];
 
@@ -163,11 +185,11 @@ export const ARRIVING_MESSAGES: SampleMessage[] = [
 ];
 
 export function withTimestamps(messages: SampleMessage[], now = Date.now()): MockMessage[] {
-  return messages.map(({ ago, ...message }) => ({
+  return messages.map(({ ago, read, ...message }) => ({
     ...message,
     threadId: message.id,
     receivedAt: now - ago,
-    done: null,
+    done: read ? "read" : null,
   }));
 }
 

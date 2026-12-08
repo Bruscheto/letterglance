@@ -19,10 +19,14 @@ export function shortTime(ms: number, now = Date.now()): string {
   return new Date(ms).toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
 }
 
-/** "6:00 PM" for today, otherwise "Sat 9:00 AM". */
+/** Past this many days a weekday would be ambiguous, so the date is shown instead. */
+const WEEKDAY_RANGE_DAYS = 8;
+
+/** "6:00 PM" for today, "Sat 9:00 AM" within the week ahead, otherwise "Dec 24, 9:00 AM". */
 export function snoozeTime(ms: number, now = Date.now()): string {
   if (ms < startOfDay(now) + DAY) return timeOfDay(ms);
-  return `${new Date(ms).toLocaleDateString(LOCALE, { weekday: "short" })} ${timeOfDay(ms)}`;
+  if (ms < startOfDay(now) + WEEKDAY_RANGE_DAYS * DAY) return `${new Date(ms).toLocaleDateString(LOCALE, { weekday: "short" })} ${timeOfDay(ms)}`;
+  return `${new Date(ms).toLocaleDateString(LOCALE, { month: "short", day: "numeric" })}, ${timeOfDay(ms)}`;
 }
 
 export function fullTime(ms: number): string {

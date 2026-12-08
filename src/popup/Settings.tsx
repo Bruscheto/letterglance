@@ -1,4 +1,6 @@
-import { ArrowLeft } from "@phosphor-icons/react";
+import { useRef } from "react";
+import type { CSSProperties } from "react";
+import { ArrowLeft, CaretDown } from "@phosphor-icons/react";
 import { IconButton } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { SIZES } from "../shared/model.ts";
@@ -13,7 +15,9 @@ interface SegmentedProps<T extends string> {
 
 function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div className="segmented" role="radiogroup" aria-label={label}
+      style={{ "--count": options.length, "--index": Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
+      <span className="segmented-thumb" aria-hidden="true" />
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}>
           {option.label}
@@ -32,6 +36,75 @@ function Toggle({ label, detail, checked, onChange }: { label: string; detail?: 
       </span>
       <input type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
+  );
+}
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+const hourLabel = (hour: number): string => new Date(2000, 0, 1, hour).toLocaleTimeString("en-US", { hour: "numeric" });
+
+function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (hour: number) => void }) {
+  return (
+    <select className="field select" aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+      {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(hour)}</option>)}
+    </select>
+  );
+}
+
+function QuietHours({ settings, onChange }: { settings: SettingsData; onChange: (patch: Partial<SettingsData>) => void }) {
+  return (
+    <div className="card">
+      <Toggle label="Quiet hours" detail="No notifications or snooze reminders at these times. The badge still updates."
+        checked={settings.quietHours} onChange={(quietHours) => onChange({ quietHours })} />
+      {settings.quietHours && (
+        <div className="quiet-range">
+          <HourSelect label="Quiet from" value={settings.quietFrom} onChange={(quietFrom) => onChange({ quietFrom })} />
+          <span>to</span>
+          <HourSelect label="Quiet until" value={settings.quietTo} onChange={(quietTo) => onChange({ quietTo })} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The extension's version; the web prototype has no manifest. */
+function appVersion(): string | null {
+  return typeof chrome !== "undefined" && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : null;
+}
+
+/** Matches the .credits-more transition, so the scroll follows the line as it opens. */
+const CREDITS_OPEN_MS = 260;
+
+/** Keeps the footer in view while it opens at the bottom of the settings scroller. */
+function followOpening(footer: HTMLElement | null): void {
+  const scroller = footer?.closest(".settings-scroll");
+  if (!footer || !scroller) return;
+  const until = performance.now() + CREDITS_OPEN_MS;
+  const step = () => {
+    const overflow = footer.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+    if (overflow > 0) scroller.scrollTop += overflow;
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function Credits() {
+  const version = appVersion();
+  const ref = useRef<HTMLElement>(null);
+  const open = () => followOpening(ref.current);
+  return (
+    // The font and icon credits open on hover or keyboard focus, so the footer stays one quiet line.
+    <footer className="credits" ref={ref} onPointerEnter={open} onFocus={open}>
+      <p className="credits-line">
+        Made by Bruscheto{version && `. Version ${version}`}
+        <CaretDown size={10} weight="bold" className="credits-caret" aria-hidden="true" />
+      </p>
+      <div className="credits-more">
+        <p>
+          Set in <a href="https://www.brailleinstitute.org/freefont/" target="_blank" rel="noreferrer">Atkinson Hyperlegible Next</a> by
+          the Braille Institute, with <a href="https://phosphoricons.com/" target="_blank" rel="noreferrer">Phosphor</a> icons.
+        </p>
+      </div>
+    </footer>
   );
 }
 
@@ -75,6 +148,7 @@ export function Settings({ accounts, settings, capabilities, onBack, onAddAccoun
               options={[{ value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
             <p className="setting-detail">“From people” leaves out newsletters, receipts and other automated mail.</p>
           </div>
+          <QuietHours settings={settings} onChange={onChange} />
         </section>
 
         <section className="settings-group">
@@ -99,6 +173,7 @@ export function Settings({ accounts, settings, capabilities, onBack, onAddAccoun
         </section>
 
         <p className="privacy">Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.</p>
+        <Credits />
       </div>
     </div>
   );

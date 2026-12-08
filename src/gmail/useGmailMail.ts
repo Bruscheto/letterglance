@@ -1,18 +1,28 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { forgetAccountToken } from "./auth.ts";
-import { isAutomated } from "./client.ts";
+import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
 import { useInboxes } from "./useInboxes.ts";
 import { useMailActions } from "./useMailActions.ts";
+import { useRemoteList } from "./useRemoteList.ts";
 import { useSharedState } from "./useSharedState.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import {
-  PRIMARY_ID, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount,
+  PRIMARY_ID, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Settings, SigninChoice } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, Settings, SigninChoice } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
+/** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
+const STARRED_FRESH_MS = 60_000;
+/** Typing a query again (backspace, retype) within this long reuses its results. */
+const SEARCH_FRESH_MS = 2 * 60_000;
+const STARRED = "starred";
+
+const saveStarred = (_key: string, snapshot: { messages: Message[]; updated: number }) => {
+  writeStarred(snapshot).catch((error: unknown) => console.warn("Letterglance could not keep starred mail", error));
+};
 
 function openPage(page: string): void {
   chrome.tabs.create({ url: chrome.runtime.getURL(page) });
@@ -31,13 +41,31 @@ export function useGmailMail(start: PopupStart): MailSource {
   const shared = useSharedState(start.shared);
   const accounts = shared.accounts;
   const inbox = useInboxes(accounts, configured, start.inboxes);
-  const mail = useMailActions(inbox.inboxes, inbox.setError, start.bodies);
+  const inboxMessages = accounts.flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id })));
+  const starredList = useRemoteList(accounts, inboxMessages, inbox.setError, {
+    freshMs: STARRED_FRESH_MS, initial: start.starred && { key: STARRED, snapshot: start.starred }, onLoaded: saveStarred,
+  });
+  const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
+  const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies);
   const snoozed = shared.snoozed;
+  const liveAccounts = useRef(accounts);
+  liveAccounts.current = accounts;
 
   const accountIds = new Set(accounts.map((a) => a.id));
-  const messages = accounts
-    .flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id, automated: isAutomated(m.from.email), body: mail.bodies[m.id] })))
-    .filter((m) => !mail.hidden[m.id] && !snoozed?.[m.id] && accountIds.has(m.accountId));
+  const decorate = (m: Message): Message => ({
+    ...m,
+    automated: isAutomated(m.from.email),
+    body: mail.bodies[m.id]?.paragraphs,
+    attachments: mail.bodies[m.id]?.attachments,
+    starred: mail.stars[m.id] ?? m.starred,
+    unread: m.unread !== false && !mail.hidden[m.id],
+  });
+  const messages = inboxMessages.map(decorate).filter((m) => !mail.hidden[m.id] && !snoozed?.[m.id] && accountIds.has(m.accountId));
+  // Mail starred here since Starred last loaded joins the list without waiting for Gmail.
+  const starredExtra = messages.filter((m) => m.starred && !starredList.messages?.some((s) => s.id === m.id));
+  const starred = starredList.messages
+    ? [...starredList.messages.map(decorate), ...starredExtra].filter((m) => accountIds.has(m.accountId)).sort((a, b) => b.receivedAt - a.receivedAt)
+    : null;
   // Cleared and snoozed mail leaves the count; the same id can be both, so count each message once.
   const unreadFor = (id: string): number => {
     const removed = (inbox.inboxes[id]?.messages ?? []).filter((m) => mail.hidden[m.id] === id || snoozed?.[m.id]?.accountId === id).length;
@@ -56,10 +84,19 @@ export function useGmailMail(start: PopupStart): MailSource {
     chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
   }, [badge]);
 
-  const { load, markSeen } = inbox;
+  const { load, loadMore, markSeen } = inbox;
   const { notify } = mail.actions;
+  const loadStarred = starredList.load;
+  const loadSearch = searchList.load;
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
+    reply: (message: Message, text: string) =>
+      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
+    loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
+    search: (query: string) => {
+      const trimmed = query.trim();
+      loadSearch(trimmed || null, trimmed ? searchQuery(trimmed) : undefined);
+    },
     async refresh() {
       const { arrived, failed } = await load();
       if (failed) return;
@@ -70,6 +107,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       load();
     },
     markSeen,
+    loadMore,
     receive: () => {},
     connect(choice: SigninChoice = "profile") {
       updateShared("signin", () => ({ startedAt: Date.now(), choice, error: null }));
@@ -95,7 +133,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     updateSettings: (patch: Partial<Settings>) => {
       updateShared("settings", (settings) => ({ ...settings, ...patch }));
     },
-  }), [mail.actions, load, markSeen, notify]);
+  }), [mail.actions, load, loadMore, markSeen, notify, loadStarred, loadSearch]);
 
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
@@ -107,8 +145,14 @@ export function useGmailMail(start: PopupStart): MailSource {
     error: inbox.error,
     accounts: rows.map(({ account, unread }) => ({ ...account, unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok" })),
     messages,
+    starred,
+    starredLoading: starredList.loading,
+    search: searchList.key
+      ? { query: searchList.key, loading: searchList.loading, results: (searchList.messages ?? []).map(decorate).filter((m) => accountIds.has(m.accountId)) }
+      : null,
     total,
-    hasMore: accounts.some((a) => (inbox.inboxes[a.id]?.total ?? 0) > (inbox.inboxes[a.id]?.messages.length ?? 0)),
+    moreIn: accounts.filter((a) => (inbox.inboxes[a.id]?.total ?? 0) > (inbox.inboxes[a.id]?.messages.length ?? 0)).map((a) => a.id),
+    loadingMore: inbox.loadingMore,
     lastChecked: Math.min(...accounts.map((a) => inbox.inboxes[a.id]?.updated ?? Date.now())),
     freshIds: inbox.freshIds,
     canReceive: false,

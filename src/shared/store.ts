@@ -8,7 +8,7 @@
  *   and previews, opened message bodies, and OAuth tokens (gmail/auth.ts).
  */
 import { ACCOUNT_COLORS, DEFAULT_SETTINGS, defaultLabel } from "./model.ts";
-import type { Account, AccountColor, Message, Paragraph, Settings, SigninChoice } from "./types.ts";
+import type { Account, AccountColor, Message, MessageBody, Settings, SigninChoice } from "./types.ts";
 
 /** Only ids and the wake time: the reminder fetches the sender and subject from Gmail when it fires. */
 export interface SnoozeEntry {
@@ -19,6 +19,8 @@ export interface SnoozeEntry {
 
 /** Unread message ids the worker has already seen per account, so only genuinely new mail notifies. */
 export type KnownByAccount = Record<string, Record<string, { automated: boolean }>>;
+/** Newest receivedAt the worker has seen per account. Older mail that resurfaces (once newer mail is read) is not new. */
+export type NewestByAccount = Record<string, number>;
 
 export interface SigninState {
   startedAt: number;
@@ -38,6 +40,7 @@ export interface SharedState {
   settings: Settings;
   snoozed: Record<string, SnoozeEntry>;
   known: KnownByAccount;
+  newest: NewestByAccount;
   signin: SigninState;
 }
 
@@ -49,6 +52,7 @@ const FIELD_KEYS: Record<StoredField, string> = {
   accounts: "lg:accounts",
   settings: "lg:settings",
   known: "lg:known",
+  newest: "lg:newest",
   signin: "lg:signin",
 };
 const MIGRATED_KEY = "lg:migrated";
@@ -175,8 +179,11 @@ export function withPrimaryEmail(accounts: Account[], email: string): Account[] 
 // ---- Inbox snapshots: kept in memory per account so the popup opens with mail already on screen. ----
 
 /** Bump when the shape of cached mail changes: older copies are then ignored instead of breaking the popup. */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const BODIES_KEY = "lg:bodies";
+const STARRED_KEY = "lg:starred";
+/** The inbox as it last looked, painted by public/boot.js while the popup's code loads. */
+export const PAINT_KEY = "lg:paint";
 
 interface Versioned {
   version?: number;
@@ -196,17 +203,38 @@ export function writeInbox(accountId: string, snapshot: InboxSnapshot): Promise<
 
 /** Forgets cached mail (snapshots and bodies) but keeps sign-in tokens; Gmail fills it again on the next load. */
 export async function clearMailCache(): Promise<void> {
-  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("lg:inbox:") || key === BODIES_KEY);
+  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("lg:inbox:") || [BODIES_KEY, PAINT_KEY, STARRED_KEY].includes(key));
   if (keys.length) await chrome.storage.session.remove(keys);
 }
 
 export function removeInbox(accountId: string): Promise<void> {
-  return chrome.storage.session.remove(inboxKey(accountId));
+  return chrome.storage.session.remove([inboxKey(accountId), PAINT_KEY]);
+}
+
+export function writePaint(html: string | null): Promise<void> {
+  return html === null ? chrome.storage.session.remove(PAINT_KEY) : chrome.storage.session.set({ [PAINT_KEY]: html });
+}
+
+// ---- Starred mail: kept in memory so the Starred list opens with mail on screen, then refreshes. ----
+
+export interface ListSnapshot {
+  messages: Message[];
+  updated: number;
+}
+
+export async function readStarred(): Promise<ListSnapshot | null> {
+  const stored = (await chrome.storage.session.get(STARRED_KEY))[STARRED_KEY] as (ListSnapshot & Versioned) | undefined;
+  if (stored?.version !== CACHE_VERSION || !Array.isArray(stored.messages)) return null;
+  return { messages: stored.messages, updated: stored.updated };
+}
+
+export function writeStarred(snapshot: ListSnapshot): Promise<void> {
+  return chrome.storage.session.set({ [STARRED_KEY]: { ...snapshot, version: CACHE_VERSION } });
 }
 
 // ---- Message bodies: kept in memory so a message opened before shows at once. ----
 
-export type Bodies = Record<string, Paragraph[]>;
+export type Bodies = Record<string, MessageBody>;
 
 export async function readBodies(): Promise<Bodies> {
   const stored = (await chrome.storage.session.get(BODIES_KEY))[BODIES_KEY] as ({ bodies?: Bodies } & Versioned) | undefined;

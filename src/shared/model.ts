@@ -9,7 +9,37 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: "people",
   markOnOpen: false,
   seenHint: false,
+  quietHours: false,
+  quietFrom: 22,
+  quietTo: 7,
 };
+
+export const REPLY_CANCELLED = "Reply cancelled";
+/** How long a reply waits before it is sent, so Undo can still stop it. */
+export const SEND_DELAY_MS = 5000;
+
+/** True inside the quiet window; a window that crosses midnight (22 to 7) wraps. Equal hours mean no window. */
+export function inQuietHours(settings: Pick<Settings, "quietHours" | "quietFrom" | "quietTo">, now = new Date()): boolean {
+  const { quietHours, quietFrom: from, quietTo: to } = settings;
+  if (!quietHours || from === to) return false;
+  const hour = now.getHours();
+  return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+/** Every word must appear in the sender, address, subject or preview, case ignored. */
+export function matchesQuery(message: Pick<Message, "from" | "subject" | "snippet">, query: string): boolean {
+  const haystack = [message.from.name, message.from.email, message.subject, message.snippet].join(" ").toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
+}
+
+const KB = 1024;
+
+export function fileSize(bytes: number | undefined): string {
+  if (!bytes) return "";
+  if (bytes < KB) return `${bytes} B`;
+  if (bytes < KB * KB) return `${Math.round(bytes / KB)} KB`;
+  return `${(bytes / KB / KB).toFixed(1)} MB`;
+}
 
 // Sizes scale the whole popup. Chrome caps extension popups at 600px tall, so the layout height shrinks as zoom grows.
 export const SIZES: readonly { id: SizeId; label: string; zoom: number }[] = [

@@ -3,9 +3,9 @@ import { GmailError, changeRead, isAutomated, loadCounts, loadInbox, loadMessage
 import type { Inbox, LoadedMessage } from "../gmail/client.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
-import { gmailUrl } from "../shared/model.ts";
+import { gmailUrl, inQuietHours } from "../shared/model.ts";
 import { readInbox, readShared, removeSnooze, saveShared, writeInbox } from "../shared/store.ts";
-import type { KnownByAccount, SnoozeEntry } from "../shared/store.ts";
+import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, Settings } from "../shared/types.ts";
 
 const MAX_NOTIFICATIONS = 3;
@@ -23,6 +23,7 @@ function parseNotificationId(id: string) {
 interface AccountCheck extends BadgeRow {
   account: Account;
   known: KnownByAccount[string];
+  newest: number | undefined;
   arrived: LoadedMessage[];
 }
 
@@ -39,23 +40,28 @@ async function loadAndCache(accountId: string): Promise<Inbox> {
   }
 }
 
-async function checkAccount(account: Account, known: KnownByAccount[string] | undefined, snoozed: Record<string, SnoozeEntry>): Promise<AccountCheck> {
+async function checkAccount(account: Account, known: KnownByAccount[string] | undefined, newest: number | undefined,
+  snoozed: Record<string, SnoozeEntry>): Promise<AccountCheck> {
   const inbox = await loadAndCache(account.id);
   const nextKnown = Object.fromEntries(inbox.messages.map((m) => [m.id, known?.[m.id] ?? { automated: isAutomated(m.from.email) }]));
   const isSnoozed = (id: string) => snoozed[id]?.accountId === account.id;
+  // Only the newest unread are listed, so reading them brings older unread into the list: those are not new.
+  const isNew = (m: LoadedMessage) => !known?.[m.id] && !isSnoozed(m.id) && (newest === undefined || m.receivedAt > newest);
+  const received = inbox.messages.map((m) => m.receivedAt);
   const ids = inbox.messages.map((m) => m.id);
   return {
     account,
     unread: Math.max(0, inbox.total - ids.filter(isSnoozed).length),
     people: ids.filter((id) => !isSnoozed(id) && !nextKnown[id].automated).length,
     known: nextKnown,
+    newest: received.length ? Math.max(newest ?? 0, ...received) : newest,
     // Nothing counts as new on an account's first check, so installing never floods notifications.
-    arrived: known ? inbox.messages.filter((m) => !known[m.id] && !isSnoozed(m.id)) : [],
+    arrived: known ? inbox.messages.filter(isNew) : [],
   };
 }
 
 async function notifyArrivals(result: AccountCheck, settings: Settings): Promise<void> {
-  if (settings.notify === "off" || !result.account.notify) return;
+  if (settings.notify === "off" || !result.account.notify || inQuietHours(settings)) return;
   const list = result.arrived.filter((m) => settings.notify === "all" || !isAutomated(m.from.email));
   if (!list.length) return;
   if (list.length > MAX_NOTIFICATIONS) {
@@ -73,16 +79,21 @@ async function notifyArrivals(result: AccountCheck, settings: Settings): Promise
 }
 
 async function runCheck(): Promise<AccountCheck[]> {
-  const { accounts, settings, snoozed, known } = await readShared();
-  const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], snoozed)));
+  const { accounts, settings, snoozed, known, newest } = await readShared();
+  const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed)));
   const checked = results.flatMap((r, i) => {
     if (r.status === "fulfilled") return [r.value];
     console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
     return [];
   });
   if (!checked.length) return checked;
-  const nextKnown = Object.fromEntries(accounts.map((a) => [a.id, checked.find((r) => r.account.id === a.id)?.known ?? known[a.id] ?? {}]));
-  await saveShared({ known: nextKnown });
+  const resultFor = (id: string) => checked.find((r) => r.account.id === id);
+  const nextKnown = Object.fromEntries(accounts.map((a) => [a.id, resultFor(a.id)?.known ?? known[a.id] ?? {}]));
+  const nextNewest: NewestByAccount = Object.fromEntries(accounts.flatMap((a) => {
+    const value = resultFor(a.id)?.newest ?? newest[a.id];
+    return value === undefined ? [] : [[a.id, value]];
+  }));
+  await saveShared({ known: nextKnown, newest: nextNewest });
   await chrome.action.setBadgeText({ text: badgeText(badgeCount(settings, checked)) });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
   for (const result of checked) await notifyArrivals(result, settings);
@@ -121,10 +132,11 @@ export function checkMail(): Promise<AccountCheck[]> {
 export async function wakeSnoozed(messageId: string): Promise<void> {
   const entry = await removeSnooze(messageId);
   if (!entry) return;
-  const { accounts } = await readShared();
+  const { accounts, settings } = await readShared();
   const account = accounts.find((a) => a.id === entry.accountId);
   const message = account ? await loadMessage(messageId, account.id).catch(() => null) : null;
-  if (account && message?.unread) {
+  // In quiet hours the message still comes back to the list, just without a reminder.
+  if (account && message?.unread && !inQuietHours(settings)) {
     await chrome.notifications.create(notificationId("msg", account.id, messageId, entry.threadId), {
       type: "basic", iconUrl: ICON, title: message.from.name, message: message.subject, contextMessage: `Snoozed message in ${account.label}`,
       buttons: [{ title: "Mark as read" }],

@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, FormEvent, ReactNode } from "react";
+import { CalendarBlank } from "@phosphor-icons/react";
 import { snoozeOptions } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
-import type { AccountColor, SnoozeOptionId } from "../shared/types.ts";
+import type { AccountColor } from "../shared/types.ts";
 
 const MENU_EDGE_PX = 4;
 
@@ -28,22 +29,26 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
 }
 
-interface SnoozeMenuProps {
-  onPick: (option: SnoozeOptionId) => void;
+interface MenuProps {
+  label: string;
   onClose: () => void;
+  /** Open above the anchor instead of checking for room below. */
+  up?: boolean;
+  children: ReactNode;
 }
 
-export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
+/** A small popover menu: focuses its first item, and closes on Escape or a click outside. */
+export function Menu({ label, onClose, up = false, children }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  const [up, setUp] = useState(false);
+  const [flipped, setFlipped] = useState(up);
 
-  // Open upward when the menu would run past the bottom of the scrolling list.
+  // Open upward when the menu would run past the bottom of the scrolling area.
   useLayoutEffect(() => {
     const menu = ref.current;
     const bounds = menu?.closest(".scroll, .peek")?.getBoundingClientRect();
-    if (menu && bounds && menu.getBoundingClientRect().bottom > bounds.bottom - MENU_EDGE_PX) setUp(true);
+    if (menu && bounds && menu.getBoundingClientRect().bottom > bounds.bottom - MENU_EDGE_PX) setFlipped(true);
   }, []);
 
   // Focus once on open; read onClose through a ref so parent re-renders don't steal focus back.
@@ -66,14 +71,72 @@ export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
   }, []);
 
   return (
-    <div className={"menu" + (up ? " menu-up" : "")} role="menu" aria-label="Snooze until" ref={ref}>
-      {snoozeOptions().map((option) => (
-        <button key={option.id} type="button" role="menuitem" onClick={() => onPick(option.id)}>
-          <span>{option.label}</span>
-          <span className="menu-detail">{snoozeTime(option.until)}</span>
-        </button>
-      ))}
+    <div className={"menu" + (flipped ? " menu-up" : "")} role="menu" aria-label={label} ref={ref}>
+      {children}
     </div>
+  );
+}
+
+interface SnoozeMenuProps {
+  onPick: (until: number) => void;
+  onClose: () => void;
+}
+
+const PICK_HOUR = 9;
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** A time as a datetime-local value ("2026-12-09T09:00"), in local time. */
+function localInput(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function tomorrowMorning(now = new Date()): number {
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setHours(PICK_HOUR, 0, 0, 0);
+  return next.getTime();
+}
+
+/** Preset times, and a date and time of the user's choosing. */
+export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
+  const [custom, setCustom] = useState<string | null>(null);
+  const until = custom ? new Date(custom).getTime() : NaN;
+  const valid = until > Date.now();
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (valid) onPick(until);
+  }
+
+  return (
+    <Menu label="Snooze until" onClose={onClose}>
+      {custom === null ? (
+        <>
+          {snoozeOptions().map((option) => (
+            <button key={option.id} type="button" role="menuitem" onClick={() => onPick(option.until)}>
+              <span>{option.label}</span>
+              <span className="menu-detail">{snoozeTime(option.until)}</span>
+            </button>
+          ))}
+          <span className="menu-sep" role="separator" />
+          <button type="button" role="menuitem" onClick={() => setCustom(localInput(tomorrowMorning()))}>
+            <span>Pick a date and time</span>
+            <CalendarBlank size={14} className="menu-detail" aria-hidden="true" />
+          </button>
+        </>
+      ) : (
+        <form className="menu-form" onSubmit={submit}>
+          <input type="datetime-local" className="field" aria-label="Snooze until" autoFocus required
+            value={custom} min={localInput(Date.now())} onChange={(e) => setCustom(e.target.value)} />
+          <p className="menu-detail">{valid ? `Back ${snoozeTime(until)}` : "Choose a time in the future."}</p>
+          <div className="menu-form-actions">
+            <button type="button" className="text-btn" onClick={() => setCustom(null)}>Back</button>
+            <button type="submit" className="primary-btn compact" disabled={!valid}>Snooze</button>
+          </div>
+        </form>
+      )}
+    </Menu>
   );
 }
 

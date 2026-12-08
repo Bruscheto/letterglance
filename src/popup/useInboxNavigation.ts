@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
-import type { AccountView, MailSource, Message, SnoozeOptionId } from "../shared/types.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
+import type { AccountView, ListMode, MailSource, Message } from "../shared/types.ts";
 
-export type RowAction = "read" | "archive" | "snooze";
+export type RowAction = "read" | "archive" | "snooze" | "star" | "unstar";
 
 export type View =
   | { name: "inbox" }
@@ -16,10 +17,23 @@ export interface PeekPosition {
   hasNext: boolean;
 }
 
-/** The snooze menu is open for a list row (its message id) or in the message view. */
+/** The snooze menu is open for a list row (its message id), in the message view, or for the selection. */
 export const PEEK_MENU = "peek";
+export const SELECTION_MENU = "selection";
+
+export const LIST_MODES: readonly { id: ListMode; label: string }[] = [
+  { id: "inbox", label: "Inbox" },
+  { id: "people", label: "People" },
+  { id: "starred", label: "Starred" },
+];
 
 const INBOX: View = { name: "inbox" };
+/** Gmail is searched once typing pauses, and only for queries this long. */
+const SEARCH_DELAY_MS = 350;
+const MIN_REMOTE_QUERY = 2;
+
+export const isUnread = (message: Message): boolean => message.unread !== false;
+const newestFirst = (a: Message, b: Message): number => b.receivedAt - a.receivedAt;
 
 function step(list: Message[], id: string | null, delta: number): string | null {
   if (!list.length) return null;
@@ -28,45 +42,117 @@ function step(list: Message[], id: string | null, delta: number): string | null 
   return list[Math.min(list.length - 1, Math.max(0, index + delta))].id;
 }
 
-/** Which view is open, which account is shown, where the keyboard cursor is, and how actions move between messages. */
+/**
+ * Which view and list are open, which account is shown, the search, the selection, where the keyboard cursor is,
+ * and how actions move between messages.
+ */
 export function useInboxNavigation(mail: MailSource) {
   const { accounts, messages, settings, actions } = mail;
   const [view, setView] = useState<View>(INBOX);
   const [filter, setFilter] = useState("all");
+  const [mode, setMode] = useState<ListMode>("inbox");
+  /** null while search is closed. */
+  const [query, setQuery] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
   const [snoozeFor, setSnoozeFor] = useState<string | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])) as Record<string, AccountView | undefined>, [accounts]);
   const activeFilter = filter !== "all" && accountById[filter] ? filter : "all";
-  const visible = useMemo(
-    () => messages.filter((m) => activeFilter === "all" || m.accountId === activeFilter).sort((a, b) => b.receivedAt - a.receivedAt),
-    [messages, activeFilter],
-  );
+  const filterAccount = accountById[activeFilter];
+  const term = query?.trim() ?? "";
+
+  const fits = (m: Message) => (activeFilter === "all" || m.accountId === activeFilter)
+    && (mode === "starred" ? m.starred === true : mode === "people" ? !m.automated : true);
+  const listed = (mode === "starred" ? mail.starred ?? [] : messages).filter((m) => fits(m) && (!term || matchesQuery(m, term))).sort(newestFirst);
+  const searchDone = mail.search?.query === term && !mail.search.loading;
+  const remote = term && mail.search?.query === term
+    ? mail.search.results.filter((m) => fits(m) && !listed.some((l) => l.id === m.id))
+    : [];
+  const searching = term.length >= MIN_REMOTE_QUERY && !searchDone;
+  /** Everything the list shows, in order: the cursor, the message view and J/K move through this. */
+  const visible = [...listed, ...remote];
+
+  const known = (id: string): Message | undefined => visible.find((m) => m.id === id)
+    ?? [...messages, ...(mail.starred ?? []), ...(mail.search?.results ?? [])].find((m) => m.id === id);
   const isVisible = (id: string) => visible.some((m) => m.id === id);
   const cursorId = cursor && isVisible(cursor) ? cursor : null;
-  const filterAccount = accountById[activeFilter];
+  const selected = selection.filter((id) => visible.some((m) => m.id === id && isUnread(m)));
 
-  function apply(kind: RowAction, ids: string[], option?: SnoozeOptionId) {
-    if (kind === "read") actions.markRead(ids);
-    if (kind === "archive") actions.archive(ids);
-    if (kind === "snooze" && option) actions.snooze(ids, option);
+  useEffect(() => {
+    if (term.length < MIN_REMOTE_QUERY) {
+      actions.search("");
+      return undefined;
+    }
+    const timer = setTimeout(() => actions.search(term), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions are stable
+  }, [term]);
+
+  useEffect(() => {
+    if (mode === "starred") actions.loadStarred();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload each time Starred opens
+  }, [mode]);
+
+  /** Whether the action takes the message out of the current list. */
+  function removes(kind: RowAction, message: Message): boolean {
+    if (!isUnread(message) && kind !== "unstar") return false;
+    if (mode === "starred") return kind === "unstar";
+    return kind === "read" || kind === "archive" || kind === "snooze";
   }
 
-  function actOnRow(kind: RowAction, id: string, option?: SnoozeOptionId) {
+  function apply(kind: RowAction, ids: string[], until?: number) {
+    if (kind === "read") actions.markRead(ids);
+    if (kind === "archive") actions.archive(ids);
+    if (kind === "snooze" && until) actions.snooze(ids, until);
+    if (kind === "star" || kind === "unstar") actions.setStarred(ids, kind === "star");
+  }
+
+  /** Keeps the cursor on the list when the rows it points at leave. */
+  function moveCursorPast(ids: string[]) {
+    if (!cursorId || !ids.includes(cursorId)) return;
+    const index = visible.findIndex((m) => m.id === cursorId);
+    const after = visible.slice(index + 1).find((m) => !ids.includes(m.id));
+    const before = visible.slice(0, index).reverse().find((m) => !ids.includes(m.id));
+    setCursor(after?.id ?? before?.id ?? null);
+  }
+
+  function actOnRow(kind: RowAction, id: string, until?: number) {
     setSnoozeFor(null);
-    if (cursorId === id) {
-      const index = visible.findIndex((m) => m.id === id);
-      setCursor(visible[index + 1]?.id ?? visible[index - 1]?.id ?? null);
-    }
-    apply(kind, [id], option);
+    const message = known(id);
+    if (message && removes(kind, message)) moveCursorPast([id]);
+    apply(kind, [id], until);
+  }
+
+  function bulk(kind: RowAction, until?: number) {
+    if (!selected.length) return;
+    setSnoozeFor(null);
+    setSelection([]);
+    moveCursorPast(selected);
+    apply(kind, selected, until);
+  }
+
+  function toggleSelect(id: string) {
+    const message = known(id);
+    if (!message || !isUnread(message)) return;
+    setSelection((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
+  }
+
+  function toggleStar(message: Message) {
+    apply(message.starred ? "unstar" : "star", [message.id]);
   }
 
   function showMessage(message: Message, order: string[]) {
     setCursor(message.id);
+    setReplyOpen(false);
     setView({ name: "peek", id: message.id, snapshot: message, order });
     actions.markSeen(message.id);
-    if (settings.markOnOpen && isVisible(message.id)) actions.markRead([message.id]);
+    if (settings.markOnOpen && isUnread(message) && isVisible(message.id)) actions.markRead([message.id]);
   }
 
   function openPeek(message: Message) {
@@ -75,7 +161,7 @@ export function useInboxNavigation(mail: MailSource) {
   }
 
   const peekView = view.name === "peek" ? view : null;
-  const peekMessage = peekView ? visible.find((m) => m.id === peekView.id) ?? peekView.snapshot : null;
+  const peekMessage = peekView ? known(peekView.id) ?? peekView.snapshot : null;
   const peekOrder = peekView ? peekView.order.filter((id) => id === peekView.id || isVisible(id)) : [];
   const peekIndex = peekView ? peekOrder.indexOf(peekView.id) : -1;
   const peekPosition: PeekPosition = { index: peekIndex, count: peekOrder.length, hasPrev: peekIndex > 0, hasNext: peekIndex < peekOrder.length - 1 };
@@ -90,10 +176,10 @@ export function useInboxNavigation(mail: MailSource) {
   }
 
   /** Acts on the open message, then moves to the next one (or back to the list when none is left). */
-  function peekAct(kind: RowAction, option?: SnoozeOptionId) {
+  function peekAct(kind: RowAction, until?: number) {
     if (!peekView) return;
     setSnoozeFor(null);
-    if (isVisible(peekView.id)) apply(kind, [peekView.id], option);
+    if (isVisible(peekView.id)) apply(kind, [peekView.id], until);
     const next = visible.find((m) => m.id === (peekOrder[peekIndex + 1] ?? peekOrder[peekIndex - 1]));
     if (!next) {
       setView(INBOX);
@@ -103,16 +189,64 @@ export function useInboxNavigation(mail: MailSource) {
     showMessage(next, peekOrder.filter((id) => id !== peekView.id));
   }
 
+  /** Sends after the undo window. Undo, or a failed send, puts the text back in the reply box. */
+  function sendReply(message: Message, text: string) {
+    setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== message.id)));
+    setReplyOpen(false);
+    actions.reply(message, text).catch((error: unknown) => {
+      setDrafts((prev) => ({ ...prev, [message.id]: text }));
+      const current = viewRef.current;
+      if (error instanceof Error && error.message === REPLY_CANCELLED && current.name === "peek" && current.id === message.id) setReplyOpen(true);
+    });
+  }
+
+  function setDraft(id: string, text: string) {
+    setDrafts((prev) => ({ ...prev, [id]: text }));
+  }
+
+  function resetList() {
+    setCursor(null);
+    setSelection([]);
+    setSnoozeFor(null);
+  }
+
   function chooseFilter(id: string) {
     setFilter(id);
-    setCursor(null);
+    resetList();
+  }
+
+  function chooseMode(next: ListMode) {
+    setMode(next);
+    resetList();
+  }
+
+  function cycleMode() {
+    const index = LIST_MODES.findIndex((m) => m.id === mode);
+    chooseMode(LIST_MODES[(index + 1) % LIST_MODES.length].id);
+  }
+
+  function openSearch() {
+    setQuery((current) => current ?? "");
     setSnoozeFor(null);
+  }
+
+  function closeSearch() {
+    setQuery(null);
+    setCursor(null);
+  }
+
+  function showInbox() {
+    setReplyOpen(false);
+    setView(INBOX);
   }
 
   function back() {
     if (keysOpen) return setKeysOpen(false);
     if (snoozeFor) return setSnoozeFor(null);
-    setView(INBOX);
+    if (view.name === "peek" && replyOpen) return setReplyOpen(false);
+    if (view.name !== "inbox") return showInbox();
+    if (selected.length) return setSelection([]);
+    if (query !== null) return closeSearch();
   }
 
   function moveCursor(delta: number) {
@@ -120,12 +254,21 @@ export function useInboxNavigation(mail: MailSource) {
   }
 
   return {
-    view, setView, showInbox: () => setView(INBOX),
-    activeFilter, chooseFilter, filterAccount, accountById, visible,
+    view, setView, showInbox,
+    mode, chooseMode, cycleMode,
+    activeFilter, chooseFilter, filterAccount, accountById,
+    query, setQuery, openSearch, closeSearch, term, searching,
+    listed, remote, visible,
     cursorId, setCursor, moveCursor,
+    selected, toggleSelect, clearSelection: () => setSelection([]), bulk,
     snoozeFor, setSnoozeFor, keysOpen, setKeysOpen,
-    actOnRow, openPeek, back,
-    peek: peekMessage ? { message: peekMessage, neighbors: peekNeighbors, position: peekPosition, isUnread: isVisible(peekMessage.id), step: peekStep, act: peekAct } : null,
+    actOnRow, removes, openPeek, back, toggleStar,
+    replyOpen, setReplyOpen, drafts, setDraft, sendReply,
+    peek: peekMessage ? {
+      message: peekMessage, neighbors: peekNeighbors, position: peekPosition,
+      isUnread: isUnread(peekMessage) && isVisible(peekMessage.id),
+      step: peekStep, act: peekAct, toggleStar: () => toggleStar(peekMessage),
+    } : null,
   };
 }
 
