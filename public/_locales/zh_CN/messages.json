@@ -1,6 +1,6 @@
 {
   "appDescription": {
-    "message": "在浏览器工具栏中查看 Gmail 未读邮件。"
+    "message": "在工具栏里查看并处理所有 Gmail 账号的未读邮件，无需切换标签页。"
   },
   "actionTitle": {
     "message": "打开 Letterglance"

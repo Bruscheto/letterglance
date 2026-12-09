@@ -1,6 +1,6 @@
 {
   "appDescription": {
-    "message": "Check unread Gmail messages from your browser toolbar.",
+    "message": "See and clear unread mail from all your Gmail accounts from the toolbar, without switching tabs.",
     "description": "The extension's description in the Chrome Web Store and on chrome://extensions."
   },
   "actionTitle": {

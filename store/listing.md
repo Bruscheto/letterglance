@@ -3,6 +3,40 @@
 Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification form. Fill in the items marked
 **TODO** before submitting. Everything here describes what the code does today; update it if behaviour changes.
 
+## Testing release (up to 100 test users, no Google verification)
+
+Until the OAuth app passes restricted-scope verification, only test users listed in Google Cloud can sign in, and
+they see Google's "unverified app" screen once (Advanced, then Go to Letterglance). Expect them to sign in again
+about once a week: Google expires grants for apps in Testing after 7 days. No verified domain, demo video or CASA
+is needed for this.
+
+In this order:
+
+1. **Chrome Web Store:** register a developer account (one-time US$5, 2-step verification on).
+2. **Chrome Web Store:** Add new item, upload `dist/letterglance-<version>.zip` from `npm run package:store`, and
+   don't submit. Note the item ID and copy the public key from **Package > View public key**.
+3. **Google Cloud:** create a project (or reuse one), then **APIs & Services > Library > Gmail API > Enable**.
+4. **Google Cloud, Google Auth Platform > Branding:** App name `Letterglance`; User support email: yours;
+   Developer contact email: yours. Leave the logo, homepage, privacy and terms links and authorized domains empty
+   (a logo would require brand verification).
+5. **Google Auth Platform > Audience:** User type **External**; Publishing status stays **Testing** (never click
+   Publish app); **Test users**: add every Gmail address that will be connected, including each extra account a
+   tester adds.
+6. **Google Auth Platform > Data access:** Add scope `https://www.googleapis.com/auth/gmail.modify`.
+7. **Google Auth Platform > Clients:**
+   - Create client, type **Chrome Extension**, name `Letterglance extension`, Item ID: the ID from step 2.
+   - Create client, type **Web application**, name `Letterglance account picker`, Authorized redirect URIs:
+     `https://<item-id>.chromiumapp.org/` (with the trailing slash).
+8. **Locally:** put both client IDs and the key in `oauth.local.json`
+   (`{ "clientId": "<Chrome Extension client ID>", "webClientId": "<Web client ID>", "key": "<public key>" }`), run
+   `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
+9. **Chrome Web Store, Store listing:** the fields in "Store listing" below, plus at least one 1280×800 screenshot.
+10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL can
+    be any public page hosting `privacy.html` (for example GitHub Pages); verification isn't needed while in Testing.
+11. **Chrome Web Store, Distribution:** Visibility **Private** and add the testers under **Account > Trusted testers**
+    (or **Unlisted** to share a link: anyone can install, only test users can sign in). Regions: all.
+12. Submit for review (usually a few days). Tell testers about the unverified-app screen and the weekly sign-in.
+
 ## Store listing
 
 **Name:** Letterglance
@@ -44,7 +78,7 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 **Summary:**
 
-> 在浏览器工具栏中查看 Gmail 未读邮件。
+> 在工具栏里查看并处理所有 Gmail 账号的未读邮件，无需切换标签页。
 
 **Description:**
 
@@ -104,7 +138,8 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 | `storage` | Saves the user's connected accounts, settings and snooze times, and keeps unread-mail summaries in memory so the popup opens instantly. |
 | `alarms` | Checks for new mail once a minute in the background and brings snoozed messages back at the time the user picked. |
 | `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
-| Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages and to mark them read or archive them when the user asks. |
+| `offscreen` | Plays the short new-mail sound the user picked in Settings. A service worker cannot play audio, so a hidden offscreen page plays it and nothing else. |
+| Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages, to mark them read, archive, star or snooze them when the user asks, to send the replies the user writes (kept briefly as a Gmail draft so Undo works), and to read the user's Gmail signature for those replies. |
 | Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Explain what needs me, the sender, subject and preview of up to five messages that need them when they open the popup. Removed when Assist is turned off. |
 | Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
 
