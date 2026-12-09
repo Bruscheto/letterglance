@@ -37,6 +37,16 @@
   --a-amber: #cf9628;
   --a-violet: #8a6bd0;
 }
+
+/* Chinese: Atkinson stays first, so Latin letters, digits and addresses keep their shapes; it has no CJK glyphs,
+   so Chinese characters fall through to the platform's own Simplified Chinese UI face. No CJK web font is bundled.
+   The smallest size (--text-2xs) is already 11px, the floor for Chinese text. */
+.lg:lang(zh-Hans) {
+  --font: "Atkinson Hyperlegible Next Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+}
+.lg:lang(zh-Hans) :where(.head-title, .peek-subject, .login-title) { letter-spacing: 0; }
+
 .lg[data-theme="dark"] {
   --surface: #1b1c1f;
   --chrome: #222327;
@@ -615,7 +625,9 @@
   transform: translateX(calc(var(--index) * (100% + var(--gap))));
   transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.segmented button { position: relative; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: var(--text-sm); transition: color 160ms ease; }
+/* Options never wrap: one over its length budget shows an ellipsis and its full text as a tooltip. */
+.segmented button { position: relative; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--ink-2); font-size: var(--text-sm); transition: color 160ms ease;
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .segmented button[aria-checked="true"] { color: var(--ink); font-weight: var(--weight-strong); }
 .field-label { padding: 2px 2px 0; font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .card-pad > .field-label:not(:first-child) { margin-top: 8px; }
@@ -647,11 +659,11 @@
 
 /* ---------- Login ---------- */
 .lg[data-view="login"] { height: auto; }
-.login { display: flex; flex-direction: column; }
+.login { display: flex; flex-direction: column; max-height: inherit; }
 .login-brand { display: flex; align-items: center; gap: 7px; }
 .login-brand svg { color: var(--ink-2); }
 .sorting-bar.is-empty span { flex: 1; background: var(--press); opacity: 1; }
-.login-body { padding: 20px 16px 20px; }
+.login-body { min-height: 0; padding: 20px 16px 20px; overflow-y: auto; }
 .login-title { font-size: var(--text-2xl); font-weight: var(--weight-strong); letter-spacing: -0.01em; }
 .login-copy { margin: 4px 0 16px; color: var(--ink-2); line-height: 1.5; }
 .choices { margin-bottom: 20px; }

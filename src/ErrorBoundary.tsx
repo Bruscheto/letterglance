@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { lastI18n } from "./i18n/react.tsx";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -27,11 +28,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
 
   render() {
     if (!this.state.failed) return this.props.children;
+    // Outside the popup's language provider, so in the language last shown.
+    const { t } = lastI18n();
     return (
       <div className="crash" role="alert">
-        <p className="crash-title">Letterglance couldn't open</p>
-        <p className="crash-copy">Clearing its cached mail usually fixes this. Your accounts and settings stay as they are.</p>
-        <button type="button" className="crash-btn" onClick={this.reset}>Clear cache and reopen</button>
+        <p className="crash-title">{t("crash.title")}</p>
+        <p className="crash-copy">{t("crash.copy")}</p>
+        <button type="button" className="crash-btn" onClick={this.reset}>{t("crash.reset")}</button>
       </div>
     );
   }

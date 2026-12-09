@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { build, reducer } from "../../src/mock/reducer.ts";
 import { inQuietHours, matchesQuery } from "../../src/shared/model.ts";
 import { snoozeTime } from "../../src/shared/time.ts";
+import { ENGLISH } from "../../src/i18n/index.ts";
 import type { Message } from "../../src/shared/types.ts";
 
 globalThis.chrome = {
@@ -63,9 +64,9 @@ test("a reply is threaded, addressed to Reply-To, and encodes non-ASCII safely",
 
 test("snooze times far ahead show the date instead of a weekday", () => {
   const now = at("2026-12-08T10:00:00").getTime();
-  assert.equal(snoozeTime(at("2026-12-08T18:00:00").getTime(), now), "6:00 PM");
-  assert.equal(snoozeTime(at("2026-12-14T08:00:00").getTime(), now), "Mon 8:00 AM");
-  assert.equal(snoozeTime(at("2026-12-24T09:00:00").getTime(), now), "Dec 24, 9:00 AM");
+  assert.equal(snoozeTime(ENGLISH, at("2026-12-08T18:00:00").getTime(), now), "6:00 PM");
+  assert.equal(snoozeTime(ENGLISH, at("2026-12-14T08:00:00").getTime(), now), "Mon 8:00 AM");
+  assert.equal(snoozeTime(ENGLISH, at("2026-12-24T09:00:00").getTime(), now), "Dec 24, 9:00 AM");
 });
 
 test("starring sample mail can be undone, and a pending reply's undo changes no mail", () => {

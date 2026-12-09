@@ -5,8 +5,9 @@
  * to Google in this browser, a new token comes back without any window.
  */
 
+import { ReconnectError } from "../shared/errors.ts";
+
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
-export const RECONNECT_MESSAGE = "Reconnect this account to refresh its inbox.";
 
 const SILENT_TIMEOUT_MS = 10_000;
 const EXPIRY_MARGIN_MS = 60_000;
@@ -18,7 +19,7 @@ export interface Grant {
   expires: number;
 }
 
-const reconnectError = (): Error => new Error(RECONNECT_MESSAGE);
+const reconnectError = (): Error => new ReconnectError();
 const grantKey = (email: string): string => "grant:" + email;
 
 /** The Web OAuth client used for added accounts, written into the build by scripts/package-extension.mjs. */

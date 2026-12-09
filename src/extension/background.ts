@@ -1,4 +1,4 @@
-import { checkMail, chimeFor, markReadFromNotification, openFromNotification, wakeSnoozed } from "./checker.ts";
+import { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } from "./checker.ts";
 import { dropStoredMailContent, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
@@ -41,6 +41,11 @@ const sendWaitingReplies = (): void => {
 };
 sendWaitingReplies();
 
+const updateTitle = (): void => {
+  updateToolbarTitle().catch(warn("set the toolbar title"));
+};
+updateTitle();
+
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === OUTBOX_ALARM) {
     sendWaitingReplies();
@@ -60,6 +65,7 @@ chrome.notifications.onButtonClicked.addListener((id) => markReadFromNotificatio
 // Account and settings changes come through storage, so the badge follows them without the popup open.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && touchesShared(changes, ["accounts", "settings", "snoozed"])) checkMail();
+  if (area === "local" && touchesShared(changes, ["settings"])) updateTitle();
 });
 
 // The popup asks for a check right after it changes mail in Gmail.

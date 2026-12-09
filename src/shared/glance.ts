@@ -2,6 +2,7 @@
  * The glance: does anything need the user? Pure rules shared by the popup, the background worker and the
  * prototype, so all three give the same answer. No AI and no network here.
  */
+import type { I18n } from "../i18n/index.ts";
 import type { GlanceContext, Message, NotifyMode, Sender } from "./types.ts";
 
 export type GlanceReason = "always" | "correspondent" | "starred" | "important";
@@ -82,27 +83,16 @@ export function firstName(sender: Sender): string {
   return name.trim().split(/\s+/)[0] || sender.email;
 }
 
-export function reasonText(reason: GlanceReason, sender: Sender): string {
-  const name = firstName(sender);
-  switch (reason) {
-    case "always":
-      return `You asked to always see ${name}`;
-    case "correspondent":
-      return `You've written to ${name} before`;
-    case "starred":
-      return `You starred ${name}'s mail before`;
-    case "important":
-      return "Gmail marked this important";
-  }
+export function reasonText(i18n: I18n, reason: GlanceReason, sender: Sender): string {
+  return i18n.t(`glance.reason.${reason}`, { name: firstName(sender) });
 }
 
-export function verdictText(count: number): string {
-  if (!count) return "Nothing needs you.";
-  return count === 1 ? "1 needs you." : `${count} need you.`;
+export function verdictText(i18n: I18n, count: number): string {
+  return count ? i18n.t("glance.needsYou", { count }) : i18n.t("glance.nothingNeedsYou");
 }
 
-export function othersText(count: number): string {
-  return count === 1 ? "1 other can wait" : `${count} others can wait`;
+export function othersText(i18n: I18n, count: number): string {
+  return i18n.t("glance.othersCanWait", { count });
 }
 
 /** Needs-you messages the badge still counts: not yet seen in the popup. */

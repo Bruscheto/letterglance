@@ -121,7 +121,13 @@ export interface Settings {
   summaryDetail: SummaryDetail;
   /** The user's own words added to summary and reply-suggestion prompts. */
   assistInstructions: string;
+  /** "browser" follows Chrome's language. */
+  interfaceLanguage: InterfaceLanguage;
 }
+
+/** Languages the interface is written in; "pseudo" exists only in development builds. */
+export type Lang = "en" | "zh-Hans" | "pseudo";
+export type InterfaceLanguage = "browser" | Lang;
 
 export type SendDelay = 0 | 5 | 10 | 20 | 30;
 /** "email": the language the email is written in. */
@@ -170,7 +176,7 @@ export interface MailActions {
   archive(ids: string[]): void;
   snooze(ids: string[], until: number): void;
   setStarred(ids: string[], starred: boolean): void;
-  /** Sends after a short delay that Undo can cancel; rejects with REPLY_CANCELLED when it does. */
+  /** Sends after a short delay that Undo can cancel; rejects with ReplyCancelledError when it does. */
   reply(message: Message, text: string): Promise<void>;
   /** Shows Starred from cache and reloads it when stale; `force` reloads regardless. */
   loadStarred(force?: boolean): void;

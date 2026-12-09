@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { ArrowLeft, Bell, BookOpen, CaretDown, CircleHalf, Hash, SpeakerHigh } from "@phosphor-icons/react";
+import { ArrowLeft, Bell, BookOpen, CaretDown, CircleHalf, Globe, Hash, SpeakerHigh } from "@phosphor-icons/react";
 import { IconButton, Segmented } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
@@ -7,8 +7,12 @@ import { AssistSettings } from "./AssistSettings.tsx";
 import { PROVIDER_NAMES } from "../ai/prompts.ts";
 import type { Assist } from "../ai/useAssist.ts";
 import { playMailSound } from "../shared/mailSound.ts";
-import { SIZES } from "../shared/model.ts";
-import type { Account, AccountView, Capabilities, GlanceContext, Sender, Settings as SettingsData } from "../shared/types.ts";
+import { INTERFACE_LANGUAGES, SIZES } from "../shared/model.ts";
+import { hourLabel } from "../shared/time.ts";
+import type { Account, AccountView, Capabilities, GlanceContext, InterfaceLanguage, Sender, Settings as SettingsData } from "../shared/types.ts";
+import { resolveLang } from "../i18n/index.ts";
+import type { MessageKey } from "../i18n/index.ts";
+import { tRich, useI18n } from "../i18n/react.tsx";
 
 function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -23,26 +27,27 @@ function Toggle({ label, detail, checked, onChange }: { label: string; detail?: 
 }
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const hourLabel = (hour: number): string => new Date(2000, 0, 1, hour).toLocaleTimeString("en-US", { hour: "numeric" });
 
 function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (hour: number) => void }) {
+  const i18n = useI18n();
   return (
     <select className="field select" aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-      {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(hour)}</option>)}
+      {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(i18n, hour)}</option>)}
     </select>
   );
 }
 
 function QuietHours({ settings, onChange }: { settings: SettingsData; onChange: (patch: Partial<SettingsData>) => void }) {
+  const { t } = useI18n();
   return (
     <div>
-      <Toggle label="Quiet hours" detail="No notifications or snooze reminders at these times. The badge still updates."
+      <Toggle label={t("settings.quiet")} detail={t("settings.quietDetail")}
         checked={settings.quietHours} onChange={(quietHours) => onChange({ quietHours })} />
       {settings.quietHours && (
         <div className="quiet-range">
-          <HourSelect label="Quiet from" value={settings.quietFrom} onChange={(quietFrom) => onChange({ quietFrom })} />
-          <span>to</span>
-          <HourSelect label="Quiet until" value={settings.quietTo} onChange={(quietTo) => onChange({ quietTo })} />
+          <HourSelect label={t("settings.quietFrom")} value={settings.quietFrom} onChange={(quietFrom) => onChange({ quietFrom })} />
+          <span>{t("settings.quietTo")}</span>
+          <HourSelect label={t("settings.quietUntil")} value={settings.quietTo} onChange={(quietTo) => onChange({ quietTo })} />
         </div>
       )}
     </div>
@@ -71,6 +76,8 @@ function followOpening(footer: HTMLElement | null): void {
 }
 
 function Credits() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const version = appVersion();
   const ref = useRef<HTMLElement>(null);
   const open = () => followOpening(ref.current);
@@ -78,13 +85,15 @@ function Credits() {
     // The font and icon credits open on hover or keyboard focus, so the footer stays one quiet line.
     <footer className="credits" ref={ref} onPointerEnter={open} onFocus={open}>
       <p className="credits-line">
-        Made by Bruscheto{version && `. Version ${version}`}
+        {version ? t("settings.madeByVersion", { version }) : t("settings.madeBy")}
         <CaretDown size={10} weight="bold" className="credits-caret" aria-hidden="true" />
       </p>
       <div className="credits-more">
         <p>
-          Set in <a href="https://www.brailleinstitute.org/freefont/" target="_blank" rel="noreferrer">Atkinson Hyperlegible Next</a> by
-          the Braille Institute, with <a href="https://phosphoricons.com/" target="_blank" rel="noreferrer">Phosphor</a> icons.
+          {tRich(i18n, "settings.credits", {
+            font: <a href="https://www.brailleinstitute.org/freefont/" target="_blank" rel="noreferrer">Atkinson Hyperlegible Next</a>,
+            icons: <a href="https://phosphoricons.com/" target="_blank" rel="noreferrer">Phosphor</a>,
+          })}
         </p>
       </div>
     </footer>
@@ -107,46 +116,69 @@ interface SettingsProps {
   onChange: (patch: Partial<SettingsData>) => void;
 }
 
-const NOTIFY_DETAIL: Record<SettingsData["notify"], string> = {
-  needs: "Only mail that needs you, by the same rule as the inbox and the badge.",
-  all: "Every new message, newsletters and receipts included.",
-  people: "Leaves out newsletters, receipts and other automated mail.",
-  off: "No new mail notifications or sound. The badge still updates.",
+const NOTIFY_DETAIL: Record<SettingsData["notify"], MessageKey> = {
+  needs: "settings.notifyDetail.needs",
+  all: "settings.notifyDetail.all",
+  people: "settings.notifyDetail.people",
+  off: "settings.notifyDetail.off",
 };
 
+/** Each language in its own name, so a language the user can't read still shows the way back. */
+function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onChange: (value: InterfaceLanguage) => void }) {
+  const { t } = useI18n();
+  const browser = resolveLang("browser");
+  const browserName = INTERFACE_LANGUAGES.find((l) => l.id === browser)?.name ?? "English";
+  return (
+    <section className="settings-group">
+      <h3 className="settings-title"><Globe aria-hidden="true" />{t("settings.language")}</h3>
+      <div className="card card-pad">
+        <select className="field select" aria-label={t("settings.language")} value={value}
+          onChange={(e) => onChange(e.target.value as InterfaceLanguage)}>
+          <option value="browser">{t("settings.followBrowser", { language: browserName })}</option>
+          {INTERFACE_LANGUAGES.map((l) => <option key={l.id} value={l.id} lang={l.id === "pseudo" ? undefined : l.id}>{l.name}</option>)}
+        </select>
+      </div>
+    </section>
+  );
+}
+
 export function Settings({ accounts, settings, capabilities, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
+  const { t } = useI18n();
+  const provider = assist.view && PROVIDER_NAMES[assist.view.provider];
   return (
     <div className="settings">
       <div className="bar">
-        <IconButton label="Back to inbox" shortcut="Esc" onClick={onBack}><ArrowLeft size={16} /></IconButton>
-        <h2 className="bar-title">Settings</h2>
+        <IconButton label={t("common.backToInbox")} shortcut="Esc" onClick={onBack}><ArrowLeft size={16} /></IconButton>
+        <h2 className="bar-title">{t("settings.title")}</h2>
       </div>
       <div className="settings-scroll">
         <AccountSettings accounts={accounts} capabilities={capabilities} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
 
         <section className="settings-group">
-          <h3 className="settings-title"><Hash aria-hidden="true" />Toolbar badge</h3>
+          <h3 className="settings-title"><Hash aria-hidden="true" />{t("settings.badge")}</h3>
           <div className="card card-pad">
-            <p className="field-label">Count on the toolbar icon</p>
-            <Segmented label="Badge count" value={settings.badge} onChange={(badge) => onChange({ badge })}
-              options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All unread" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-            <p className="setting-detail">“Needs you” clears after you see the messages here.</p>
+            <p className="field-label">{t("settings.badgeLabel")}</p>
+            <Segmented label={t("settings.badgeCount")} value={settings.badge} onChange={(badge) => onChange({ badge })}
+              options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allUnread") },
+                { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />
+            <p className="setting-detail">{t("settings.badgeDetail")}</p>
           </div>
         </section>
 
         <section className="settings-group">
-          <h3 className="settings-title"><Bell aria-hidden="true" />Notifications</h3>
+          <h3 className="settings-title"><Bell aria-hidden="true" />{t("settings.notifications")}</h3>
           <div className="card notification-settings">
             <div className="card-pad">
-              <p className="field-label">Notify me about</p>
-              <Segmented label="Notify me" value={settings.notify} onChange={(notify) => onChange({ notify })}
-                options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-              <p className="setting-detail">{NOTIFY_DETAIL[settings.notify]}</p>
+              <p className="field-label">{t("settings.notifyLabel")}</p>
+              <Segmented label={t("settings.notifyMe")} value={settings.notify} onChange={(notify) => onChange({ notify })}
+                options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allMail") },
+                  { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />
+              <p className="setting-detail">{t(NOTIFY_DETAIL[settings.notify])}</p>
             </div>
             <div className="card-pad">
-              <p className="field-label sound-label"><SpeakerHigh size={15} aria-hidden="true" />New mail sound</p>
-              <Segmented<SettingsData["mailSound"]> label="New mail sound" value={settings.mailSound}
+              <p className="field-label sound-label"><SpeakerHigh size={15} aria-hidden="true" />{t("settings.sound")}</p>
+              <Segmented<SettingsData["mailSound"]> label={t("settings.sound")} value={settings.mailSound}
                 options={[{ value: "yaru", label: "Yaru" }, { value: "ocean", label: "Ocean" }, { value: "oxygen", label: "Oxygen" }]}
                 onChange={(mailSound) => { onChange({ mailSound }); playMailSound(mailSound); }} />
             </div>
@@ -155,34 +187,36 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         </section>
 
         <section className="settings-group">
-          <h3 className="settings-title"><BookOpen aria-hidden="true" />Reading</h3>
+          <h3 className="settings-title"><BookOpen aria-hidden="true" />{t("settings.reading")}</h3>
           <div className="card">
-            <Toggle label="Mark as read when I open a preview" detail="When off, mail stays unread until you mark it as read."
+            <Toggle label={t("settings.markOnOpen")} detail={t("settings.markOnOpenDetail")}
               checked={settings.markOnOpen} onChange={(markOnOpen) => onChange({ markOnOpen })} />
           </div>
         </section>
 
         <AssistSettings assist={assist} language={settings.summaryLanguage} onLanguage={(summaryLanguage) => onChange({ summaryLanguage })} />
 
+        <LanguageSettings value={settings.interfaceLanguage} onChange={(interfaceLanguage) => onChange({ interfaceLanguage })} />
+
         <section className="settings-group">
-          <h3 className="settings-title"><CircleHalf aria-hidden="true" />Appearance</h3>
+          <h3 className="settings-title"><CircleHalf aria-hidden="true" />{t("settings.appearance")}</h3>
           <div className="card card-pad">
-            <p className="field-label">Popup size</p>
-            <Segmented label="Size" value={settings.size} onChange={(size) => onChange({ size })}
-              options={SIZES.map((s) => ({ value: s.id, label: s.label }))} />
-            <p className="setting-detail">Scales text and controls. You can also press + or − anywhere in Letterglance.</p>
-            <p className="field-label">Color theme</p>
-            <Segmented label="Theme" value={settings.theme} onChange={(theme) => onChange({ theme })}
-              options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+            <p className="field-label">{t("settings.size")}</p>
+            <Segmented label={t("settings.sizeShort")} value={settings.size} onChange={(size) => onChange({ size })}
+              options={SIZES.map((s) => ({ value: s.id, label: t(`size.${s.id}`) }))} />
+            <p className="setting-detail">{t("settings.sizeDetail")}</p>
+            <p className="field-label">{t("settings.theme")}</p>
+            <Segmented label={t("settings.themeShort")} value={settings.theme} onChange={(theme) => onChange({ theme })}
+              options={[{ value: "system", label: t("settings.themeSystem") }, { value: "light", label: t("settings.themeLight") },
+                { value: "dark", label: t("settings.themeDark") }]} />
           </div>
         </section>
 
         <AdvancedSettings settings={settings} assist={assist} onChange={onChange} />
 
-        <p className="privacy">Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.
-          {assist.view && (assist.explainOn
-            ? ` With Assist on, the messages you choose to summarize or reply to, and the previews of up to 5 messages that need you each time the popup opens, are sent to ${PROVIDER_NAMES[assist.view.provider]}.`
-            : ` With Assist on, only the messages you choose to summarize or reply to are sent to ${PROVIDER_NAMES[assist.view.provider]}.`)}
+        <p className="privacy">
+          {t("settings.privacy")}
+          {provider && " " + t(assist.explainOn ? "settings.privacyExplain" : "settings.privacyAssist", { provider })}
         </p>
         <Credits />
       </div>

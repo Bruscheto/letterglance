@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
-import { REPLY_CANCELLED } from "../shared/model.ts";
+import { LocalizedError, ReplyCancelledError } from "../shared/errors.ts";
+import type { I18n } from "../i18n/index.ts";
 import { OUTBOX_WAKE, REPLY_FAILED, REPLY_SENT, addPending, listPending, takePending } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
 import { addSnooze, removeSnooze, writeBodies } from "../shared/store.ts";
@@ -38,8 +39,6 @@ const REVERT: Record<ChangeKind, (target: Target) => Promise<unknown>> = {
 
 const HIDES = new Set<Kind>(["read", "archived", "snoozed"]);
 
-const plural = (count: number, done: string): string => (count > 1 ? `${count} messages ${done.toLowerCase()}` : done);
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
 const without = <T,>(record: Record<string, T>, ids: string[]): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([id]) => !ids.includes(id)));
 
@@ -64,7 +63,7 @@ const wakeOutbox = (): void => {
  * Mark read, archive, snooze and star with optimistic updates and one-step undo. Mail leaves the list at once and
  * comes back if Gmail refuses the change. `others` holds mail loaded outside the inbox (Starred, search results).
  */
-export function useMailActions(inboxes: Inboxes, others: Message[], onError: (message: string) => void, initialBodies: Bodies) {
+export function useMailActions(inboxes: Inboxes, others: Message[], onError: (error: unknown) => void, initialBodies: Bodies, i18n: I18n) {
   const [hidden, setHidden] = useState<Record<string, string>>({});
   const [stars, setStars] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<Toast | null>(null);
@@ -73,8 +72,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
   const savedBodies = useRef(initialBodies);
   const history = useRef<HistoryEntry[]>([]);
   const requests = useRef(new Map<string, Promise<MessageBody>>());
-  const live = useRef({ inboxes, others, onError });
-  live.current = { inboxes, others, onError };
+  const live = useRef({ inboxes, others, onError, i18n });
+  live.current = { inboxes, others, onError, i18n };
   const waiters = useRef(new Map<string, Waiter>());
 
   // Once Gmail no longer lists a cleared message, it no longer needs hiding.
@@ -83,6 +82,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
   }, [inboxes]);
 
   const actions = useMemo(() => {
+    const t: I18n["t"] = (key, params) => live.current.i18n.t(key, params);
+
     function find(id: string): Message | undefined {
       const inbox = Object.values(live.current.inboxes).flatMap((snapshot) => snapshot?.messages ?? []);
       return [...inbox, ...live.current.others].find((m) => m.id === id);
@@ -121,7 +122,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
         unshow(kind, ids);
         drop(entry);
         setToast(null);
-        live.current.onError(errorMessage(error));
+        live.current.onError(error);
       }
     }
 
@@ -142,22 +143,22 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
             onCancelled();
             return;
           }
-          setToast({ key: ++toastKey, label: "Too late to undo. The reply was sent.", info: true });
-        }).catch((error: unknown) => live.current.onError(errorMessage(error)));
+          setToast({ key: ++toastKey, label: t("status.tooLateToUndo"), info: true });
+        }).catch((error: unknown) => live.current.onError(error));
       };
-      const entry: HistoryEntry = { key: ++toastKey, label: "Sending reply…", kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
+      const entry: HistoryEntry = { key: ++toastKey, label: t("status.sendingReply"), kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
       waiters.current.set(pending.draftId, {
         entry,
         sent() {
           settle();
-          setToast((current) => (current === entry || !current ? { key: ++toastKey, label: "Reply sent", info: true } : current));
+          setToast((current) => (current === entry || !current ? { key: ++toastKey, label: t("status.replySent"), info: true } : current));
           onSent();
         },
         failed() {
           settle();
           setToast((current) => (current === entry ? null : current));
-          const error = new Error("Your reply wasn't sent. It's in Drafts in Gmail.");
-          live.current.onError(error.message);
+          const error = new LocalizedError("errors.replyNotSent");
+          live.current.onError(error);
           onFailed(error);
         },
       });
@@ -175,11 +176,12 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
     }
 
     return {
-      markRead: (ids: string[]) => apply(ids, "read", plural(ids.length, "Marked as read"), (m) => changeRead(m.id, true, m.accountId)),
-      archive: (ids: string[]) => apply(ids, "archived", plural(ids.length, "Archived"), (m) => changeArchived(m.id, true, m.accountId)),
-      snooze: (ids: string[], until: number) => apply(ids, "snoozed", `Snoozed until ${snoozeTime(until)}`, (m) => addSnooze(m, until)),
+      markRead: (ids: string[]) => apply(ids, "read", t("status.markedRead", { count: ids.length }), (m) => changeRead(m.id, true, m.accountId)),
+      archive: (ids: string[]) => apply(ids, "archived", t("status.archived", { count: ids.length }), (m) => changeArchived(m.id, true, m.accountId)),
+      snooze: (ids: string[], until: number) => apply(ids, "snoozed", t("status.snoozedUntil", { time: snoozeTime(live.current.i18n, until) }),
+        (m) => addSnooze(m, until)),
       setStarred: (ids: string[], starred: boolean) => apply(ids, starred ? "starred" : "unstarred",
-        plural(ids.length, starred ? "Starred" : "Star removed"), (m) => changeStarred(m.id, starred, m.accountId)),
+        t(starred ? "status.starred" : "status.starRemoved", { count: ids.length }), (m) => changeStarred(m.id, starred, m.accountId)),
       /**
        * With a window, the reply waits as a Gmail draft that the worker sends when the window ends, so closing the
        * popup never loses it. Undo deletes the draft. Without one, it is sent at once.
@@ -189,10 +191,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           try {
             await sendReply(message, text, from, signature);
           } catch (error) {
-            live.current.onError(errorMessage(error));
+            live.current.onError(error);
             throw error;
           }
-          setToast({ key: ++toastKey, label: "Reply sent", info: true });
+          setToast({ key: ++toastKey, label: t("status.replySent"), info: true });
           return;
         }
         let draftId: string;
@@ -202,15 +204,15 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name, messageId: message.id,
             signatureChars: signature.trim() ? signatureChars : 0, dueAt: Date.now() + delaySeconds * SECOND });
         } catch (error) {
-          live.current.onError(errorMessage(error));
+          live.current.onError(error);
           throw error;
         }
         wakeOutbox();
         return new Promise((resolve, reject) => {
           const pending = { draftId, accountId: message.accountId };
           watch(pending, delaySeconds * SECOND, resolve, (error) => reject(error), () => {
-            deleteDraft(draftId, message.accountId).catch((error: unknown) => live.current.onError(errorMessage(error)));
-            reject(new Error(REPLY_CANCELLED));
+            deleteDraft(draftId, message.accountId).catch((error: unknown) => live.current.onError(error));
+            reject(new ReplyCancelledError());
           });
         });
       },
@@ -224,7 +226,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           return;
         }
         if (last.kind === "other") {
-          await last.revert?.().catch((error: unknown) => live.current.onError(errorMessage(error)));
+          await last.revert?.().catch((error: unknown) => live.current.onError(error));
           return;
         }
         try {
@@ -232,7 +234,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           unshow(last.kind, last.targets.map((t) => t.id));
           requestCheck();
         } catch (error) {
-          live.current.onError(errorMessage(error));
+          live.current.onError(error);
         }
       },
       /**
@@ -247,9 +249,9 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
             const text = await readDraftText(pending.draftId, pending.accountId, pending.signatureChars);
             await deleteDraft(pending.draftId, pending.accountId);
             setRestored({ key: ++toastKey, messageId, text });
-            setToast({ key: ++toastKey, label: "Not sent. Your reply is back in its reply box.", info: true });
+            setToast({ key: ++toastKey, label: t("status.replyRestored"), info: true });
           };
-          restore().catch(() => setToast({ key: ++toastKey, label: "Not sent. The reply is in Drafts in Gmail.", info: true }));
+          restore().catch(() => setToast({ key: ++toastKey, label: t("status.replyInDrafts"), info: true }));
         });
       },
       notify: (label: string) => setToast({ key: ++toastKey, label, info: true }),

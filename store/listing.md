@@ -37,6 +37,40 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 > goes to the AI provider you chose only when you ask for a summary or suggestions, or, if you also turn on
 > Explain what needs me, the previews of up to five messages that need you when you open the popup.
 
+### Simplified Chinese listing (zh_CN)
+
+The name and summary come from `_locales/zh_CN/messages.json` (the name stays "Letterglance"); enter the
+description in the dashboard under Chinese (China). **TODO:** reviewed by a Chinese reader.
+
+**Summary:**
+
+> 在浏览器工具栏中查看 Gmail 未读邮件。
+
+**Description:**
+
+> Letterglance 把你所有 Gmail 账号的未读邮件放进工具栏里一个安静的列表，并先回答你打开它时想问的问题：有什么需要我处理吗？
+>
+> - 打开就看到一句结论：“没有需要你处理的邮件。”或“2 封需要你处理。”，这些邮件排在最前，其余的收起
+> - 判断哪些需要你处理不用 AI：认识的人直接写给你的邮件，或 Gmail 标为重要的邮件。任何发件人都可以设为“不需要我处理”或“始终显示”
+> - 工具栏徽章只计算需要你处理的新邮件
+> - 一眼看到发件人、主题和简短预览
+> - 不打开 Gmail 就能标为已读、归档或延后，改变主意还能撤消
+> - 打开邮件阅读全文，然后直接看下一封
+> - 只在有需要你处理的新邮件时通知，简报和收据保持安静
+> - 用标签页和颜色区分工作、学校和个人账号
+> - 不打开 Gmail 也能回一两句话，发送前有几秒可以撤消
+> - 一次搜索所有账号，已加星标的邮件就在旁边的标签页
+> - 用键盘操作：J 和 K 移动，R 标为已读，E 归档，S 延后，/ 搜索
+> - 可选的 Assist，使用你自己的 OpenAI 或 Claude API 密钥：总结长邮件、获得回复建议、用自然语言搜索，或看到一行说明每封需要你处理的邮件要你做什么
+> - 界面语言：跟随浏览器，或在设置中选择 English 或简体中文
+>
+> 邮件直接从 Google 传到你的浏览器。Letterglance 没有服务器，不做数据分析，从不删除邮件，只发送你写的回复。Assist 默认关闭；开启后，只有在你要求总结或建议回复时，才会把那封邮件发送给你选择的 AI 服务商；如果你同时开启了“说明哪些需要我处理”，打开弹出窗口时还会发送最多五封需要你处理的邮件的预览。
+
+### Release note
+
+> Letterglance now speaks Simplified Chinese. It follows your browser's language by default; choose English or
+> 简体中文 under Settings, Language.
+
 **Category:** Productivity (Workflow & Planning)
 
 **Language:** English

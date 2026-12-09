@@ -3,6 +3,8 @@ import { ARRIVING_MESSAGES, MOCK_ACCOUNTS, initialMessages, withTimestamps } fro
 import type { MockMessage, SampleMessage } from "./data.ts";
 import { DEFAULT_SETTINGS } from "../shared/model.ts";
 import { withAccountMoved, withAccountPatch } from "../shared/store.ts";
+import { createI18n } from "../i18n/index.ts";
+import type { MessageKey, Translate } from "../i18n/index.ts";
 import type { Account, AccountStatus, MailStatus, SenderMark, Settings, SigninChoice, Toast } from "../shared/types.ts";
 
 export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "loading" | "caught-up" | "reconnect" | "offline";
@@ -46,7 +48,8 @@ export interface MockState {
   arriving: SampleMessage[];
   freshIds: string[];
   authChoice: SigninChoice;
-  authError: string | null;
+  /** Shown in the interface language by the mail source. */
+  authError: MessageKey | null;
   marks: MockMarks;
   glanced: string[];
 }
@@ -80,10 +83,11 @@ export type MockAction =
 
 const MINUTE = 60_000;
 const CONNECT_AS: Record<SigninChoice, string> = { profile: "personal", other: "work" };
-export const AUTH_ERROR = "Google didn't give Letterglance access to Gmail. Choose an account again and select Allow when Google asks.";
 
 let toastKey = 0;
 const info = (label: string): Toast => ({ key: ++toastKey, label, info: true });
+/** Toasts the sample mail writes itself, in the language the prototype's settings choose. */
+const textFor = (state: MockState): Translate => createI18n(state.settings.interfaceLanguage).t;
 export const nextToastKey = (): number => ++toastKey;
 const connectedAccount = (account: Account): MockAccount => ({ ...account, status: "ok" });
 
@@ -110,7 +114,7 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
     case "first-run":
       return { ...base, status: "onboarding", accounts: [], settings: { ...DEFAULT_SETTINGS } };
     case "sign-in-error":
-      return { ...base, status: "onboarding", accounts: [], settings: { ...DEFAULT_SETTINGS }, authError: AUTH_ERROR };
+      return { ...base, status: "onboarding", accounts: [], settings: { ...DEFAULT_SETTINGS }, authError: "errors.authDenied" };
     case "loading":
       return { ...base, status: "loading" };
     case "caught-up":
@@ -122,6 +126,10 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
     default:
       return base;
   }
+}
+
+function withLanguage(state: MockState, interfaceLanguage: Settings["interfaceLanguage"]): MockState {
+  return { ...state, settings: { ...state.settings, interfaceLanguage } };
 }
 
 function setDone(messages: MockMessage[], ids: string[], done: MockMessage["done"]): MockMessage[] {
@@ -137,21 +145,22 @@ function receive(state: MockState, manual: boolean): MockState {
   if (state.offline) return { ...state, refreshing: false };
   const checked = { ...state, refreshing: false, lastChecked: Date.now() };
   const next = state.arriving.find((m) => state.accounts.some((a) => a.id === m.accountId));
-  if (!next) return manual ? { ...checked, toast: info("No new mail") } : checked;
+  const t = textFor(state);
+  if (!next) return manual ? { ...checked, toast: info(t("status.noNewMail")) } : checked;
   return {
     ...checked,
     arriving: state.arriving.filter((m) => m !== next),
     messages: [...withTimestamps([next]), ...state.messages],
     freshIds: [...state.freshIds, next.id],
-    toast: info(`New message from ${next.from.name}`),
+    toast: info(t("status.newMessageFrom", { name: next.from.name })),
   };
 }
 
 export function reducer(state: MockState, action: MockAction): MockState {
   switch (action.type) {
     case "reset":
-      // Mail seen in the open popup stays seen; the popup remounts before this runs.
-      return { ...build(action.scenario), glanced: state.glanced };
+      // Mail seen in the open popup stays seen, and the chosen language stays; the popup remounts before this runs.
+      return withLanguage({ ...build(action.scenario), glanced: state.glanced }, state.settings.interfaceLanguage);
     case "status":
       return { ...state, status: action.status };
     case "connecting":
@@ -160,7 +169,7 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, status: "onboarding" };
     case "connected": {
       const account = MOCK_ACCOUNTS.find((a) => a.id === CONNECT_AS[state.authChoice]) ?? MOCK_ACCOUNTS[0];
-      return { ...state, status: "ready", accounts: [connectedAccount(account)], lastChecked: Date.now(), toast: info(`Connected ${account.email}`) };
+      return { ...state, status: "ready", accounts: [connectedAccount(account)], lastChecked: Date.now(), toast: info(textFor(state)("status.connected", { email: account.email })) };
     }
     case "refresh-start":
       return { ...state, refreshing: true };
@@ -183,11 +192,11 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, messages, history: [...state.history, entry], toast: entry };
     }
     case "reply-pending": {
-      const entry: HistoryEntry = { key: action.key, ids: [], label: "Sending reply…", reply: true, holdMs: action.holdMs };
+      const entry: HistoryEntry = { key: action.key, ids: [], label: textFor(state)("status.sendingReply"), reply: true, holdMs: action.holdMs };
       return { ...state, history: [...state.history, entry], toast: entry };
     }
     case "reply-sent":
-      return { ...state, history: state.history.filter((h) => h.key !== action.key), toast: info("Reply sent") };
+      return { ...state, history: state.history.filter((h) => h.key !== action.key), toast: info(textFor(state)("status.replySent")) };
     case "undo": {
       const last = state.history.at(-1);
       if (!last) return state;

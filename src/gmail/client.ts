@@ -1,6 +1,8 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
 import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
-import { RECONNECT_MESSAGE, accountToken, forgetAccountToken } from "./auth.ts";
+import { accountToken, forgetAccountToken } from "./auth.ts";
+import { ChromeSigninError, LocalizedError, ReconnectError } from "../shared/errors.ts";
+import type { MessageKey } from "../i18n/index.ts";
 import { withSignature } from "../shared/signature.ts";
 import type { Attachment, Message, MessageBody } from "../shared/types.ts";
 
@@ -13,21 +15,21 @@ export const INBOX_PAGE_SIZE = 10;
 const PRIMARY = "primary";
 
 /** An error from Gmail's API, carrying the HTTP status so callers can tell "no access" from "try again". */
-export class GmailError extends Error {
-  status: number;
-  constructor(message: string, status: number) {
-    super(message);
+export class GmailError extends LocalizedError {
+  readonly status: number;
+  constructor(key: MessageKey, status: number) {
+    super(key);
     this.status = status;
   }
 }
 
-export async function withDeadline<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+export async function withDeadline<T>(promise: Promise<T>, ms: number, key: MessageKey): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), ms);
+        timer = setTimeout(() => reject(new LocalizedError(key)), ms);
       }),
     ]);
   } finally {
@@ -40,12 +42,12 @@ let pendingChromeToken: Promise<string> | undefined;
 function chromeToken(): Promise<string> {
   pendingChromeToken ??= withDeadline(
     chrome.identity.getAuthToken({ interactive: false }).then(({ token }) => {
-      if (!token) throw new Error("Chrome sign-in: no token was returned.");
+      if (!token) throw new ChromeSigninError("no token was returned.");
       return token;
     }, (error: Error) => {
-      throw new Error("Chrome sign-in: " + error.message);
+      throw new ChromeSigninError(error.message);
     }),
-    CHROME_TIMEOUT_MS, "Chrome took too long to check your Google sign-in.",
+    CHROME_TIMEOUT_MS, "errors.chromeSlow",
   ).finally(() => {
     pendingChromeToken = undefined;
   });
@@ -69,7 +71,7 @@ export async function gmail<T>(path: string, options: RequestInit = {}, account 
       });
     } catch (error) {
       if (options.signal?.aborted) throw error;
-      if (timeout.aborted) throw new Error("Gmail took too long to respond. Retry the inbox.");
+      if (timeout.aborted) throw new LocalizedError("errors.gmailSlow");
       throw error;
     }
     // Some calls (batchModify) answer with an empty body.
@@ -80,18 +82,16 @@ export async function gmail<T>(path: string, options: RequestInit = {}, account 
     if (response.status === UNAUTHORIZED && attempt === 0) {
       // A token can be revoked before it expires: drop it once and fetch a fresh one.
       if (account === PRIMARY) {
-        await withDeadline(chrome.identity.removeCachedAuthToken({ token }), CHROME_TIMEOUT_MS, "Chrome could not refresh your Google sign-in.");
+        await withDeadline(chrome.identity.removeCachedAuthToken({ token }), CHROME_TIMEOUT_MS, "errors.chromeRefresh");
       } else {
         await forgetAccountToken(account);
       }
       continue;
     }
-    if (response.status === UNAUTHORIZED && account !== PRIMARY) throw new Error(RECONNECT_MESSAGE);
-    throw new GmailError(response.status === FORBIDDEN
-      ? "Gmail access was denied. Check the Gmail API and consent settings in your Google Cloud project."
-      : "Gmail could not complete the request. Please try again.", response.status);
+    if (response.status === UNAUTHORIZED && account !== PRIMARY) throw new ReconnectError();
+    throw new GmailError(response.status === FORBIDDEN ? "errors.gmailDenied" : "errors.gmailFailed", response.status);
   }
-  throw new Error(RECONNECT_MESSAGE);
+  throw new ReconnectError();
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
@@ -326,7 +326,7 @@ export async function createReplyDraft(message: Message, text: string, from: str
   const raw = encodeBase64Url(replyMime(message, text, from, signature));
   const draft = await gmail<{ id?: string }>("drafts", { method: "POST", body: JSON.stringify({ message: { raw, threadId: message.threadId } }) },
     message.accountId);
-  if (!draft?.id) throw new Error("Gmail could not save the reply. Please try again.");
+  if (!draft?.id) throw new LocalizedError("errors.draftNotSaved");
   return draft.id;
 }
 
@@ -339,7 +339,7 @@ const decodeBase64 = (data: string): string =>
  */
 export function replyTextFromMime(mime: string, signatureChars = 0): string {
   const split = mime.indexOf("\r\n\r\n");
-  if (split < 0) throw new Error("Gmail returned a draft Letterglance can't read.");
+  if (split < 0) throw new LocalizedError("errors.draftUnreadable");
   const text = decodeBase64(mime.slice(split + 4)).replace(/\r\n/g, "\n");
   return signatureChars > 0 ? text.slice(0, Math.max(0, text.length - signatureChars)) : text;
 }
@@ -348,7 +348,7 @@ export function replyTextFromMime(mime: string, signatureChars = 0): string {
 export async function readDraftText(draftId: string, account = PRIMARY, signatureChars = 0): Promise<string> {
   const draft = await gmail<{ message?: { raw?: string } }>("drafts/" + encodeURIComponent(draftId) + "?format=raw", {}, account);
   const raw = draft?.message?.raw;
-  if (!raw) throw new Error("Gmail returned a draft Letterglance can't read.");
+  if (!raw) throw new LocalizedError("errors.draftUnreadable");
   return replyTextFromMime(decodeBase64Url(raw), signatureChars);
 }
 

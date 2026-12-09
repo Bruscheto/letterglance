@@ -9,6 +9,7 @@ import { gmailUrl } from "../shared/model.ts";
 import { fullTime } from "../shared/time.ts";
 import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData } from "../shared/types.ts";
 import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
+import { tRich, useI18n } from "../i18n/react.tsx";
 
 const LEAVE_MS = 160;
 const toSegments = (paragraph: ParagraphData) => (typeof paragraph === "string" ? linkify(paragraph) : paragraph);
@@ -76,10 +77,11 @@ function usePrefetch(current: Message, neighbors: Message[], loadBody: BodyLoade
 }
 
 function Summary({ entry }: { entry: SummaryEntry }) {
+  const { t } = useI18n();
   return (
     <div className="peek-summary" aria-busy={entry.state === "loading"}>
-      <p className="peek-summary-label">Summary</p>
-      <p className="peek-summary-text">{entry.state === "loading" ? "Summarizing…" : entry.text}</p>
+      <p className="peek-summary-label">{t("peek.summary")}</p>
+      <p className="peek-summary-text">{entry.state === "loading" ? t("assist.progress.summary") : entry.text}</p>
     </div>
   );
 }
@@ -108,11 +110,13 @@ interface PeekProps {
 
 export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, assist,
   onBack, onAct, onStep, onSnoozeMenu, onToggleStar, onReplyOpen, onDraft, onSend }: PeekProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [leaving, setLeaving] = useState(false);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
   const href = gmailUrl(account, message);
-  const starLabel = message.starred ? "Remove star" : "Star";
+  const starLabel = t(message.starred ? "action.removeStar" : "action.star");
   const summary = assist.summary(message.id);
   const canAssist = assist.enabled && body.state !== "loading";
   const summarize = () => canAssist && assist.summarize(message, body.paragraphs);
@@ -130,24 +134,25 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   return (
     <div className={"peek" + (leaving ? " is-leaving" : "")}>
       <div className="bar">
-        <IconButton label="Back to inbox" shortcut="Esc" onClick={onBack}><ArrowLeft size={16} /></IconButton>
-        <span className="bar-pos">{position.index + 1} of {position.count}</span>
-        <IconButton label="Newer message" shortcut="K" disabled={!position.hasPrev} onClick={() => onStep(-1)}><CaretUp size={14} /></IconButton>
-        <IconButton label="Older message" shortcut="J" disabled={!position.hasNext} onClick={() => onStep(1)}><CaretDown size={14} /></IconButton>
+        <IconButton label={t("common.backToInbox")} shortcut="Esc" onClick={onBack}><ArrowLeft size={16} /></IconButton>
+        <span className="bar-pos">{t("peek.position", { index: position.index + 1, count: position.count })}</span>
+        <IconButton label={t("peek.newer")} shortcut="K" disabled={!position.hasPrev} onClick={() => onStep(-1)}><CaretUp size={14} /></IconButton>
+        <IconButton label={t("peek.older")} shortcut="J" disabled={!position.hasNext} onClick={() => onStep(1)}><CaretDown size={14} /></IconButton>
         <span className="spacer" />
         {capabilities.archive && isUnread && (
-          <IconButton label="Archive" shortcut="E" onClick={() => act("archive")}><Archive size={16} /></IconButton>
+          <IconButton label={t("action.archive")} shortcut="E" onClick={() => act("archive")}><Archive size={16} /></IconButton>
         )}
         {capabilities.snooze && isUnread && (
           <span className="menu-anchor">
-            <IconButton label="Snooze" shortcut="S" aria-expanded={snoozeOpen} onClick={() => onSnoozeMenu(!snoozeOpen)}><Clock size={16} /></IconButton>
+            <IconButton label={t("action.snooze")} shortcut="S" aria-expanded={snoozeOpen} onClick={() => onSnoozeMenu(!snoozeOpen)}><Clock size={16} /></IconButton>
             {snoozeOpen && <SnoozeMenu onClose={() => onSnoozeMenu(false)} onPick={(until) => act("snooze", until)} />}
           </span>
         )}
         <IconButton label={starLabel} shortcut="*" aria-pressed={Boolean(message.starred)} className={message.starred ? "is-starred" : ""} onClick={onToggleStar}>
           <Star size={16} weight={message.starred ? "fill" : "regular"} />
         </IconButton>
-        <a className="icon-btn" href={href} target="_blank" rel="noreferrer" aria-label="Open in Gmail" title="Open in Gmail (G)">
+        <a className="icon-btn" href={href} target="_blank" rel="noreferrer" aria-label={t("shortcuts.gmail")}
+          title={t("common.withShortcut", { label: t("shortcuts.gmail"), shortcut: "G" })}>
           <ArrowSquareOut size={16} />
         </a>
       </div>
@@ -157,22 +162,26 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
         <div className="peek-sender">
           <div>
             <span className="peek-name">{message.from.name}</span>
-            <time dateTime={new Date(message.receivedAt).toISOString()}>{fullTime(message.receivedAt)}</time>
+            <time dateTime={new Date(message.receivedAt).toISOString()}>{fullTime(i18n, message.receivedAt)}</time>
           </div>
           <div className="peek-sender-sub">
             <span className="peek-email">{message.from.email}</span>
-            {account && <span className="peek-to" title={account.email}>to <Swatch color={account.color} /> {account.label}</span>}
+            {account && (
+              <span className="peek-to" title={account.email}>
+                {tRich(i18n, "peek.to", { account: <><Swatch color={account.color} /> {account.label}</> })}
+              </span>
+            )}
           </div>
           {message.unsubscribe && (
             <a className="peek-unsub" href={message.unsubscribe} target="_blank" rel="noopener noreferrer" title={message.unsubscribe.replace(/^mailto:/, "")}>
-              Unsubscribe
+              {t("peek.unsubscribe")}
             </a>
           )}
         </div>
         {summary && <Summary entry={summary} />}
         <div className="peek-text" aria-busy={body.state === "loading"}>
           {body.state === "loading" ? (
-            <div className="peek-loading" aria-label="Loading message">
+            <div className="peek-loading" aria-label={t("peek.loading")}>
               <span className="sk" style={{ width: "92%" }} />
               <span className="sk" style={{ width: "84%" }} />
               <span className="sk" style={{ width: "60%" }} />
@@ -181,7 +190,9 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
             body.paragraphs.map((paragraph, i) => <Paragraph key={i} paragraph={paragraph} />)
           )}
           {body.state === "preview" && loadBody && (
-            <p className="peek-more">Only the preview could be loaded. <a href={href} target="_blank" rel="noreferrer">Read the full message in Gmail</a>.</p>
+            <p className="peek-more">
+              {tRich(i18n, "peek.previewOnly", { link: <a href={href} target="_blank" rel="noreferrer">{t("peek.readInGmail")}</a> })}
+            </p>
           )}
         </div>
         <Attachments attachments={body.attachments} href={href} />
@@ -193,18 +204,20 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
         <div className="peek-actions">
           {isUnread ? (
             <button type="button" className="primary-btn" onClick={() => act("read")}>
-              <Check size={15} /> Mark as read <Kbd>R</Kbd>
+              <Check size={15} /> {t("action.markRead")} <Kbd>R</Kbd>
             </button>
           ) : position.hasNext ? (
-            <button type="button" className="primary-btn" onClick={() => onStep(1)}>Next message <Kbd>J</Kbd></button>
+            <button type="button" className="primary-btn" onClick={() => onStep(1)}>{t("peek.next")} <Kbd>J</Kbd></button>
           ) : (
-            <p className="peek-note"><Check size={14} /> Read</p>
+            <p className="peek-note"><Check size={14} /> {t("peek.read")}</p>
           )}
           {assist.enabled && !summary && (
-            <button type="button" className="secondary-btn" disabled={!canAssist} onClick={summarize} title="Summarize (Shift+S)">Summarize</button>
+            <button type="button" className="secondary-btn" disabled={!canAssist} onClick={summarize}
+              title={t("common.withShortcut", { label: t("peek.summarize"), shortcut: "Shift+S" })}>{t("peek.summarize")}</button>
           )}
-          <button type="button" className="secondary-btn" onClick={() => onReplyOpen(true)} title="Reply (Shift+R)">
-            {draft ? "Continue reply" : "Reply"}
+          <button type="button" className="secondary-btn" onClick={() => onReplyOpen(true)}
+            title={t("common.withShortcut", { label: t("shortcuts.reply"), shortcut: "Shift+R" })}>
+            {t(draft ? "peek.continueReply" : "shortcuts.reply")}
           </button>
         </div>
       )}

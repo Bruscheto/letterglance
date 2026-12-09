@@ -155,7 +155,10 @@ globalThis.chrome = {
     get: async (name) => env.alarms[name],
     onAlarm: { addListener() {} },
   },
-  action: { setBadgeText: async ({ text }) => { env.badge = text; }, setBadgeBackgroundColor: async () => {} },
+  action: {
+    setBadgeText: async ({ text }) => { env.badge = text; }, setBadgeBackgroundColor: async () => {},
+    setTitle: async ({ title }) => { env.title = title; },
+  },
   notifications: {
     create: async (id, options) => env.notifications.push({ id, ...options }), clear: async () => {},
     onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
@@ -164,7 +167,7 @@ globalThis.chrome = {
   offscreen: { Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" }, hasDocument: async () => true, createDocument: async () => {} },
 };
 
-const { checkMail, chimeFor, markReadFromNotification, wakeSnoozed } = await import("../src/extension/checker.ts");
+const { checkMail, chimeFor, markReadFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
 const { addSnooze } = await import("../src/shared/store.ts");
 const { setSenderMark } = await import("../src/gmail/glance.ts");
 const { runOutbox } = await import("../src/extension/outbox.ts");
@@ -210,6 +213,26 @@ test("muted accounts and Notify off send nothing", async () => {
   env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
   await checkMail();
   assert.equal(env.notifications.length, 1);
+});
+
+test("notifications and the toolbar title follow the interface language; sender and subject stay as written", async () => {
+  const chinese = { "lg:accounts": ACCOUNTS, "lg:settings": { interfaceLanguage: "zh-Hans" } };
+  reset({ mail: { primary: [], "work@co.com": [] }, local: chinese });
+  await checkMail();
+  env.mail["work@co.com"] = [priya];
+  await checkMail();
+  assert.equal(env.notifications[0].title, "Priya");
+  assert.equal(env.notifications[0].message, "Design review");
+  assert.deepEqual(env.notifications[0].buttons, [{ title: "标为已读" }]);
+  await updateToolbarTitle();
+  assert.equal(env.title, "打开 Letterglance");
+
+  env.local["lg:settings"] = { ...env.local["lg:settings"], interfaceLanguage: "en" };
+  env.mail.primary = [jamie];
+  await checkMail();
+  assert.deepEqual(env.notifications.at(-1).buttons, [{ title: "Mark as read" }]);
+  await updateToolbarTitle();
+  assert.equal(env.title, "Open Letterglance");
 });
 
 test("quiet hours hold back notifications but not the badge", async () => {

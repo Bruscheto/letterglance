@@ -5,10 +5,11 @@ import {
   stepSize, withSettingsDefaults,
 } from "../../src/shared/model.ts";
 import { badgeCount, badgeText } from "../../src/shared/badge.ts";
-import { groupLabel, shortTime } from "../../src/shared/time.ts";
+import { groupLabel, groupOf, shortTime } from "../../src/shared/time.ts";
+import { ENGLISH } from "../../src/i18n/index.ts";
 
 const at = (iso: string) => new Date(iso);
-const summary = (now: Date) => snoozeOptions(now).map((o) => [o.label, new Date(o.until).toString().slice(0, 21)]);
+const summary = (now: Date) => snoozeOptions(ENGLISH, now).map((o) => [o.label, new Date(o.until).toString().slice(0, 21)]);
 
 test("snooze times on a Monday morning", () => {
   assert.deepEqual(summary(at("2026-12-07T09:30:00")), [
@@ -20,10 +21,10 @@ test("snooze times on a Monday morning", () => {
 });
 
 test("late in the day 'Later today' becomes 'In 3 hours'; on weekends it is next weekend", () => {
-  const evening = snoozeOptions(at("2026-12-11T17:30:00"))[0];
+  const evening = snoozeOptions(ENGLISH, at("2026-12-11T17:30:00"))[0];
   assert.equal(evening.label, "In 3 hours");
   assert.equal(evening.until - at("2026-12-11T17:30:00").getTime(), 3 * 3_600_000);
-  const saturday = snoozeOptions(at("2026-12-12T10:00:00"))[2];
+  const saturday = snoozeOptions(ENGLISH, at("2026-12-12T10:00:00"))[2];
   assert.deepEqual([saturday.label, new Date(saturday.until).getDate()], ["Next weekend", 19]);
 });
 
@@ -31,6 +32,8 @@ test("every popup size fits Chrome's 600px popup limit, and stepping stops at th
   for (const size of SIZES) {
     const { zoom, height = 0 } = sizeStyle(size.id);
     assert.ok(height * zoom <= 600, `${size.id} is ${height * zoom}px tall`);
+    const { maxHeight = 0 } = sizeStyle(size.id, true);
+    assert.ok(maxHeight > 0 && maxHeight * zoom <= 600, `${size.id} sign-in can grow to ${maxHeight * zoom}px`);
   }
   assert.equal(stepSize("small", -1), "small");
   assert.equal(stepSize("xlarge", 1), "xlarge");
@@ -59,16 +62,16 @@ test("badge counts respect the mode and per-account opt-out", () => {
 
 test("rows from today and yesterday show the time; older ones show the day", () => {
   const now = at("2026-12-07T09:00:00").getTime();
-  assert.equal(groupLabel(at("2026-12-06T23:00:00").getTime(), now), "Yesterday");
-  assert.equal(shortTime(at("2026-12-06T23:00:00").getTime(), now), "11:00 PM");
-  assert.equal(shortTime(at("2026-12-03T10:00:00").getTime(), now), "Thu");
-  assert.equal(shortTime(at("2026-11-20T10:00:00").getTime(), now), "Nov 20");
+  assert.equal(groupLabel(ENGLISH, groupOf(at("2026-12-06T23:00:00").getTime(), now)), "Yesterday");
+  assert.equal(shortTime(ENGLISH, at("2026-12-06T23:00:00").getTime(), now), "11:00 PM");
+  assert.equal(shortTime(ENGLISH, at("2026-12-03T10:00:00").getTime(), now), "Thu");
+  assert.equal(shortTime(ENGLISH, at("2026-11-20T10:00:00").getTime(), now), "Nov 20");
 });
 
 test("large unread counts stay short in tabs and exact in the header, never rounded up", () => {
-  assert.deepEqual([0, 42, 999, 1000, 2787, 6563, 9999, 12_480, 999_999, 1_250_000].map(compactCount),
+  assert.deepEqual([0, 42, 999, 1000, 2787, 6563, 9999, 12_480, 999_999, 1_250_000].map((n) => compactCount(ENGLISH, n)),
     ["0", "42", "999", "1k", "2.7k", "6.5k", "9.9k", "12k", "999k", "1.2M"]);
-  assert.equal(fullCount(6563), "6,563");
+  assert.equal(fullCount(ENGLISH, 6563), "6,563");
 });
 
 test("stored settings fall back to defaults for values this version does not know", () => {

@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { LogoMark } from "./LogoMark.tsx";
 import { Spinner } from "./ui.tsx";
 import type { AuthState, SigninChoice } from "../shared/types.ts";
+import { tRich, useI18n } from "../i18n/react.tsx";
+import type { MessageKey } from "../i18n/index.ts";
 
-const CAN_DO = ["See the sender, subject and preview of unread mail", "Mark messages as read and archive them"];
+const CAN_DO: readonly MessageKey[] = ["login.canSee", "login.canMark"];
 
 interface ChoiceProps {
   icon: ReactNode;
@@ -30,15 +32,14 @@ function Choice({ icon, title, detail, disabled, onClick }: ChoiceProps) {
 }
 
 function Waiting({ onReopen, onCancel }: { onReopen: () => void; onCancel: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="card waiting" role="status">
-      <p className="waiting-title"><Spinner /> Waiting for Google sign-in</p>
-      <p className="waiting-copy">
-        Finish signing in in the Google window. This popup shows your inbox when you're done.
-      </p>
+      <p className="waiting-title"><Spinner /> {t("login.waiting")}</p>
+      <p className="waiting-copy">{t("login.waitingCopy")}</p>
       <div className="waiting-actions">
-        <button type="button" className="secondary-btn" onClick={onReopen}>Reopen sign-in window</button>
-        <button type="button" className="text-btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="secondary-btn" onClick={onReopen}>{t("login.reopen")}</button>
+        <button type="button" className="text-btn" onClick={onCancel}>{t("common.cancel")}</button>
       </div>
     </div>
   );
@@ -53,8 +54,10 @@ interface LoginProps {
 }
 
 export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: LoginProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { choice, error } = auth;
-  const footer = unconfigured ? "Setup needed" : connecting ? "Waiting for Google…" : error ? "Sign-in didn't finish" : "Not connected";
+  const footer = t(unconfigured ? "login.status.setup" : connecting ? "login.status.waiting" : error ? "login.status.failed" : "login.status.idle");
   return (
     <div className="login">
       <header className="head">
@@ -71,30 +74,30 @@ export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: L
       {unconfigured && (
         <div className="banner banner-warn">
           <WarningCircle size={15} />
-          <p>Add an OAuth client ID to <code>oauth.local.json</code> and rebuild to enable sign-in.</p>
+          <p>{tRich(i18n, "login.unconfigured", { file: <code>oauth.local.json</code> })}</p>
         </div>
       )}
 
       <div className="login-body">
-        <h2 className="login-title">Connect Gmail</h2>
-        <p className="login-copy">See unread mail from your Google accounts here, and clear it without switching tabs.</p>
+        <h2 className="login-title">{t("login.title")}</h2>
+        <p className="login-copy">{t("login.copy")}</p>
 
         {connecting ? (
           <Waiting onReopen={() => onConnect(choice)} onCancel={onCancel} />
         ) : (
           <ul className="card choices">
-            <Choice icon={<UserCircle size={20} />} title="Use the account signed in to Chrome"
-              detail="The Google account this browser profile uses" disabled={unconfigured} onClick={() => onConnect("profile")} />
-            <Choice icon={<Plus size={16} />} title="Use another Google account" detail="Choose any account, like work or school"
+            <Choice icon={<UserCircle size={20} />} title={t("login.profile")}
+              detail={t("login.profileDetail")} disabled={unconfigured} onClick={() => onConnect("profile")} />
+            <Choice icon={<Plus size={16} />} title={t("login.other")} detail={t("login.otherDetail")}
               disabled={unconfigured} onClick={() => onConnect("other")} />
           </ul>
         )}
 
-        <p className="login-label">Letterglance will be able to</p>
+        <p className="login-label">{t("login.canLabel")}</p>
         <ul className="can-do">
-          {CAN_DO.map((line) => <li key={line}><Check size={13} /> {line}</li>)}
+          {CAN_DO.map((line) => <li key={line}><Check size={13} /> {t(line)}</li>)}
         </ul>
-        <p className="login-fine">It doesn't send or delete mail. Mail goes straight from Google to this browser, never through a Letterglance server.</p>
+        <p className="login-fine">{t("login.fine")}</p>
       </div>
 
       <footer className="status">

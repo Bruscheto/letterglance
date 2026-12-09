@@ -2,6 +2,18 @@ import { useEffect, useRef, useState } from "react";
 
 type Bindings = Record<string, (event: KeyboardEvent) => void>;
 
+/** Chrome reports keys that go to an input method (pinyin, kana) with this code. */
+const IME_KEY_CODE = 229;
+
+/**
+ * True while an input method is composing: Enter picks a candidate and Escape cancels it, so neither may submit,
+ * close or trigger a shortcut.
+ */
+export function isComposing(event: KeyboardEvent | { nativeEvent: KeyboardEvent }): boolean {
+  const native = "nativeEvent" in event ? event.nativeEvent : event;
+  return native.isComposing || native.keyCode === IME_KEY_CODE;
+}
+
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
@@ -18,7 +30,7 @@ export function useShortcuts(bindings: Bindings, enabled = true): void {
   useEffect(() => {
     if (!enabled) return undefined;
     function onKey(event: KeyboardEvent) {
-      if (isTyping(event.target) || event.altKey) return;
+      if (isTyping(event.target) || event.altKey || isComposing(event)) return;
       const mod = event.metaKey || event.ctrlKey;
       const shifted = event.shiftKey && /^[a-z]$/i.test(event.key);
       const key = (mod ? "mod+" : "") + (shifted ? "shift+" : "") + event.key.toLowerCase();

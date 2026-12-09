@@ -8,7 +8,7 @@ const unread = (state: MockState) => state.messages.filter((m) => m.done === nul
 
 test("each scenario starts where the prototype panel says", () => {
   assert.equal(build("first-run").status, "onboarding");
-  assert.equal(build("sign-in-error").authError?.startsWith("Google didn't"), true);
+  assert.equal(build("sign-in-error").authError, "errors.authDenied");
   assert.equal(unread(build("caught-up")), 0);
   assert.equal(build("reconnect").accounts.find((a) => a.id === "shop")?.status, "reconnect");
   assert.equal(build("offline").offline, true);

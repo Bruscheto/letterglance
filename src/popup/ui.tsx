@@ -4,6 +4,7 @@ import { CalendarBlank } from "@phosphor-icons/react";
 import { snoozeOptions } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
 import type { AccountColor } from "../shared/types.ts";
+import { useI18n } from "../i18n/react.tsx";
 
 const MENU_EDGE_PX = 4;
 
@@ -14,8 +15,10 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function IconButton({ label, shortcut, className = "", children, ...props }: IconButtonProps) {
+  const { t } = useI18n();
   return (
-    <button type="button" className={"icon-btn " + className} aria-label={label} title={shortcut ? `${label} (${shortcut})` : label} {...props}>
+    <button type="button" className={"icon-btn " + className} aria-label={label} title={shortcut ? t("common.withShortcut", { label, shortcut }) : label}
+      {...props}>
       {children}
     </button>
   );
@@ -100,6 +103,8 @@ function tomorrowMorning(now = new Date()): number {
 
 /** Preset times, and a date and time of the user's choosing. */
 export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [custom, setCustom] = useState<string | null>(null);
   const until = custom ? new Date(custom).getTime() : NaN;
   const valid = until > Date.now();
@@ -110,29 +115,29 @@ export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
   }
 
   return (
-    <Menu label="Snooze until" onClose={onClose}>
+    <Menu label={t("snooze.until")} onClose={onClose}>
       {custom === null ? (
         <>
-          {snoozeOptions().map((option) => (
+          {snoozeOptions(i18n).map((option) => (
             <button key={option.id} type="button" role="menuitem" onClick={() => onPick(option.until)}>
               <span>{option.label}</span>
-              <span className="menu-detail">{snoozeTime(option.until)}</span>
+              <span className="menu-detail">{snoozeTime(i18n, option.until)}</span>
             </button>
           ))}
           <span className="menu-sep" role="separator" />
           <button type="button" role="menuitem" onClick={() => setCustom(localInput(tomorrowMorning()))}>
-            <span>Pick a date and time</span>
+            <span>{t("snooze.pick")}</span>
             <CalendarBlank size={14} className="menu-detail" aria-hidden="true" />
           </button>
         </>
       ) : (
         <form className="menu-form" onSubmit={submit}>
-          <input type="datetime-local" className="field" aria-label="Snooze until" autoFocus required
+          <input type="datetime-local" className="field" aria-label={t("snooze.until")} autoFocus required
             value={custom} min={localInput(Date.now())} onChange={(e) => setCustom(e.target.value)} />
-          <p className="menu-detail">{valid ? `Back ${snoozeTime(until)}` : "Choose a time in the future."}</p>
+          <p className="menu-detail">{valid ? t("snooze.back", { time: snoozeTime(i18n, until) }) : t("snooze.future")}</p>
           <div className="menu-form-actions">
-            <button type="button" className="text-btn" onClick={() => setCustom(null)}>Back</button>
-            <button type="submit" className="primary-btn compact" disabled={!valid}>Snooze</button>
+            <button type="button" className="text-btn" onClick={() => setCustom(null)}>{t("common.back")}</button>
+            <button type="submit" className="primary-btn compact" disabled={!valid}>{t("action.snooze")}</button>
           </div>
         </form>
       )}
@@ -157,7 +162,8 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
       style={{ "--count": options.length, "--index": Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
       <span className="segmented-thumb" aria-hidden="true" />
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}>
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} title={option.label}
+          onClick={() => onChange(option.value)}>
           {option.label}
         </button>
       ))}

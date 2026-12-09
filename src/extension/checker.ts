@@ -5,12 +5,13 @@ import { contextFrom, readGlanceCache, readGlanced, refreshGlance, writeGlanced 
 import { shouldNotify, unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
-import { gmailUrl, inQuietHours } from "../shared/model.ts";
+import { displayLabel, gmailUrl, inQuietHours } from "../shared/model.ts";
 import { readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
-import { RECONNECT_MESSAGE } from "../gmail/auth.ts";
+import { ChromeSigninError, ReconnectError } from "../shared/errors.ts";
+import { createI18n } from "../i18n/index.ts";
 
 const MAX_NOTIFICATIONS = 3;
 const ICON = "icons/icon-128.png";
@@ -24,8 +25,7 @@ const CHIME_GAP_MS = 2000;
 /** Gmail can't be read until the user signs in again, as opposed to a network or server hiccup. */
 function needsSignin(reason: unknown): boolean {
   if (reason instanceof GmailError) return reason.status === UNAUTHORIZED;
-  const message = reason instanceof Error ? reason.message : "";
-  return message === RECONNECT_MESSAGE || message.startsWith("Chrome sign-in");
+  return reason instanceof ReconnectError || reason instanceof ChromeSigninError;
 }
 
 /** Notification ids carry what a click needs: kind|accountId|messageId|threadId. */
@@ -128,16 +128,20 @@ async function notifyArrivals(result: AccountCheck, settings: Settings): Promise
   const list = result.arrived.filter((m) => shouldNotify(m, settings.notify, result.context));
   if (!list.length) return;
   const silent = await chimeFor(list.map((m) => m.id), settings.mailSound);
+  // Built for each batch, so the next notification after a language change uses the new language.
+  const i18n = createI18n(settings.interfaceLanguage);
+  const label = displayLabel(i18n, result.account.label);
   if (list.length > MAX_NOTIFICATIONS) {
     await chrome.notifications.create(notificationId("inbox", result.account.id), {
-      type: "basic", iconUrl: ICON, priority: 2, silent, title: `${list.length} new messages`, message: `In ${result.account.label}`,
+      type: "basic", iconUrl: ICON, priority: 2, silent, title: i18n.t("status.newMessages", { count: list.length }),
+      message: i18n.t("notify.inAccount", { account: label }),
     });
     return;
   }
   for (const m of list) {
     await chrome.notifications.create(notificationId("msg", result.account.id, m.id, m.threadId), {
-      type: "basic", iconUrl: ICON, priority: 2, silent, title: m.from.name, message: m.subject, contextMessage: result.account.label,
-      buttons: [{ title: "Mark as read" }],
+      type: "basic", iconUrl: ICON, priority: 2, silent, title: m.from.name, message: m.subject, contextMessage: label,
+      buttons: [{ title: i18n.t("notify.markRead") }],
     });
   }
 }
@@ -211,9 +215,11 @@ export async function wakeSnoozed(messageId: string): Promise<void> {
   const message = account ? await loadMessage(messageId, account.id).catch(() => null) : null;
   // In quiet hours the message still comes back to the list, just without a reminder.
   if (account && message?.unread && !inQuietHours(settings)) {
+    const i18n = createI18n(settings.interfaceLanguage);
     await chrome.notifications.create(notificationId("msg", account.id, messageId, entry.threadId), {
-      type: "basic", iconUrl: ICON, title: message.from.name, message: message.subject, contextMessage: `Snoozed message in ${account.label}`,
-      buttons: [{ title: "Mark as read" }],
+      type: "basic", iconUrl: ICON, title: message.from.name, message: message.subject,
+      contextMessage: i18n.t("notify.snoozedIn", { account: displayLabel(i18n, account.label) }),
+      buttons: [{ title: i18n.t("notify.markRead") }],
     });
   }
   await checkMail();
@@ -221,12 +227,19 @@ export async function wakeSnoozed(messageId: string): Promise<void> {
 
 /** A reply the user sent could not be sent. Shown even in quiet hours: it reports the user's own action. */
 export async function notifyUnsent(accountId: string, threadId: string | undefined, to: string): Promise<void> {
-  const { accounts } = await readShared();
+  const { accounts, settings } = await readShared();
   const account = accounts.find((a) => a.id === accountId);
+  const i18n = createI18n(settings.interfaceLanguage);
   await chrome.notifications.create(notificationId("msg", accountId, "", threadId), {
-    type: "basic", iconUrl: ICON, priority: 2, title: to ? `Your reply to ${to} wasn't sent` : "Your reply wasn't sent",
-    message: "It's in Drafts in Gmail.", contextMessage: account?.label,
+    type: "basic", iconUrl: ICON, priority: 2, title: to ? i18n.t("notify.replyToNotSent", { name: to }) : i18n.t("notify.replyNotSent"),
+    message: i18n.t("notify.inDrafts"), contextMessage: account && displayLabel(i18n, account.label),
   });
+}
+
+/** The toolbar button's tooltip follows the interface language; _locales only covers it until the worker runs. */
+export async function updateToolbarTitle(): Promise<void> {
+  const { settings } = await readShared();
+  await chrome.action.setTitle({ title: createI18n(settings.interfaceLanguage).t("toolbar.open") });
 }
 
 export async function openFromNotification(id: string): Promise<void> {

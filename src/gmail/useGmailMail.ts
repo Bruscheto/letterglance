@@ -11,6 +11,9 @@ import { useRemoteList } from "./useRemoteList.ts";
 import { useSignatures } from "./useSignatures.ts";
 import { useSharedState } from "./useSharedState.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
+import { LocalizedError, describeError } from "../shared/errors.ts";
+import { displayLabel } from "../shared/model.ts";
+import { useI18nFor } from "../i18n/react.tsx";
 import {
   PRIMARY_ID, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
@@ -44,6 +47,9 @@ function mailStatus(configured: boolean, shared: SharedState, signedOut: boolean
 export function useGmailMail(start: PopupStart): MailSource {
   const configured = Boolean(chrome.runtime.getManifest().oauth2?.client_id);
   const shared = useSharedState(start.shared);
+  const i18n = useI18nFor(shared.settings.interfaceLanguage);
+  const liveI18n = useRef(i18n);
+  liveI18n.current = i18n;
   const accounts = shared.accounts;
   const inbox = useInboxes(accounts, configured, start.inboxes);
   const inboxMessages = accounts.flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id })));
@@ -51,7 +57,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     freshMs: STARRED_FRESH_MS, initial: start.starred && { key: STARRED, snapshot: start.starred }, onLoaded: saveStarred,
   });
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
-  const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies);
+  const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies, i18n);
   const glance = useGlance(accounts, inbox.inboxes, start.glance);
   const snoozed = shared.snoozed;
   const liveAccounts = useRef(accounts);
@@ -102,6 +108,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   const onError = inbox.setError;
   const loadStarred = starredList.load;
   const loadSearch = searchList.load;
+  const t = (...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args);
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
     reply: (message: Message, text: string) =>
@@ -115,8 +122,8 @@ export function useGmailMail(start: PopupStart): MailSource {
     async refresh() {
       const { arrived, failed } = await load();
       if (failed) return;
-      notify(!arrived.length ? "No new mail"
-        : arrived.length === 1 ? `New message from ${arrived[0].from.name}` : `${arrived.length} new messages`);
+      notify(!arrived.length ? t("status.noNewMail")
+        : arrived.length === 1 ? t("status.newMessageFrom", { name: arrived[0].from.name }) : t("status.newMessages", { count: arrived.length }));
     },
     retry: () => {
       load();
@@ -143,7 +150,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       if (id === PRIMARY_ID) return;
       await updateShared("accounts", (list) => withoutAccount(list, id));
       await Promise.all([removeInbox(id), removeGlanceCache(id), removeSignature(id), forgetAccountToken(id)]);
-      notify("Account removed");
+      notify(t("status.accountRemoved"));
     },
     updateSettings: (patch: Partial<Settings>) => {
       updateShared("settings", (settings) => ({ ...settings, ...patch }));
@@ -151,13 +158,13 @@ export function useGmailMail(start: PopupStart): MailSource {
     markSender(accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) {
       const previous = currentMark(accountId, sender);
       const name = firstName(sender);
-      const fail = (error: unknown) => onError(error instanceof Error ? error.message : "Gmail could not save that choice.");
+      const fail = (error: unknown) => onError(error instanceof Error ? error : new LocalizedError("errors.choiceNotSaved"));
       mark(accountId, sender, choice, messageId).catch(fail);
       if (!choice) {
-        notify(`${name} follows the usual rules again`);
+        notify(t("status.senderReset", { name }));
         return;
       }
-      remember(choice === "never" ? `${name} moved to others` : `${name} will always show first`,
+      remember(choice === "never" ? t("status.senderNever", { name }) : t("status.senderAlways", { name }),
         () => mark(accountId, sender, previous, messageId));
     },
     markGlanced,
@@ -170,9 +177,9 @@ export function useGmailMail(start: PopupStart): MailSource {
     auth: { choice: shared.signin.choice, error: shared.signin.error },
     offline: inbox.offline,
     refreshing: inbox.refreshing && hasData,
-    error: inbox.error,
+    error: inbox.error === null ? null : describeError(inbox.error, i18n),
     accounts: rows.map(({ account, unread }) => ({
-      ...account, unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok", signature: signatures[account.id],
+      ...account, label: displayLabel(i18n, account.label), unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok", signature: signatures[account.id],
     })),
     messages,
     starred,

@@ -4,7 +4,6 @@
  */
 import { AssistError } from "./types.ts";
 import type { AskInput, AssistMessage, AssistPrefs, AssistProvider, Assistant, Complete } from "./types.ts";
-import { SUMMARY_LANGUAGES } from "../shared/model.ts";
 import type { Message, Paragraph, SummaryDetail, SummaryLanguage } from "../shared/types.ts";
 
 /** Bumped whenever what is sent, or to whom, changes; users then consent again. */
@@ -42,14 +41,6 @@ export const MODELS: Record<AssistProvider, readonly ModelOption[]> = {
 };
 
 export const defaultModel = (provider: AssistProvider): string => MODELS[provider][0].id;
-
-export function consentText(provider: AssistProvider): string {
-  return `When you choose Summarize or Suggest, Letterglance sends that message's sender, subject and text to ${PROVIDER_NAMES[provider]} using your key. Search sends only what you type. Nothing is sent in the background.`;
-}
-
-export function explainText(provider: AssistProvider): string {
-  return `When the popup opens, Letterglance sends the sender, subject and preview of up to ${MAX_ASKS} messages that need you to ${PROVIDER_NAMES[provider]} using your key, and shows one line about what each asks of you.`;
-}
 
 const QUOTE_START = /^On .{4,200} wrote:\s*$/m;
 
@@ -91,9 +82,21 @@ const SUMMARY_DETAIL: Record<SummaryDetail, string> = {
   detailed: "Write up to five short points, one per line, each starting with \"- \".",
 };
 
+/** Language names for the prompt, in English whatever the interface language, so the prompt never changes with it. */
+const PROMPT_LANGUAGE_NAMES: Record<Exclude<SummaryLanguage, "email">, string> = {
+  en: "English",
+  "zh-Hans": "Simplified Chinese",
+  "zh-Hant": "Traditional Chinese",
+  es: "Spanish",
+  fr: "French",
+  de: "German",
+  ja: "Japanese",
+  ko: "Korean",
+};
+
 /** How the language of an answer is chosen: the email's own, or the one the user picked. */
 function languageRule(language: SummaryLanguage): string {
-  const name = SUMMARY_LANGUAGES.find((l) => l.id === language)?.label;
+  const name = language === "email" ? undefined : PROMPT_LANGUAGE_NAMES[language];
   return language === "email" || !name ? "Write in the email's language." : `Write in ${name}, whatever language the email is in.`;
 }
 

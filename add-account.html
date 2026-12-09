@@ -21,6 +21,7 @@
     .secondary:hover:not(:disabled) { background: none; color: #24272c; }
     .more { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e3e5e9; font-size: 13px; }
     #diagnostic { margin-top: 4px; font-size: 13px; }
+    html:not([data-ready]) main { visibility: hidden; }
     @media (prefers-color-scheme: dark) {
       body { background: #1b1c1f; color: #e7e9ec; }
       main { border-color: #303237; background: #222327; }
@@ -34,8 +35,8 @@
 </head>
 <body><main>
   <p class="brand"><img src="/icon.svg" alt="" width="18" height="18"> Letterglance</p>
-  <h1>Add a Gmail account</h1>
-  <p role="status">Choose the Google account to add in the window that opened.</p>
-  <button type="button">Choose account</button>
+  <h1 data-i18n="pages.addTitle">Add a Gmail account</h1>
+  <p role="status" data-i18n="pages.addIntro">Choose the Google account to add in the window that opened.</p>
+  <button type="button" data-i18n="pages.choose">Choose account</button>
 </main></body>
 </html>

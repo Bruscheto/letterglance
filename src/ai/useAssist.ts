@@ -11,6 +11,7 @@ import { clearAssist, keyHint, readAssist, saveAssist } from "./store.ts";
 import { AssistError } from "./types.ts";
 import type { AssistConfig, AssistErrorKind, AssistPrefs, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
 import type { MailSource, Message, Paragraph } from "../shared/types.ts";
+import type { I18n, MessageKey, Translate } from "../i18n/index.ts";
 
 const NOTICE_MS = 4000;
 const ASKS_KEY = "lg:asks";
@@ -66,11 +67,11 @@ export interface Assist {
   ask(messageId: string): string | undefined;
 }
 
-const FAILED: Record<AssistTask, string> = {
-  query: "Couldn't turn that into a search",
-  summary: "Couldn't summarize this message",
-  replies: "Couldn't suggest replies",
-  asks: "Couldn't explain what needs you",
+const FAILED: Record<AssistTask, MessageKey> = {
+  query: "assist.failed.query",
+  summary: "assist.failed.summary",
+  replies: "assist.failed.replies",
+  asks: "assist.failed.asks",
 };
 
 const MAX_DETAIL_CHARS = 140;
@@ -81,15 +82,15 @@ const detail = (message: string): string => {
   return text.length > MAX_DETAIL_CHARS ? text.slice(0, MAX_DETAIL_CHARS - 1) + "…" : text;
 };
 
-function errorText(error: unknown, task: AssistTask, provider: AssistProvider, model: string): string {
+function errorText(t: Translate, error: unknown, task: AssistTask, provider: AssistProvider, model: string): string {
   const name = PROVIDER_NAMES[provider];
   const kind: AssistErrorKind = error instanceof AssistError ? error.kind : "failed";
-  if (kind === "auth") return `${name} didn't accept the API key`;
-  if (kind === "busy") return `${name} is busy or out of credit. Try again later`;
-  if (kind === "offline") return "You're offline";
-  if (kind === "model") return `Your ${name} account can't use ${model}. Choose another model`;
-  if (kind === "request" && error instanceof Error) return `${name}: ${detail(error.message)}`;
-  return FAILED[task];
+  if (kind === "auth") return t("assist.keyRejected", { provider: name });
+  if (kind === "busy") return t("assist.busy", { provider: name });
+  if (kind === "offline") return t("assist.offline");
+  if (kind === "model") return t("assist.modelUnavailable", { provider: name, model });
+  if (kind === "request" && error instanceof Error) return t("assist.providerSaid", { provider: name, detail: detail(error.message) });
+  return t(FAILED[task]);
 }
 
 async function loadCompletion(source: MailSource["source"], config: Pick<AssistConfig, "provider" | "model" | "apiKey">): Promise<Complete> {
@@ -106,7 +107,7 @@ const hostAllowed = (provider: AssistProvider): Promise<boolean> =>
 const dropHost = (provider: AssistProvider): Promise<boolean> =>
   chrome.permissions.remove({ origins: [PROVIDER_HOSTS[provider]] });
 
-export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Assist {
+export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t }: I18n): Assist {
   const live = source === "gmail";
   const [config, setConfig] = useState<AssistConfig | null>(null);
   const [allowed, setAllowed] = useState(!live);
@@ -214,7 +215,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
       if (error instanceof AssistError && error.kind === "auth") setKeyRejected(true);
       const unusable = error instanceof AssistError && (error.kind === "invalid" || error.kind === "refused");
       if (quietInvalid && unusable) clearBusy(busyKey);
-      else show(errorText(error, task, config.provider, config.model));
+      else show(errorText(t, error, task, config.provider, config.model));
       onFailure?.(error instanceof AssistError ? error.kind : "failed");
       return null;
     }
@@ -229,7 +230,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     setSaving(true);
     try {
       if (!(await granted)) {
-        setSetupError(`Assist needs access to ${hostName(provider)}. Allow it when Chrome asks.`);
+        setSetupError(t("assist.needsAccessAllow", { host: hostName(provider) }));
         return false;
       }
       const next: AssistConfig = { provider, model, apiKey: key, consentVersion: CONSENT_VERSION, consentedAt: Date.now() };
@@ -239,15 +240,16 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
       setConfig(next);
       setAllowed(true);
       setKeyRejected(false);
-      show(`Assist is on with ${PROVIDER_NAMES[provider]}`);
+      show(t("assist.on", { provider: PROVIDER_NAMES[provider] }));
       return true;
     } catch (error) {
       console.warn("Letterglance Assist setup failed", error);
       if (live) await dropHost(provider).catch(() => false);
       const generic = !(error instanceof AssistError) || ["refused", "invalid", "failed"].includes(error.kind);
-      const reason = generic
-        ? `Couldn't check the key with ${PROVIDER_NAMES[provider]}${error instanceof Error && error.message ? `: ${detail(error.message)}` : ""}`
-        : errorText(error, "query", provider, model);
+      const reason = !generic ? errorText(t, error, "query", provider, model)
+        : error instanceof Error && error.message
+          ? t("assist.keyCheckFailedBecause", { provider: PROVIDER_NAMES[provider], detail: detail(error.message) })
+          : t("assist.keyCheckFailed", { provider: PROVIDER_NAMES[provider] });
       setSetupError(reason);
       return false;
     } finally {
@@ -262,7 +264,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     granted
       .then(async (ok) => {
         if (!ok) {
-          show(`Assist needs access to ${hostName(config.provider)}`);
+          show(t("assist.needsAccess", { host: hostName(config.provider) }));
           return;
         }
         const next = { ...config, consentVersion: CONSENT_VERSION, consentedAt: Date.now() };
@@ -281,7 +283,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     replies.current.clear();
     forgetAsks();
     assistant.current = null;
-    show("Assist is off and the key is removed");
+    show(t("assist.removed"));
     if (!live) return;
     clearAssist().catch((error: unknown) => console.warn("Letterglance could not remove the Assist key", error));
     if (provider) dropHost(provider).catch(() => false);
@@ -294,19 +296,19 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist model", error));
   }
 
-  const toQuery = (text: string) => run("query", "Turning that into a search…", (assist) => assist.toQuery(text, new Date()));
+  const toQuery = (text: string) => run("query", t("assist.progress.query"), (assist) => assist.toQuery(text, new Date()));
 
   function summarize(message: Message, paragraphs: Paragraph[]) {
     const key = summaryKey(message.id);
     if (summaries[key] || !enabled) return;
     const { input, truncated } = prepareMessage(message, paragraphs);
     setSummaries((all) => ({ ...all, [key]: { state: "loading" } }));
-    void run("summary", "Summarizing…", (assist) => assist.summarize(input, prefs)).then((text) => {
+    void run("summary", t("assist.progress.summary"), (assist) => assist.summarize(input, prefs)).then((text) => {
       setSummaries((all) => {
         const { [key]: _pending, ...rest } = all;
         return text ? { ...rest, [key]: { state: "ready", text } } : rest;
       });
-      if (text && truncated) show("The summary covers the first part of this long message");
+      if (text && truncated) show(t("assist.summaryTruncated"));
     });
   }
 
@@ -314,7 +316,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     const key = repliesKey(message.id);
     const cached = replies.current.get(key);
     if (cached) return cached;
-    const result = await run("replies", "Suggesting replies…", (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input, prefs.instructions));
+    const result = await run("replies", t("assist.progress.replies"), (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input, prefs.instructions));
     if (result) replies.current.set(key, result);
     return result;
   }
@@ -341,7 +343,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Ass
     keys.forEach((key) => inFlight.current.add(key));
     const setup = setupId;
     const failed = (kind: AssistErrorKind) => setMemory((current) => withFailure(current, keys, kind, setup, Date.now()));
-    void run("asks", "Reading what needs you…", (assist) => assist.explainAsks(wanted.map(askInput), language), true, failed).then((lines) => {
+    void run("asks", t("assist.progress.asks"), (assist) => assist.explainAsks(wanted.map(askInput), language), true, failed).then((lines) => {
       keys.forEach((key) => inFlight.current.delete(key));
       if (lines) setMemory((current) => withAnswer(current, keys, lines));
     });

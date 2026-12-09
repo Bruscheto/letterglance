@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   EMPTY_GLANCE, firstName, isSettled, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
 } from "../../src/shared/glance.ts";
+import { ENGLISH } from "../../src/i18n/index.ts";
 import type { GlanceContext, Message } from "../../src/shared/types.ts";
 
 globalThis.chrome = {
@@ -67,15 +68,15 @@ test("the badge leaves out needs-you mail already seen", () => {
 });
 
 test("verdict, others and reason copy", () => {
-  assert.equal(verdictText(0), "Nothing needs you.");
-  assert.equal(verdictText(1), "1 needs you.");
-  assert.equal(verdictText(3), "3 need you.");
-  assert.equal(othersText(1), "1 other can wait");
-  assert.equal(othersText(28), "28 others can wait");
-  assert.equal(reasonText("correspondent", { name: "Dana Okafor", email: "d@x.com" }), "You've written to Dana before");
-  assert.equal(reasonText("always", { name: "Stripe", email: "receipts@stripe.com" }), "You asked to always see Stripe");
-  assert.equal(reasonText("starred", { name: "Sam Lee", email: "s@x.com" }), "You starred Sam's mail before");
-  assert.equal(reasonText("important", { name: "Sam", email: "s@x.com" }), "Gmail marked this important");
+  assert.equal(verdictText(ENGLISH, 0), "Nothing needs you.");
+  assert.equal(verdictText(ENGLISH, 1), "1 needs you.");
+  assert.equal(verdictText(ENGLISH, 3), "3 need you.");
+  assert.equal(othersText(ENGLISH, 1), "1 other can wait");
+  assert.equal(othersText(ENGLISH, 28), "28 others can wait");
+  assert.equal(reasonText(ENGLISH, "correspondent", { name: "Dana Okafor", email: "d@x.com" }), "You've written to Dana before");
+  assert.equal(reasonText(ENGLISH, "always", { name: "Stripe", email: "receipts@stripe.com" }), "You asked to always see Stripe");
+  assert.equal(reasonText(ENGLISH, "starred", { name: "Sam Lee", email: "s@x.com" }), "You starred Sam's mail before");
+  assert.equal(reasonText(ENGLISH, "important", { name: "Sam", email: "s@x.com" }), "Gmail marked this important");
   assert.equal(firstName({ name: "lee@x.com", email: "lee@x.com" }), "lee");
 });
 

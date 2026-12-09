@@ -1,0 +1,14 @@
+{
+  "appDescription": {
+    "message": "Check unread Gmail messages from your browser toolbar.",
+    "description": "The extension's description in the Chrome Web Store and on chrome://extensions."
+  },
+  "actionTitle": {
+    "message": "Open Letterglance",
+    "description": "Tooltip of the toolbar button, before Letterglance sets it in the chosen language."
+  },
+  "openCommand": {
+    "message": "Open Letterglance",
+    "description": "The keyboard shortcut's name on chrome://extensions/shortcuts."
+  }
+}

@@ -5,6 +5,8 @@ import { IconButton, Menu } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
 import { PRIMARY_ID } from "../shared/store.ts";
 import type { Account, AccountView, Capabilities, GlanceContext, Sender } from "../shared/types.ts";
+import { isComposing } from "./hooks.ts";
+import { useI18n } from "../i18n/react.tsx";
 
 function Avatar({ account }: { account: AccountView }) {
   const initial = [...(account.label || account.email || "?")][0].toUpperCase();
@@ -23,14 +25,15 @@ function Toggle({ label, detail, checked, onChange }: { label: string; detail: s
 
 /** Senders the user moved in or out of "needs you", saved as hidden labels in this account's Gmail. */
 function AdjustedSenders({ context, onForget }: { context: GlanceContext | undefined; onForget: (sender: Sender) => void }) {
+  const { t } = useI18n();
   const entries = [
-    ...(context?.always ?? []).map((email) => ({ email, mode: "Always show" })),
-    ...(context?.never ?? []).map((email) => ({ email, mode: "Doesn't need me" })),
+    ...(context?.always ?? []).map((email) => ({ email, mode: t("accounts.alwaysShow") })),
+    ...(context?.never ?? []).map((email) => ({ email, mode: t("row.doesntNeedMe") })),
   ];
   if (!entries.length) return null;
   return (
     <section className="account-section">
-      <h4 className="account-section-title">Adjusted senders</h4>
+      <h4 className="account-section-title">{t("accounts.adjusted")}</h4>
       <ul className="senders">
         {entries.map(({ email, mode }) => (
           <li key={email} className="sender-row">
@@ -38,7 +41,7 @@ function AdjustedSenders({ context, onForget }: { context: GlanceContext | undef
               <span className="sender-email">{email}</span>
               <span className="setting-detail">{mode}</span>
             </span>
-            <button type="button" className="text-btn" onClick={() => onForget({ name: email, email })}>Remove</button>
+            <button type="button" className="text-btn" onClick={() => onForget({ name: email, email })}>{t("accounts.remove")}</button>
           </li>
         ))}
       </ul>
@@ -47,12 +50,13 @@ function AdjustedSenders({ context, onForget }: { context: GlanceContext | undef
 }
 
 function RemoveConfirm({ account, onConfirm, onCancel }: { account: AccountView; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useI18n();
   return (
-    <div className="confirm" role="alertdialog" aria-label={`Remove ${account.label}`}>
-      <p><strong>Remove {account.label}?</strong> Its mail stops showing in Letterglance. Nothing changes in Gmail, and you can add it again later.</p>
+    <div className="confirm" role="alertdialog" aria-label={t("accounts.removeLabel", { account: account.label })}>
+      <p><strong>{t("accounts.removeQuestion", { account: account.label })}</strong> {t("accounts.removeDetail")}</p>
       <div className="confirm-actions">
-        <button type="button" className="danger-btn" onClick={onConfirm}>Remove</button>
-        <button type="button" className="text-btn" onClick={onCancel}>Cancel</button>
+        <button type="button" className="danger-btn" onClick={onConfirm}>{t("accounts.remove")}</button>
+        <button type="button" className="text-btn" onClick={onCancel}>{t("common.cancel")}</button>
       </div>
     </div>
   );
@@ -131,6 +135,8 @@ interface AccountRowProps {
 }
 
 function AccountRow({ account, count, expanded, canRemove, glance, onForgetSender, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [label, setLabel] = useState(account.label);
   const [confirming, setConfirming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -156,12 +162,12 @@ function AccountRow({ account, count, expanded, canRemove, glance, onForgetSende
         <Avatar account={account} />
         <span className="account-names">
           <span className="account-name">{account.label}</span>
-          <span className="setting-detail">{account.email || "Chrome profile account"}</span>
+          <span className="setting-detail">{account.email || t("accounts.profile")}</span>
         </span>
         {signedOut ? (
-          <span className="warn"><WarningCircle size={14} weight="fill" /> Signed out</span>
+          <span className="warn"><WarningCircle size={14} weight="fill" /> {t("accounts.signedOut")}</span>
         ) : (
-          <span className="account-meta">{fullCount(account.unread)} unread</span>
+          <span className="account-meta">{t("tabs.unread", { count: account.unread, n: fullCount(i18n, account.unread) })}</span>
         )}
         <CaretDown size={13} className="caret" />
       </button>
@@ -170,14 +176,15 @@ function AccountRow({ account, count, expanded, canRemove, glance, onForgetSende
         <div className="account-edit-clip">
           <div className="account-edit">
             <section className="account-section">
-              <h4 className="account-section-title">Appearance</h4>
+              <h4 className="account-section-title">{t("settings.appearance")}</h4>
               <div className="account-ident">
-                <input className="account-name-input" aria-label="Account name" value={label} maxLength={24}
-                  onChange={(e) => setLabel(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-                <div className="swatches" role="radiogroup" aria-label="Account color">
+                <input className="account-name-input" aria-label={t("accounts.name")} value={label} maxLength={24}
+                  onChange={(e) => setLabel(e.target.value)} onBlur={commit}
+                  onKeyDown={(e) => e.key === "Enter" && !isComposing(e) && e.currentTarget.blur()} />
+                <div className="swatches" role="radiogroup" aria-label={t("accounts.color")}>
                   {ACCOUNT_COLORS.map((color) => (
                     <button key={color} type="button" role="radio" aria-checked={account.color === color}
-                      aria-label={color} title={color.charAt(0).toUpperCase() + color.slice(1)}
+                      aria-label={t(`color.${color}`)} title={t(`color.${color}`)}
                       className="swatch-pick" data-color={color} onClick={() => onUpdate({ color })}>
                       {account.color === color && <Check size={11} weight="bold" />}
                     </button>
@@ -187,10 +194,10 @@ function AccountRow({ account, count, expanded, canRemove, glance, onForgetSende
             </section>
 
             <section className="account-section">
-              <h4 className="account-section-title">Preferences</h4>
-              <Toggle label="Toolbar badge" detail="Count this account's mail in the toolbar badge"
+              <h4 className="account-section-title">{t("accounts.preferences")}</h4>
+              <Toggle label={t("settings.badge")} detail={t("accounts.badgeDetail")}
                 checked={account.badge} onChange={(badge) => onUpdate({ badge })} />
-              <Toggle label="Notifications" detail="Notify me about new mail in this account"
+              <Toggle label={t("settings.notifications")} detail={t("accounts.notifyDetail")}
                 checked={account.notify} onChange={(notify) => onUpdate({ notify })} />
             </section>
 
@@ -202,32 +209,34 @@ function AccountRow({ account, count, expanded, canRemove, glance, onForgetSende
               ) : (
                 <>
                   {count > 1 ? (
-                    <button type="button" className="reorder-handle" aria-label="Reorder account: drag, or use the arrow keys"
-                      title="Drag to reorder" {...reorder.handle}>
+                    <button type="button" className="reorder-handle" aria-label={t("accounts.reorderLabel")}
+                      title={t("accounts.reorderHint")} {...reorder.handle}>
                       <DotsSixVertical size={16} weight="bold" />
-                      <span>Reorder account</span>
+                      <span>{t("accounts.reorder")}</span>
                     </button>
                   ) : <span />}
                   {hasMenu ? (
                     <span className="menu-anchor account-more">
-                      <IconButton label="More account actions" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+                      <IconButton label={t("accounts.more")} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
                         <DotsThree size={18} weight="bold" />
                       </IconButton>
                       {menuOpen && (
-                        <Menu label={`${account.label} actions`} up onClose={() => setMenuOpen(false)}>
+                        <Menu label={t("row.actions", { name: account.label })} up onClose={() => setMenuOpen(false)}>
                           {signedOut && (
-                            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onReconnect(); }}>Sign in again</button>
+                            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onReconnect(); }}>
+                              {t("accounts.signInAgain")}
+                            </button>
                           )}
                           {canRemove && (
                             <button type="button" role="menuitem" className="menu-danger" onClick={() => { setMenuOpen(false); setConfirming(true); }}>
-                              Remove account…
+                              {t("accounts.removeAccount")}
                             </button>
                           )}
                         </Menu>
                       )}
                     </span>
                   ) : (
-                    <span className="setting-detail">Uses your Chrome sign-in</span>
+                    <span className="setting-detail">{t("accounts.usesChrome")}</span>
                   )}
                 </>
               )}
@@ -252,10 +261,11 @@ interface AccountSettingsProps {
 }
 
 export function AccountSettings({ accounts, capabilities, glance, onForgetSender, onAdd, onUpdate, onMove, onRemove, onReconnect }: AccountSettingsProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="settings-group">
-      <h3 className="settings-title"><Users aria-hidden="true" />Accounts</h3>
+      <h3 className="settings-title"><Users aria-hidden="true" />{t("tabs.accounts")}</h3>
       <ul className="card">
         {accounts.map((account) => (
           <AccountRow key={account.id} account={account} count={accounts.length} expanded={open === account.id}
@@ -273,11 +283,11 @@ export function AccountSettings({ accounts, capabilities, glance, onForgetSender
         <li>
           <button type="button" className="account-summary add" onClick={onAdd}>
             <span className="account-avatar is-add" aria-hidden="true"><Plus size={14} /></span>
-            <span className="setting-label">Add Gmail account</span>
+            <span className="setting-label">{t("tabs.add")}</span>
           </button>
         </li>
       </ul>
-      {accounts.length > 1 && <p className="settings-note">The order here is the order of the tabs and of the 1–9 shortcuts.</p>}
+      {accounts.length > 1 && <p className="settings-note">{t("accounts.orderNote")}</p>}
     </section>
   );
 }

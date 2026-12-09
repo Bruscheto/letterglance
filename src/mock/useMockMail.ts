@@ -4,8 +4,10 @@ import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
 import { MOCK_CORRESPONDENTS, MOCK_SIGNATURES } from "./data.ts";
 import type { MockMessage } from "./data.ts";
 import { firstName, senderKey } from "../shared/glance.ts";
-import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
+import { matchesQuery } from "../shared/model.ts";
+import { ReplyCancelledError } from "../shared/errors.ts";
 import { snoozeTime } from "../shared/time.ts";
+import { createI18n } from "../i18n/index.ts";
 import type { GlanceContext, MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
 
 const LATENCY_MS = 900;
@@ -13,7 +15,6 @@ const LOADING_MS = 1800;
 const SIGNIN_MS = 2600;
 const PICKER_MS = 1200;
 
-const cleared = (count: number, done: string): string => (count > 1 ? `${count} messages ${done.toLowerCase()}` : done);
 
 const toMessage = ({ done, ...m }: MockMessage): Message => ({
   ...m,
@@ -65,8 +66,10 @@ export function useMockMail(scenario: ScenarioId): MailSource {
 
   const actions = useMemo<MailActions>(() => {
     const send = (action: MockAction) => dispatch(action);
+    const i18n = () => createI18n(live.current.settings.interfaceLanguage);
+    const t: ReturnType<typeof i18n>["t"] = (key, params) => i18n().t(key, params);
     const afterPicker = (...steps: MockAction[]) => {
-      send({ type: "toast", label: "Opening Google sign-in…" });
+      send({ type: "toast", label: t("status.openingSignin") });
       later(() => steps.forEach(send), PICKER_MS);
     };
     return {
@@ -87,10 +90,10 @@ export function useMockMail(scenario: ScenarioId): MailSource {
         send({ type: "refresh-start" });
         later(() => send({ type: "online" }));
       },
-      markRead: (ids) => send({ type: "done", ids, kind: "read", label: cleared(ids.length, "Marked as read") }),
-      archive: (ids) => send({ type: "done", ids, kind: "archived", label: cleared(ids.length, "Archived") }),
-      snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: `Snoozed until ${snoozeTime(until)}` }),
-      setStarred: (ids, starred) => send({ type: "star", ids, starred, label: cleared(ids.length, starred ? "Starred" : "Star removed") }),
+      markRead: (ids) => send({ type: "done", ids, kind: "read", label: t("status.markedRead", { count: ids.length }) }),
+      archive: (ids) => send({ type: "done", ids, kind: "archived", label: t("status.archived", { count: ids.length }) }),
+      snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: t("status.snoozedUntil", { time: snoozeTime(i18n(), until) }) }),
+      setStarred: (ids, starred) => send({ type: "star", ids, starred, label: t(starred ? "status.starred" : "status.starRemoved", { count: ids.length }) }),
       reply: () => new Promise<void>((resolve, reject) => {
         const key = nextToastKey();
         const delayMs = live.current.settings.sendDelay * 1000;
@@ -107,7 +110,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
         replies.current.set(key, () => {
           clearTimeout(timer);
           replies.current.delete(key);
-          reject(new Error(REPLY_CANCELLED));
+          reject(new ReplyCancelledError());
         });
         send({ type: "reply-pending", key, holdMs: delayMs });
       }),
@@ -134,19 +137,19 @@ export function useMockMail(scenario: ScenarioId): MailSource {
       dismissToast: () => send({ type: "dismiss-toast" }),
       markSeen: (id) => send({ type: "seen", id }),
       receive: () => send({ type: "receive" }),
-      addAccount: () => afterPicker({ type: "add-account" }, { type: "toast", label: "Account connected" }),
-      reconnect: (id) => afterPicker({ type: "reconnected", id }, { type: "toast", label: "Signed in again" }),
+      addAccount: () => afterPicker({ type: "add-account" }, { type: "toast", label: t("status.accountConnected") }),
+      reconnect: (id) => afterPicker({ type: "reconnected", id }, { type: "toast", label: t("status.signedInAgain") }),
       updateAccount: (id, patch) => send({ type: "update-account", id, patch }),
       moveAccount: (id, delta) => send({ type: "move-account", id, delta }),
       removeAccount(id) {
         send({ type: "remove-account", id });
-        send({ type: "toast", label: "Account removed" });
+        send({ type: "toast", label: t("status.accountRemoved") });
       },
       updateSettings: (patch) => send({ type: "settings", patch }),
       loadMore: async () => 0,
       markSender(accountId, sender, mark) {
         const name = firstName(sender);
-        const label = !mark ? `${name} follows the usual rules again` : mark === "never" ? `${name} moved to others` : `${name} will always show first`;
+        const label = t(!mark ? "status.senderReset" : mark === "never" ? "status.senderNever" : "status.senderAlways", { name });
         send({ type: "mark-sender", accountId, email: senderKey(sender), mark, label });
       },
       markGlanced: (ids) => {
@@ -165,7 +168,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
   return {
     source: "mock",
     status: state.status,
-    auth: { choice: state.authChoice, error: state.authError },
+    auth: { choice: state.authChoice, error: state.authError && createI18n(state.settings.interfaceLanguage).t(state.authError) },
     offline: state.offline,
     refreshing: state.refreshing,
     error: null,

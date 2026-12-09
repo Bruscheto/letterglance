@@ -1,6 +1,9 @@
 /** Adds (or reconnects) a Gmail account other than the Chrome profile account. */
 import { authUrl, parseAuthRedirect, profileEmail, saveGrant, webClientId } from "../gmail/auth.ts";
 import { updateShared, withAddedAccount } from "../shared/store.ts";
+import { LocalizedError, describeError } from "../shared/errors.ts";
+import { localizePage } from "./localize.ts";
+import type { I18n } from "../i18n/index.ts";
 
 const status = document.querySelector<HTMLElement>('[role="status"]')!;
 const button = document.querySelector<HTMLButtonElement>("button")!;
@@ -9,11 +12,12 @@ const hint = new URLSearchParams(location.search).get("email");
 
 const finishSignin = (error: string | null) => updateShared("signin", (s) => ({ ...s, startedAt: 0, error }));
 
-async function chooseAccount(): Promise<void> {
+async function chooseAccount(i18n: I18n): Promise<void> {
+  const { t } = i18n;
   button.disabled = true;
   const clientId = await webClientId().catch(() => null);
   if (!clientId) {
-    status.textContent = "The account picker has not been configured for this build.";
+    status.textContent = t("pages.pickerMissing");
     button.hidden = true;
     return;
   }
@@ -24,21 +28,23 @@ async function chooseAccount(): Promise<void> {
       interactive: true,
     });
     const grant = redirect ? parseAuthRedirect(redirect, state) : null;
-    if (!grant) throw new Error("Gmail access was not granted.");
+    if (!grant) throw new LocalizedError("errors.notGranted");
     const email = await profileEmail(grant.token);
-    if (!email) throw new Error("Could not verify this Gmail account.");
+    if (!email) throw new LocalizedError("errors.notVerified");
     await saveGrant(email, grant);
     await updateShared("accounts", (accounts) => withAddedAccount(accounts, email));
     await finishSignin(null);
-    status.textContent = `${email} is connected. Click the Letterglance icon in the toolbar to see its mail. You can close this tab.`;
+    status.textContent = t("pages.added", { email });
     button.hidden = true;
   } catch (error) {
-    await finishSignin("Google sign-in didn't finish, so that account isn't connected. Choose an account to try again.");
-    status.textContent = `${error instanceof Error ? error.message : String(error)} Try again, and choose Allow when Google asks about Gmail.`;
+    await finishSignin(t("pages.addFailedShared"));
+    status.textContent = t("pages.addFailed", { reason: describeError(error, i18n) });
   } finally {
     button.disabled = false;
   }
 }
 
-button.addEventListener("click", chooseAccount);
-chooseAccount();
+localizePage("pages.addTitle").then((i18n) => {
+  button.addEventListener("click", () => chooseAccount(i18n));
+  return chooseAccount(i18n);
+}).catch((error: unknown) => console.warn("Letterglance could not open the account picker", error));

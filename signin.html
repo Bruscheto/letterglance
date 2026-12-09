@@ -20,6 +20,7 @@
     .secondary { height: auto; padding: 4px 0; background: none; color: #5d636c; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
     .secondary:hover:not(:disabled) { background: none; color: #24272c; }
     .more { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e3e5e9; font-size: 13px; }
+    html:not([data-ready]) main { visibility: hidden; }
     #diagnostic { margin-top: 4px; font-size: 13px; }
     @media (prefers-color-scheme: dark) {
       body { background: #1b1c1f; color: #e7e9ec; }
@@ -34,11 +35,11 @@
 </head>
 <body><main>
   <p class="brand"><img src="/icon.svg" alt="" width="18" height="18"> Letterglance</p>
-  <h1>Connect Gmail</h1>
-  <p role="status">Letterglance needs your OK to show unread mail and mark messages as read. Google will ask you to allow this.</p>
-  <button type="button">Continue with Google</button>
+  <h1 data-i18n="login.title">Connect Gmail</h1>
+  <p role="status" data-i18n="pages.signinIntro">Letterglance needs your OK to show unread mail and mark messages as read. Google will ask you to allow this.</p>
+  <button type="button" data-i18n="pages.continue">Continue with Google</button>
   <div class="more">
-    <p>Already allowed access? <button type="button" id="check" class="secondary">Check Gmail access</button></p>
+    <p><span data-i18n="pages.alreadyAllowed">Already allowed access?</span> <button type="button" id="check" class="secondary" data-i18n="pages.check">Check Gmail access</button></p>
     <p id="diagnostic" role="status"></p>
   </div>
 </main></body>

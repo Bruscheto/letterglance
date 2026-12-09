@@ -4,6 +4,8 @@ import { compactCount, fullCount } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
 import type { AccountView, ListMode, Toast } from "../shared/types.ts";
 import type { AssistNotice } from "../ai/useAssist.ts";
+import { tRich, useI18n } from "../i18n/react.tsx";
+import type { I18n } from "../i18n/index.ts";
 
 const MIN_SEGMENT_PX = 6;
 
@@ -31,27 +33,30 @@ interface AccountTabsProps {
 }
 
 export function AccountTabs({ accounts, filter, total, loading, onFilter, onAdd }: AccountTabsProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   if (accounts.length < 2) return <div className="tabs-rule" />;
   return (
-    <nav className="tabs" aria-label="Accounts">
+    <nav className="tabs" aria-label={t("tabs.accounts")}>
       <div className="tabs-track" role="tablist">
         <button type="button" role="tab" aria-selected={filter === "all"} className="tab" onClick={() => onFilter("all")}
-          title={loading ? undefined : `${fullCount(total)} unread`}>
-          All {!loading && total > 0 && <span className="tab-count">{compactCount(total)}</span>}
+          title={loading ? undefined : t("tabs.unread", { count: total, n: fullCount(i18n, total) })}>
+          {t("tabs.all")} {!loading && total > 0 && <span className="tab-count">{compactCount(i18n, total)}</span>}
         </button>
         {accounts.map((account) => (
           <button key={account.id} type="button" role="tab" aria-selected={filter === account.id} className="tab" onClick={() => onFilter(account.id)}
-            title={loading || account.status === "reconnect" ? undefined : `${fullCount(account.unread)} unread in ${account.label}`}>
+            title={loading || account.status === "reconnect" ? undefined
+              : t("tabs.unreadIn", { count: account.unread, n: fullCount(i18n, account.unread), account: account.label })}>
             <Swatch color={account.color} />
             {account.label}
             {account.status === "reconnect" ? (
-              <WarningCircle size={13} weight="fill" className="tab-warn" aria-label="Needs sign-in" />
+              <WarningCircle size={13} weight="fill" className="tab-warn" aria-label={t("tabs.needsSignin")} />
             ) : (
-              !loading && account.unread > 0 && <span className="tab-count">{compactCount(account.unread)}</span>
+              !loading && account.unread > 0 && <span className="tab-count">{compactCount(i18n, account.unread)}</span>
             )}
           </button>
         ))}
-        <IconButton label="Add Gmail account" className="tab-add" onClick={onAdd}><Plus size={13} /></IconButton>
+        <IconButton label={t("tabs.add")} className="tab-add" onClick={onAdd}><Plus size={13} /></IconButton>
       </div>
       <SortingBar accounts={accounts} filter={filter} />
     </nav>
@@ -69,27 +74,29 @@ interface BannersProps {
 }
 
 export function Banners({ offline, lastChecked, error, reconnect, refreshing, onRetry, onReconnect }: BannersProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   return (
     <>
       {offline && (
         <div className="banner">
           <WifiSlash size={15} />
-          <p>You're offline. Showing mail from {shortTime(lastChecked)}.</p>
-          <button type="button" className="text-btn" disabled={refreshing} onClick={onRetry}>{refreshing ? "Trying…" : "Try again"}</button>
+          <p>{t("banner.offline", { time: shortTime(i18n, lastChecked) })}</p>
+          <button type="button" className="text-btn" disabled={refreshing} onClick={onRetry}>{t(refreshing ? "banner.trying" : "banner.tryAgain")}</button>
         </div>
       )}
       {error && (
         <div className="banner banner-error" role="alert">
           <WarningCircle size={15} />
           <p>{error}</p>
-          <button type="button" className="text-btn" disabled={refreshing} onClick={onRetry}>Retry</button>
+          <button type="button" className="text-btn" disabled={refreshing} onClick={onRetry}>{t("banner.retry")}</button>
         </div>
       )}
       {reconnect.map((account) => (
         <div key={account.id} className="banner banner-warn">
           <Swatch color={account.color} />
-          <p>{account.label} is signed out, so its mail may be out of date.</p>
-          <button type="button" className="text-btn" onClick={() => onReconnect(account.id)}>Sign in</button>
+          <p>{t("banner.signedOut", { account: account.label })}</p>
+          <button type="button" className="text-btn" onClick={() => onReconnect(account.id)}>{t("banner.signIn")}</button>
         </div>
       ))}
     </>
@@ -106,22 +113,25 @@ interface EmptyListProps {
 
 /** People and Starred when they have nothing to show. */
 export function EmptyList({ mode, account, inboxCount, onMode }: EmptyListProps) {
-  const where = account ? ` in ${account.label}` : "";
+  const i18n = useI18n();
+  const { t } = i18n;
   if (mode === "starred") {
     return (
       <div className="empty">
-        <h2>No starred mail{where}</h2>
-        <p>Star a message with <Kbd>*</Kbd> or the star in its view to keep it here, read or not.</p>
+        <h2>{account ? t("empty.starredIn", { account: account.label }) : t("empty.starred")}</h2>
+        <p>{tRich(i18n, "empty.starredHint", { key: <Kbd>*</Kbd> })}</p>
       </div>
     );
   }
   return (
     <div className="empty">
-      <h2>No unread mail from people{where}</h2>
-      <p>{inboxCount ? "Newsletters, receipts and other automated mail are still in Inbox." : "Nothing unread at all."}</p>
+      <h2>{account ? t("empty.peopleIn", { account: account.label }) : t("empty.people")}</h2>
+      <p>{t(inboxCount ? "empty.peopleHint" : "empty.nothing")}</p>
       {inboxCount > 0 && (
         <div className="empty-links">
-          <button type="button" className="tab" onClick={() => onMode("inbox")}>Show Inbox <span className="tab-count">{compactCount(inboxCount)}</span></button>
+          <button type="button" className="tab" onClick={() => onMode("inbox")}>
+            {t("empty.showInbox")} <span className="tab-count">{compactCount(i18n, inboxCount)}</span>
+          </button>
         </div>
       )}
     </div>
@@ -129,10 +139,11 @@ export function EmptyList({ mode, account, inboxCount, onMode }: EmptyListProps)
 }
 
 export function NoMatches({ query, searching }: { query: string; searching: boolean }) {
+  const { t } = useI18n();
   return (
     <div className="empty">
-      <h2>No matches for “{query}”</h2>
-      <p>{searching ? "Searching all of Gmail…" : "Nothing in this list or in Gmail matches. Try fewer or different words."}</p>
+      <h2>{t("empty.noMatches", { query })}</h2>
+      <p>{t(searching ? "empty.searching" : "empty.noMatchesHint")}</p>
     </div>
   );
 }
@@ -145,16 +156,18 @@ interface CaughtUpProps {
 }
 
 export function CaughtUp({ account, accounts, lastChecked, onFilter }: CaughtUpProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const elsewhere = accounts.filter((a) => a.id !== account?.id && a.unread > 0);
   return (
     <div className="empty">
-      <h2>{account ? `No unread mail in ${account.label}` : "No unread mail"}</h2>
-      <p>Checked at {shortTime(lastChecked)}. New mail shows up here and on the toolbar icon.</p>
+      <h2>{account ? t("empty.caughtUpIn", { account: account.label }) : t("empty.caughtUp")}</h2>
+      <p>{t("empty.checkedAt", { time: shortTime(i18n, lastChecked) })}</p>
       {account && elsewhere.length > 0 && (
         <div className="empty-links">
           {elsewhere.map((other) => (
             <button key={other.id} type="button" className="tab" onClick={() => onFilter(other.id)}>
-              <Swatch color={other.color} /> {other.label} <span className="tab-count">{compactCount(other.unread)}</span>
+              <Swatch color={other.color} /> {other.label} <span className="tab-count">{compactCount(i18n, other.unread)}</span>
             </button>
           ))}
         </div>
@@ -195,22 +208,23 @@ interface StatusBarProps {
 
 /** The footer doubles as the status line: last check, confirmations and Undo all appear here. */
 export function StatusBar({ toast, notice, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
+  const { t } = useI18n();
   return (
     <footer className="status" role="status" aria-live="polite">
       {toast ? (
         <p className="status-text is-toast" key={toast.key}>
-          <span>{toast.label}</span>
+          <span title={toast.label}>{toast.label}</span>
           {!toast.info && (
-            <button type="button" className="text-btn" onClick={onUndo}>Undo <Kbd>U</Kbd></button>
+            <button type="button" className="text-btn" onClick={onUndo}>{t("action.undo")} <Kbd>U</Kbd></button>
           )}
         </p>
       ) : notice ? (
-        <p className="status-text is-toast" key={"n" + notice.key}><span>{notice.text}</span></p>
+        <p className="status-text is-toast" key={"n" + notice.key}><span title={notice.text}>{notice.text}</span></p>
       ) : (
         <p className="status-text">{status}</p>
       )}
-      <a href={gmailHref} target="_blank" rel="noreferrer" className="status-link">Open Gmail</a>
-      <IconButton label="Keyboard shortcuts" shortcut="?" className="status-btn" onClick={onShortcuts}><Question size={15} /></IconButton>
+      <a href={gmailHref} target="_blank" rel="noreferrer" className="status-link">{t("status.openGmail")}</a>
+      <IconButton label={t("shortcuts.title")} shortcut="?" className="status-btn" onClick={onShortcuts}><Question size={15} /></IconButton>
       {toast && !toast.info && <span className="status-timer" key={"t" + toast.key} />}
     </footer>
   );
@@ -224,9 +238,9 @@ interface StatusInput {
   now: number;
 }
 
-export function statusText({ loading, refreshing, offline, lastChecked, now }: StatusInput): string {
-  if (loading) return "Checking your inbox…";
-  if (refreshing) return "Checking for new mail…";
-  if (offline) return "Offline";
-  return `Checked ${relativeTime(lastChecked, now)}`;
+export function statusText(i18n: I18n, { loading, refreshing, offline, lastChecked, now }: StatusInput): string {
+  if (loading) return i18n.t("status.loading");
+  if (refreshing) return i18n.t("status.refreshing");
+  if (offline) return i18n.t("status.offline");
+  return i18n.t("status.checked", { time: relativeTime(i18n, lastChecked, now) });
 }

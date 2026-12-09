@@ -1,0 +1,11 @@
+{
+  "appDescription": {
+    "message": "在浏览器工具栏中查看 Gmail 未读邮件。"
+  },
+  "actionTitle": {
+    "message": "打开 Letterglance"
+  },
+  "openCommand": {
+    "message": "打开 Letterglance"
+  }
+}

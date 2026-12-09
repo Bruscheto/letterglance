@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { RECONNECT_MESSAGE } from "./auth.ts";
+import { ReconnectError } from "../shared/errors.ts";
 import { knownKey, loadList } from "./client.ts";
 import type { ListQuery, LoadedMessage } from "./client.ts";
 import type { ListSnapshot } from "../shared/store.ts";
@@ -22,13 +22,11 @@ interface RemoteListOptions {
   onLoaded?: (key: string, snapshot: ListSnapshot) => void;
 }
 
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
-
 /**
  * Mail outside the unread inbox (Starred, search results) from every account, newest first. Each key's last answer
  * shows at once while a newer one loads; asking for another key cancels the requests still running for the last.
  */
-export function useRemoteList(accounts: Account[], inbox: Message[], onError: (message: string) => void, options: RemoteListOptions): RemoteList {
+export function useRemoteList(accounts: Account[], inbox: Message[], onError: (error: unknown) => void, options: RemoteListOptions): RemoteList {
   const { initial } = options;
   const [key, setKey] = useState<string | null>(initial?.key ?? null);
   const [messages, setMessages] = useState<LoadedMessage[] | null>((initial?.snapshot.messages as LoadedMessage[] | undefined) ?? null);
@@ -61,7 +59,7 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (m
       if (controller.signal.aborted) return;
       running.current = null;
       const failure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-      if (failure && navigator.onLine && errorMessage(failure.reason) !== RECONNECT_MESSAGE) live.current.onError(errorMessage(failure.reason));
+      if (failure && navigator.onLine && !(failure.reason instanceof ReconnectError)) live.current.onError(failure.reason);
       const loaded = results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).sort((a, b) => b.receivedAt - a.receivedAt);
       loaded.forEach((m) => seen.current.set(knownKey(m.accountId, m.id), m));
       const snapshot = { messages: loaded, updated: Date.now() };

@@ -7,6 +7,7 @@ import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
 import type { MailSource } from "../shared/types.ts";
 import type { Assist } from "../ai/useAssist.ts";
+import { useI18n } from "../i18n/react.tsx";
 
 interface InboxViewProps {
   mail: MailSource;
@@ -19,6 +20,7 @@ const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion:
 
 export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
   const { status, accounts, settings, capabilities, actions } = mail;
+  const { t } = useI18n();
   const [scrolled, setScrolled] = useState(false);
   const [asking, setAsking] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -113,7 +115,7 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
         {scrolled && freshCount > 0 && (
           <div className="new-pill-wrap">
             <button type="button" className="new-pill" onClick={scrollToTop}>
-              <ArrowUp size={12} weight="bold" /> {freshCount === 1 ? "1 new message" : `${freshCount} new messages`}
+              <ArrowUp size={12} weight="bold" /> {t("status.newMessages", { count: freshCount })}
             </button>
           </div>
         )}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
+import { matchesQuery } from "../shared/model.ts";
+import { ReplyCancelledError } from "../shared/errors.ts";
 import { EMPTY_GLANCE, isSettled, needsYou } from "../shared/glance.ts";
 import type { GlanceReason } from "../shared/glance.ts";
 import type { AccountView, ListMode, MailSource, Message } from "../shared/types.ts";
@@ -23,11 +24,8 @@ export interface PeekPosition {
 export const PEEK_MENU = "peek";
 export const SELECTION_MENU = "selection";
 
-export const LIST_MODES: readonly { id: ListMode; label: string }[] = [
-  { id: "inbox", label: "Inbox" },
-  { id: "people", label: "People" },
-  { id: "starred", label: "Starred" },
-];
+/** Labels are "list.<id>" in the dictionary. */
+export const LIST_MODES: readonly { id: ListMode }[] = [{ id: "inbox" }, { id: "people" }, { id: "starred" }];
 
 /** The inbox split by the glance: what needs the user first, everything else folded under one row. */
 export interface GlanceSplit {
@@ -238,7 +236,7 @@ export function useInboxNavigation(mail: MailSource) {
     actions.reply(message, text).catch((error: unknown) => {
       setDrafts((prev) => ({ ...prev, [message.id]: text }));
       const current = viewRef.current;
-      if (error instanceof Error && error.message === REPLY_CANCELLED && current.name === "peek" && current.id === message.id) setReplyOpen(true);
+      if (error instanceof ReplyCancelledError && current.name === "peek" && current.id === message.id) setReplyOpen(true);
     });
   }
 

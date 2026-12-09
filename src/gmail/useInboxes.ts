@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
-import { RECONNECT_MESSAGE } from "./auth.ts";
+import { ChromeSigninError, ReconnectError } from "../shared/errors.ts";
 import { PRIMARY_ID, readInbox, readKnown, updateShared, withPrimaryEmail, writeInbox, writeKnown } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
@@ -18,9 +18,8 @@ export interface LoadResult {
   failed: number;
 }
 
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : "Something went wrong. Please try again.");
-const needsReconnect = (error: unknown): boolean => errorMessage(error) === RECONNECT_MESSAGE;
-const needsChromeSignin = (error: unknown): boolean => /^Chrome sign-in/.test(errorMessage(error));
+const needsReconnect = (error: unknown): boolean => error instanceof ReconnectError;
+const needsChromeSignin = (error: unknown): boolean => error instanceof ChromeSigninError;
 
 const isFresh = (snapshot: InboxSnapshot | null | undefined): boolean => Boolean(snapshot && Date.now() - snapshot.updated < FRESH_MS);
 
@@ -37,7 +36,8 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
   const [signedOut, setSignedOut] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [refreshing, setRefreshing] = useState(() => enabled && accounts.some((a) => !isFresh(initial[a.id])));
-  const [error, setError] = useState<string | null>(null);
+  /** The last failure, described in the interface language when shown. */
+  const [error, setError] = useState<unknown>(null);
   const [freshIds, setFreshIds] = useState<string[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   /** How many unread to list per account; grows as the user scrolls, so a refresh keeps older mail in view. */
@@ -79,7 +79,7 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
       setSignedOut(Boolean(primaryFailure && needsChromeSignin(primaryFailure.reason) && !live.current.inboxes[PRIMARY_ID]));
     }
     const other = failures.find((f) => !(f.account.id !== PRIMARY_ID && needsReconnect(f.reason)));
-    if (other && navigator.onLine) setError(errorMessage(other.reason));
+    if (other && navigator.onLine) setError(other.reason);
 
     if (loaded.length) {
       await updateShared("signin", (s) => ({ ...s, startedAt: 0, error: null }));
@@ -101,7 +101,7 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
     const results = await Promise.allSettled(ids.map((id) => loadAccount(id)));
     setLoadingMore(false);
     const failure = results.find((r) => r.status === "rejected");
-    if (failure && navigator.onLine && !needsReconnect(failure.reason)) setError(errorMessage(failure.reason));
+    if (failure && navigator.onLine && !needsReconnect(failure.reason)) setError(failure.reason);
     return results.reduce((sum, r, i) => sum + (r.status === "fulfilled" ? Math.max(0, r.value.snapshot.messages.length - before[ids[i]]) : 0), 0);
   }, [loadAccount]);
 

@@ -2,9 +2,10 @@
   "manifest_version": 3,
   "name": "Letterglance",
   "version": "0.1.0",
-  "description": "Check unread Gmail messages from your browser toolbar.",
+  "description": "__MSG_appDescription__",
+  "default_locale": "en",
   "action": {
-    "default_title": "Open Letterglance",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "index.html",
     "default_icon": {
       "16": "icons/icon-16.png",
@@ -18,7 +19,7 @@
         "default": "Alt+Shift+G",
         "mac": "Alt+Shift+G"
       },
-      "description": "Open Letterglance"
+      "description": "__MSG_openCommand__"
     }
   },
   "permissions": [
