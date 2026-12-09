@@ -113,7 +113,18 @@ export interface Settings {
   quietHours: boolean;
   quietFrom: number;
   quietTo: number;
+  /** Seconds a reply waits so Undo can stop it; 0 sends at once. */
+  sendDelay: SendDelay;
+  summaryLanguage: SummaryLanguage;
+  summaryDetail: SummaryDetail;
+  /** The user's own words added to summary and reply-suggestion prompts. */
+  assistInstructions: string;
 }
+
+export type SendDelay = 0 | 5 | 10 | 20 | 30;
+/** "email": the language the email is written in. */
+export type SummaryLanguage = "email" | "en" | "zh-Hans" | "zh-Hant" | "es" | "fr" | "de" | "ja" | "ko";
+export type SummaryDetail = "brief" | "detailed";
 
 export type SnoozeOptionId = "later" | "tomorrow" | "weekend" | "next-week";
 
@@ -130,6 +141,8 @@ export interface Toast {
   label: string;
   /** Info toasts confirm something; the rest offer Undo. */
   info?: boolean;
+  /** How long an Undo toast stays, when it must outlast the usual time (a long Undo send window). */
+  holdMs?: number;
 }
 
 export type MailStatus = "unconfigured" | "onboarding" | "connecting" | "loading" | "ready";

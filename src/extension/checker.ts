@@ -217,6 +217,16 @@ export async function wakeSnoozed(messageId: string): Promise<void> {
   await checkMail();
 }
 
+/** A reply the user sent could not be sent. Shown even in quiet hours: it reports the user's own action. */
+export async function notifyUnsent(accountId: string, threadId: string | undefined, to: string): Promise<void> {
+  const { accounts } = await readShared();
+  const account = accounts.find((a) => a.id === accountId);
+  await chrome.notifications.create(notificationId("msg", accountId, "", threadId), {
+    type: "basic", iconUrl: ICON, priority: 2, title: to ? `Your reply to ${to} wasn't sent` : "Your reply wasn't sent",
+    message: "It's in Drafts in Gmail.", contextMessage: account?.label,
+  });
+}
+
 export async function openFromNotification(id: string): Promise<void> {
   const { kind, accountId, threadId } = parseNotificationId(id);
   const { accounts } = await readShared();

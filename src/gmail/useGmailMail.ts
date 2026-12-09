@@ -54,6 +54,8 @@ export function useGmailMail(start: PopupStart): MailSource {
   const snoozed = shared.snoozed;
   const liveAccounts = useRef(accounts);
   liveAccounts.current = accounts;
+  const sendDelay = useRef(shared.settings.sendDelay);
+  sendDelay.current = shared.settings.sendDelay;
 
   const accountIds = new Set(accounts.map((a) => a.id));
   const decorate = (m: Message): Message => ({
@@ -98,7 +100,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
     reply: (message: Message, text: string) =>
-      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
+      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "", sendDelay.current),
     loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
     search: (query: string) => {
       const trimmed = query.trim();

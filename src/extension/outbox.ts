@@ -1,0 +1,57 @@
+/** Sends replies when their Undo window ends, whether or not the popup is still open. */
+import { GmailError, sendDraft } from "../gmail/client.ts";
+import { REPLY_FAILED, REPLY_SENT, listPending, takePending } from "../shared/outbox.ts";
+import type { PendingSend } from "../shared/outbox.ts";
+import { notifyUnsent } from "./checker.ts";
+
+export const OUTBOX_ALARM = "outbox";
+const NOT_FOUND = 404;
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+const tell = (type: string, draftId: string): void => {
+  chrome.runtime.sendMessage({ type, draftId }).catch(() => {});
+};
+
+/**
+ * Chrome can stop the worker inside a window, taking its timers with it; the alarm wakes it to send what is due.
+ * Alarms fire no sooner than 30 seconds out, so the timer is the usual path and the alarm only a fallback.
+ */
+async function armAlarm(): Promise<void> {
+  const [next] = await listPending();
+  if (next) await chrome.alarms.create(OUTBOX_ALARM, { when: next.dueAt });
+  else await chrome.alarms.clear(OUTBOX_ALARM);
+}
+
+async function send(entry: PendingSend): Promise<void> {
+  try {
+    await sendDraft(entry.draftId, entry.accountId);
+    tell(REPLY_SENT, entry.draftId);
+  } catch (error) {
+    // Undo deleted the draft in the moment the window ended: nothing was meant to be sent.
+    if (error instanceof GmailError && error.status === NOT_FOUND) return;
+    console.warn("Letterglance could not send a reply", error);
+    tell(REPLY_FAILED, entry.draftId);
+    await notifyUnsent(entry.accountId, entry.threadId, entry.to);
+  }
+}
+
+async function sendWhenDue(draftId: string): Promise<void> {
+  timers.delete(draftId);
+  const entry = await takePending(draftId);
+  if (entry) await send(entry);
+  await armAlarm();
+}
+
+/** Times every waiting reply; anything already due goes now. Safe to call on every worker start, alarm and message. */
+export async function runOutbox(): Promise<void> {
+  const pending = await listPending();
+  const now = Date.now();
+  for (const entry of pending) {
+    if (timers.has(entry.draftId)) continue;
+    timers.set(entry.draftId, setTimeout(() => {
+      sendWhenDue(entry.draftId).catch((error: unknown) => console.warn("Letterglance could not send a reply", error));
+    }, Math.max(0, entry.dueAt - now)));
+  }
+  await armAlarm();
+}

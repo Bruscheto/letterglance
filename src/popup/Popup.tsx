@@ -34,7 +34,8 @@ export function Popup({ mail }: { mail: MailSource }) {
     else playMailSound(settings.mailSound);
   }, [mail.freshIds, mail.messages, mail.source, settings, accounts]);
   const nav = useInboxNavigation(mail);
-  const assist = useAssist(mail.source);
+  const assist = useAssist(mail.source,
+    { language: settings.summaryLanguage, detail: settings.summaryDetail, instructions: settings.assistInstructions });
   const now = useNow();
   useInboxShortcuts(mail, nav);
   useToastTimeout(toast, actions.dismissToast, UNDO_MS, NOTICE_MS);

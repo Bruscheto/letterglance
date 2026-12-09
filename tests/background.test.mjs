@@ -38,6 +38,9 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { "gra
   env.onLookup = null;
   env.offline = false;
   env.chimes = 0;
+  env.sentDrafts = [];
+  env.draftStatus = 200; // what drafts/send answers
+  env.told = []; // messages the worker sent to extension pages
 }
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
@@ -53,6 +56,11 @@ globalThis.fetch = async (url, options = {}) => {
   if (path === "profile") return ok({ emailAddress: token === "primary" ? "me@gmail.com" : token });
   if (path === "labels/INBOX") return ok({ messagesUnread: inbox.length, messagesTotal: inbox.length + 20 });
   if (env.forbidMessages && path.startsWith("messages")) return { ok: false, status: 403, json: async () => ({}) };
+  if (path === "drafts/send") {
+    if (env.draftStatus !== 200) return { ok: false, status: env.draftStatus, json: async () => ({}), text: async () => "" };
+    env.sentDrafts.push({ id: JSON.parse(options.body).id, token });
+    return ok({ id: "sent" });
+  }
   if (path === "settings/sendAs") return ok({ sendAs: [{ sendAsEmail: ownAddress(token) }] });
   if (path === "labels" && options.method === "POST") {
     const label = { id: "L" + (env.labels.length + 1), name: JSON.parse(options.body).name };
@@ -114,7 +122,10 @@ globalThis.chrome = {
   runtime: {
     getURL: (path) => "chrome-extension://ext/" + path,
     sendMessage: async (message) => {
-      if (message.type !== "play-mail-sound") return undefined;
+      if (message.type !== "play-mail-sound") {
+        env.told.push(message);
+        return undefined;
+      }
       env.chimes += 1;
       return true;
     },
@@ -122,7 +133,8 @@ globalThis.chrome = {
   },
   storage: {
     session: {
-      get: async (key) => (key in env.session ? { [key]: structuredClone(env.session[key]) } : {}),
+      get: async (key) => (key === null ? structuredClone(env.session)
+        : key in env.session ? { [key]: structuredClone(env.session[key]) } : {}),
       set: async (patch) => Object.assign(env.session, structuredClone(patch)),
       remove: async (key) => delete env.session[key],
     },
@@ -152,6 +164,8 @@ globalThis.chrome = {
 const { checkMail, chimeFor, markReadFromNotification, wakeSnoozed } = await import("../src/extension/checker.ts");
 const { addSnooze } = await import("../src/shared/store.ts");
 const { setSenderMark } = await import("../src/gmail/glance.ts");
+const { runOutbox } = await import("../src/extension/outbox.ts");
+const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
 
 const ACCOUNTS = [
   { id: "primary", label: "Personal", email: "me@gmail.com", badge: true, notify: true },
@@ -464,4 +478,63 @@ test("mail the open popup already chimed for notifies silently, and one check ch
   await checkMail();
   assert.equal(env.chimes, 1, "Ana was chimed for by the popup; Sam shares the chime just played");
   assert.deepEqual(env.notifications.map((n) => [n.title, n.silent]), [["Ana", true], ["Sam", true]]);
+});
+
+// ---- Replies waiting out their Undo window ----------------------------------
+const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+const waiting = (draftId, dueIn, accountId = "work@co.com") =>
+  ({ draftId, accountId, threadId: "t9", to: "Priya", dueAt: Date.now() + dueIn });
+
+test("a reply whose window ended while the worker was stopped is sent as soon as it starts", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  await addPending(waiting("d1", -5_000));
+  await runOutbox();
+  await settle();
+  assert.deepEqual(env.sentDrafts, [{ id: "d1", token: "work@co.com" }]);
+  assert.deepEqual(env.told, [{ type: "reply-sent", draftId: "d1" }], "an open popup hears that it went");
+  assert.deepEqual(await listPending(), []);
+  assert.equal(env.alarms.outbox, undefined, "nothing left to wake for");
+});
+
+test("a reply waits for its window, with an alarm in case the worker stops", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  const entry = waiting("d2", 60);
+  await addPending(entry);
+  await runOutbox();
+  await runOutbox();
+  assert.deepEqual(env.sentDrafts, [], "not before the window ends");
+  assert.equal(env.alarms.outbox.when, entry.dueAt);
+  await settle(120);
+  assert.deepEqual(env.sentDrafts.map((d) => d.id), ["d2"], "sent once, however often the worker is woken");
+});
+
+test("Undo inside the window means nothing is sent", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  await addPending(waiting("d3", 30));
+  await runOutbox();
+  assert.equal((await takePending("d3"))?.draftId, "d3");
+  assert.equal(await takePending("d3"), null, "a second Undo finds nothing");
+  await settle(80);
+  assert.deepEqual(env.sentDrafts, []);
+  assert.deepEqual(env.notifications, []);
+});
+
+test("a failed send leaves the draft and says so; a draft Undo already deleted stays quiet", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS, "lg:settings": { notify: "off", quietHours: true, quietFrom: 0, quietTo: 23 } } });
+  env.draftStatus = 500;
+  await addPending(waiting("d4", -1));
+  await runOutbox();
+  await settle();
+  assert.equal(env.notifications.length, 1, "shown even with notifications off: it is about the user's own reply");
+  assert.equal(env.notifications[0].title, "Your reply to Priya wasn't sent");
+  assert.match(env.notifications[0].id, /^msg\|work@co.com\|\|t9$/, "clicking it opens the thread");
+  assert.deepEqual(env.told, [{ type: "reply-failed", draftId: "d4" }]);
+
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  env.draftStatus = 404;
+  await addPending(waiting("d5", -1));
+  await runOutbox();
+  await settle();
+  assert.deepEqual(env.notifications, []);
+  assert.deepEqual(env.told, []);
 });

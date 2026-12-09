@@ -6,10 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EMPTY_MEMORY, isPaused, parseMemory, pickToExplain, withAnswer, withFailure } from "./explain.ts";
 import type { ExplainMemory } from "./explain.ts";
-import { CONSENT_VERSION, PROVIDER_HOSTS, PROVIDER_NAMES, askInput, makeAssistant, prepareMessage } from "./prompts.ts";
+import { CONSENT_VERSION, PROVIDER_HOSTS, PROVIDER_NAMES, askInput, instructionsTag, makeAssistant, prepareMessage } from "./prompts.ts";
 import { clearAssist, keyHint, readAssist, saveAssist } from "./store.ts";
 import { AssistError } from "./types.ts";
-import type { AssistConfig, AssistErrorKind, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
+import type { AssistConfig, AssistErrorKind, AssistPrefs, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
 import type { MailSource, Message, Paragraph } from "../shared/types.ts";
 
 const NOTICE_MS = 4000;
@@ -106,7 +106,7 @@ const hostAllowed = (provider: AssistProvider): Promise<boolean> =>
 const dropHost = (provider: AssistProvider): Promise<boolean> =>
   chrome.permissions.remove({ origins: [PROVIDER_HOSTS[provider]] });
 
-export function useAssist(source: MailSource["source"]): Assist {
+export function useAssist(source: MailSource["source"], prefs: AssistPrefs): Assist {
   const live = source === "gmail";
   const [config, setConfig] = useState<AssistConfig | null>(null);
   const [allowed, setAllowed] = useState(!live);
@@ -181,7 +181,12 @@ export function useAssist(source: MailSource["source"]): Assist {
   const clearBusy = (key: number) => setNotice((current) => (current?.key === key ? null : current));
 
   const enabled = Boolean(config && allowed && config.consentVersion === CONSENT_VERSION);
-  const cacheKey = (id: string): string => (config ? `${config.provider}:${config.model}:${id}` : id);
+  // Results depend on the options they were made with, so a changed option asks again instead of reusing them.
+  const setupKey = config ? `${config.provider}:${config.model}` : "";
+  const tag = instructionsTag(prefs.instructions);
+  const summaryKey = (id: string): string => `${setupKey}:${prefs.language}:${prefs.detail}:${tag}:${id}`;
+  const repliesKey = (id: string): string => `${setupKey}:${tag}:${id}`;
+  const askKey = (id: string): string => `${setupKey}:${prefs.language}:${id}`;
 
   async function current(): Promise<Assistant> {
     if (!config) throw new AssistError("failed");
@@ -292,11 +297,11 @@ export function useAssist(source: MailSource["source"]): Assist {
   const toQuery = (text: string) => run("query", "Turning that into a search…", (assist) => assist.toQuery(text, new Date()));
 
   function summarize(message: Message, paragraphs: Paragraph[]) {
-    const key = cacheKey(message.id);
+    const key = summaryKey(message.id);
     if (summaries[key] || !enabled) return;
     const { input, truncated } = prepareMessage(message, paragraphs);
     setSummaries((all) => ({ ...all, [key]: { state: "loading" } }));
-    void run("summary", "Summarizing…", (assist) => assist.summarize(input)).then((text) => {
+    void run("summary", "Summarizing…", (assist) => assist.summarize(input, prefs)).then((text) => {
       setSummaries((all) => {
         const { [key]: _pending, ...rest } = all;
         return text ? { ...rest, [key]: { state: "ready", text } } : rest;
@@ -306,10 +311,10 @@ export function useAssist(source: MailSource["source"]): Assist {
   }
 
   async function suggestReplies(message: Message, paragraphs: Paragraph[]): Promise<string[] | null> {
-    const key = cacheKey(message.id);
+    const key = repliesKey(message.id);
     const cached = replies.current.get(key);
     if (cached) return cached;
-    const result = await run("replies", "Suggesting replies…", (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input));
+    const result = await run("replies", "Suggesting replies…", (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input, prefs.instructions));
     if (result) replies.current.set(key, result);
     return result;
   }
@@ -329,13 +334,14 @@ export function useAssist(source: MailSource["source"]): Assist {
 
   function explainAsks(messages: Message[]) {
     if (!explainReady) return;
-    const wanted = pickToExplain(messages, cacheKey, memory, inFlight.current, setupId, Date.now());
+    const wanted = pickToExplain(messages, askKey, memory, inFlight.current, setupId, Date.now());
     if (!wanted.length) return;
-    const keys = wanted.map((m) => cacheKey(m.id));
+    const keys = wanted.map((m) => askKey(m.id));
+    const { language } = prefs;
     keys.forEach((key) => inFlight.current.add(key));
     const setup = setupId;
     const failed = (kind: AssistErrorKind) => setMemory((current) => withFailure(current, keys, kind, setup, Date.now()));
-    void run("asks", "Reading what needs you…", (assist) => assist.explainAsks(wanted.map(askInput)), true, failed).then((lines) => {
+    void run("asks", "Reading what needs you…", (assist) => assist.explainAsks(wanted.map(askInput), language), true, failed).then((lines) => {
       keys.forEach((key) => inFlight.current.delete(key));
       if (lines) setMemory((current) => withAnswer(current, keys, lines));
     });
@@ -354,13 +360,13 @@ export function useAssist(source: MailSource["source"]): Assist {
     remove,
     setModel,
     toQuery,
-    summary: (id) => summaries[cacheKey(id)],
+    summary: (id) => summaries[summaryKey(id)],
     summarize,
     suggestReplies,
     explainOn,
     explainReady,
     setExplain,
     explainAsks,
-    ask: (id) => memory.lines[cacheKey(id)],
+    ask: (id) => memory.lines[askKey(id)],
   };
 }

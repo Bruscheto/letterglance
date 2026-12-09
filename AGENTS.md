@@ -26,3 +26,6 @@ Keep the popup minimal, modern, gentle, and quiet, with restrained account color
 - New mail should be easy to notice with a short chime and a brief visual shake in the popup. Respect reduced motion.
 - On new mail, the toolbar mark rocks slightly once. Prefer a short, natural-sounding cue. Settings offers Yaru, Ocean, and Oxygen mail sounds. Oxygen is the default. Selecting a sound previews it.
 - In Settings, pair simple monochrome section icons with visible control labels and group related notification controls in one card.
+- Settings (Dec 2026, user's choice): everyday options stay at the top level; one folded "Advanced" group at the end holds Undo send, the Assist model, summary detail and additional instructions. Summary language stays in the Assist card. Spec: `openspec/changes/add-send-delay-and-summary-options/`.
+- Undo send defaults to 5 seconds (Off, 5, 10, 20, 30). A waiting reply is a Gmail draft that the background worker sends, so closing the popup never loses it; Undo deletes the draft.
+- Additional instructions are added to the built-in Assist prompts, never replace them, and never reach the glance's "what it asks" lines or search.

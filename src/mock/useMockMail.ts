@@ -4,7 +4,7 @@ import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
 import { MOCK_CORRESPONDENTS } from "./data.ts";
 import type { MockMessage } from "./data.ts";
 import { firstName, senderKey } from "../shared/glance.ts";
-import { REPLY_CANCELLED, SEND_DELAY_MS, matchesQuery } from "../shared/model.ts";
+import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
 import type { GlanceContext, MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
 
@@ -93,17 +93,23 @@ export function useMockMail(scenario: ScenarioId): MailSource {
       setStarred: (ids, starred) => send({ type: "star", ids, starred, label: cleared(ids.length, starred ? "Starred" : "Star removed") }),
       reply: () => new Promise<void>((resolve, reject) => {
         const key = nextToastKey();
+        const delayMs = live.current.settings.sendDelay * 1000;
+        if (!delayMs) {
+          send({ type: "reply-sent", key });
+          resolve();
+          return;
+        }
         const timer = setTimeout(() => {
           replies.current.delete(key);
           send({ type: "reply-sent", key });
           resolve();
-        }, SEND_DELAY_MS);
+        }, delayMs);
         replies.current.set(key, () => {
           clearTimeout(timer);
           replies.current.delete(key);
           reject(new Error(REPLY_CANCELLED));
         });
-        send({ type: "reply-pending", key });
+        send({ type: "reply-pending", key, holdMs: delayMs });
       }),
       loadStarred: () => {},
       search(query) {

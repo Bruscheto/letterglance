@@ -64,7 +64,7 @@ export type MockAction =
   | { type: "online" }
   | { type: "done"; ids: string[]; kind: DoneKind; label: string }
   | { type: "star"; ids: string[]; starred: boolean; label: string }
-  | { type: "reply-pending"; key: number }
+  | { type: "reply-pending"; key: number; holdMs: number }
   | { type: "reply-sent"; key: number }
   | { type: "undo" }
   | { type: "dismiss-toast" }
@@ -183,7 +183,7 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, messages, history: [...state.history, entry], toast: entry };
     }
     case "reply-pending": {
-      const entry: HistoryEntry = { key: action.key, ids: [], label: "Sending reply…", reply: true };
+      const entry: HistoryEntry = { key: action.key, ids: [], label: "Sending reply…", reply: true, holdMs: action.holdMs };
       return { ...state, history: [...state.history, entry], toast: entry };
     }
     case "reply-sent":

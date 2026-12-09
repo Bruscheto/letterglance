@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { ArrowLeft, Bell, BookOpen, CaretDown, CircleHalf, Hash, SpeakerHigh } from "@phosphor-icons/react";
 import { IconButton, Segmented } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
+import { AdvancedSettings } from "./AdvancedSettings.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
 import { PROVIDER_NAMES } from "../ai/prompts.ts";
 import type { Assist } from "../ai/useAssist.ts";
@@ -154,7 +155,7 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
           </div>
         </section>
 
-        <AssistSettings assist={assist} />
+        <AssistSettings assist={assist} language={settings.summaryLanguage} onLanguage={(summaryLanguage) => onChange({ summaryLanguage })} />
 
         <section className="settings-group">
           <h3 className="settings-title"><CircleHalf aria-hidden="true" />Appearance</h3>
@@ -168,6 +169,8 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
               options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
           </div>
         </section>
+
+        <AdvancedSettings settings={settings} assist={assist} onChange={onChange} />
 
         <p className="privacy">Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.
           {assist.view && (assist.explainOn

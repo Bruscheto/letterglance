@@ -74,7 +74,8 @@ test("starring sample mail can be undone, and a pending reply's undo changes no 
   const undone = reducer(starred, { type: "undo" });
   assert.equal(undone.messages.find((m) => m.id === target.id)?.starred, false);
 
-  const pending = reducer(undone, { type: "reply-pending", key: 99 });
+  const pending = reducer(undone, { type: "reply-pending", key: 99, holdMs: 20_000 });
+  assert.equal(pending.toast?.holdMs, 20_000, "a long window keeps its Undo toast up");
   assert.equal(pending.toast?.label, "Sending reply…");
   const cancelled = reducer(pending, { type: "undo" });
   assert.deepEqual(cancelled.messages, undone.messages);

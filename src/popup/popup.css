@@ -483,7 +483,7 @@
 .peek-note { display: inline-flex; align-items: center; flex: 1; gap: 6px; padding-left: 4px; color: var(--ink-3); }
 .peek-summary { max-width: 62ch; margin-bottom: 14px; padding: 8px 12px; border-left: 2px solid var(--line); }
 .peek-summary-label { color: var(--ink-3); font-size: var(--text-xs); font-weight: var(--weight-strong); }
-.peek-summary-text { margin-top: 2px; color: var(--ink-2); font-size: var(--text-md); line-height: 1.55; }
+.peek-summary-text { margin-top: 2px; color: var(--ink-2); font-size: var(--text-md); line-height: 1.55; white-space: pre-line; }
 .peek-summary[aria-busy="true"] .peek-summary-text { color: var(--ink-3); }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
 .suggestion {
@@ -507,6 +507,20 @@
 .settings-title, .sound-label { display: flex; align-items: center; gap: 7px; }
 .settings-title svg { width: 15px; height: 15px; flex: none; }
 .settings-title { padding: 14px 4px 6px; color: var(--ink-2); font-size: var(--text-xs); font-weight: var(--weight-strong); }
+.advanced-title { padding: 10px 0 2px; }
+.advanced-toggle {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: var(--weight-strong);
+}
+.advanced-toggle > span { display: flex; align-items: center; gap: 7px; }
+.advanced-toggle > span svg { width: 15px; height: 15px; flex: none; }
+.advanced-toggle:hover { color: var(--ink); }
+.advanced-toggle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.advanced-caret { color: var(--ink-3); transition: transform 160ms ease; }
+.advanced-toggle.is-open .advanced-caret { transform: rotate(180deg); }
+#advanced-settings > .card + .card { margin-top: 8px; }
+.field.textarea { height: auto; min-height: 76px; padding: 6px 8px; resize: vertical; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .advanced-caret { transition: none; } }
 .card { list-style: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .card > li + li { border-top: 1px solid var(--line); }
 .card-pad { display: grid; gap: 8px; padding: 10px; }

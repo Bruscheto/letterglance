@@ -105,9 +105,11 @@ below plainly in the submission.
 > them clear them. It reads the sender, subject, preview and, when the user opens a message, the message text,
 > to display them. It changes labels only on the user's request: removing UNREAD to mark a message as read,
 > removing INBOX to archive it and adding or removing STARRED, plus the reverse for Undo. It sends a message only
-> when the user writes a reply in the extension and sends it. gmail.readonly and gmail.metadata cannot change
-> labels or send, so they cannot mark mail as read, archive it or reply, which is the extension's core function.
-> gmail.modify is the narrowest single scope that allows all of this. Letterglance never deletes mail.
+> when the user writes a reply in the extension and sends it: the reply is saved as a draft in the user's Gmail
+> for its Undo window (5 seconds by default) and then sent, and Undo deletes that draft. gmail.readonly and
+> gmail.metadata cannot change labels, draft or send, so they cannot mark mail as read, archive it or reply,
+> which is the extension's core function. gmail.modify is the narrowest single scope that allows all of this.
+> Letterglance never deletes mail, apart from the draft of a reply the user undoes.
 
 **Data handling** (security questions):
 
@@ -120,7 +122,8 @@ below plainly in the submission.
 > own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks
 > Summarize or Suggest replies on a message, that one message's sender, subject and text are sent directly
 > from the browser to the chosen provider's API (api.openai.com or api.anthropic.com) under the user's own key.
-> Search's Ask button sends only the words the user typed. A separate, opt-in switch, Explain what needs me,
+> Search's Ask button sends only the words the user typed. Optional additional instructions the user writes in
+> Settings are sent with summaries and reply suggestions only. A separate, opt-in switch, Explain what needs me,
 > sends the sender, subject and Gmail snippet (never the body) of up to five messages that need the user when
 > they open the popup, and shows one line about each. Nothing is sent in the background, summaries and
 > suggestions are kept only while the popup is open, explanations stay in chrome.storage.session (memory) until

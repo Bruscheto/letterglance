@@ -3,6 +3,8 @@ import { dropStoredMailContent, snoozedIdFromAlarm, touchesShared } from "../sha
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
 import { CHECK_REQUEST, MAIL_ARRIVED } from "./messages.ts";
+import { OUTBOX_ALARM, runOutbox } from "./outbox.ts";
+import { OUTBOX_WAKE } from "../shared/outbox.ts";
 
 const CHECK_ALARM = "check";
 const CHECK_EVERY_MINUTES = 1;
@@ -33,7 +35,17 @@ const checkOnStart = (): void => {
 chrome.runtime.onInstalled.addListener(checkOnStart);
 chrome.runtime.onStartup.addListener(checkOnStart);
 
+// Replies whose Undo window ended while the worker was stopped go out as soon as it starts again.
+const sendWaitingReplies = (): void => {
+  runOutbox().catch(warn("send waiting replies"));
+};
+sendWaitingReplies();
+
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === OUTBOX_ALARM) {
+    sendWaitingReplies();
+    return;
+  }
   if (alarm.name === CHECK_ALARM) {
     checkMail();
     return;
@@ -54,6 +66,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((message: unknown) => {
   const { type, ids, sound } = (message ?? {}) as { type?: string; ids?: unknown; sound?: Settings["mailSound"] };
   if (type === "nudge-toolbar") void nudgeToolbarIcon();
+  if (type === OUTBOX_WAKE) sendWaitingReplies();
   if (type === CHECK_REQUEST.type) checkMail();
   if (type === MAIL_ARRIVED && Array.isArray(ids) && sound) void chimeFor(ids.filter((id): id is string => typeof id === "string"), sound);
 });

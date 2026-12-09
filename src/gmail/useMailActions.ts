@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { changeArchived, changeRead, changeStarred, loadBody, sendReply } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, sendReply } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
-import { REPLY_CANCELLED, SEND_DELAY_MS } from "../shared/model.ts";
+import { REPLY_CANCELLED } from "../shared/model.ts";
+import { OUTBOX_WAKE, REPLY_FAILED, REPLY_SENT, addPending, listPending, takePending } from "../shared/outbox.ts";
+import type { PendingSend } from "../shared/outbox.ts";
 import { addSnooze, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
 import { snoozeTime } from "../shared/time.ts";
@@ -42,6 +44,21 @@ const without = <T,>(record: Record<string, T>, ids: string[]): Record<string, T
 
 let toastKey = 0;
 
+/** The "Sending reply…" toast stays a little past the window, until the worker says the reply went. */
+const SENT_GRACE_MS = 3000;
+const SECOND = 1000;
+
+/** A reply waiting in the worker's outbox, and what the popup does when the worker reports on it. */
+interface Waiter {
+  entry: HistoryEntry;
+  sent: () => void;
+  failed: () => void;
+}
+
+const wakeOutbox = (): void => {
+  chrome.runtime.sendMessage({ type: OUTBOX_WAKE }).catch(() => {});
+};
+
 /**
  * Mark read, archive, snooze and star with optimistic updates and one-step undo. Mail leaves the list at once and
  * comes back if Gmail refuses the change. `others` holds mail loaded outside the inbox (Starred, search results).
@@ -56,6 +73,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
   const requests = useRef(new Map<string, Promise<MessageBody>>());
   const live = useRef({ inboxes, others, onError });
   live.current = { inboxes, others, onError };
+  const waiters = useRef(new Map<string, Waiter>());
 
   // Once Gmail no longer lists a cleared message, it no longer needs hiding.
   useEffect(() => {
@@ -105,6 +123,45 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
       }
     }
 
+    /**
+     * Shows "Sending reply…" with Undo for a reply in the outbox and listens for the worker's report. Undo takes the
+     * reply out of the outbox first; if the worker already took it, it is too late and the footer says so.
+     */
+    function watch(pending: Pick<PendingSend, "draftId" | "accountId">, holdMs: number, onSent: () => void,
+      onFailed: (error: Error) => void, onCancelled: () => void) {
+      const settle = () => {
+        waiters.current.delete(pending.draftId);
+        drop(entry);
+      };
+      const cancel = () => {
+        takePending(pending.draftId).then((taken) => {
+          settle();
+          if (taken) {
+            onCancelled();
+            return;
+          }
+          setToast({ key: ++toastKey, label: "Too late to undo. The reply was sent.", info: true });
+        }).catch((error: unknown) => live.current.onError(errorMessage(error)));
+      };
+      const entry: HistoryEntry = { key: ++toastKey, label: "Sending reply…", kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
+      waiters.current.set(pending.draftId, {
+        entry,
+        sent() {
+          settle();
+          setToast((current) => (current === entry || !current ? { key: ++toastKey, label: "Reply sent", info: true } : current));
+          onSent();
+        },
+        failed() {
+          settle();
+          setToast((current) => (current === entry ? null : current));
+          const error = new Error("Your reply wasn't sent. It's in Drafts in Gmail.");
+          live.current.onError(error.message);
+          onFailed(error);
+        },
+      });
+      push(entry);
+    }
+
     /** Keeps the body for the next time the popup opens, alongside bodies of mail still listed (inbox, Starred, search). */
     function saveBody(id: string, body: MessageBody) {
       const inbox = Object.values(live.current.inboxes).flatMap((snapshot) => snapshot?.messages.map((m) => m.id) ?? []);
@@ -121,26 +178,37 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
       snooze: (ids: string[], until: number) => apply(ids, "snoozed", `Snoozed until ${snoozeTime(until)}`, (m) => addSnooze(m, until)),
       setStarred: (ids: string[], starred: boolean) => apply(ids, starred ? "starred" : "unstarred",
         plural(ids.length, starred ? "Starred" : "Star removed"), (m) => changeStarred(m.id, starred, m.accountId)),
-      reply(message: Message, text: string, from: string): Promise<void> {
+      /**
+       * With a window, the reply waits as a Gmail draft that the worker sends when the window ends, so closing the
+       * popup never loses it. Undo deletes the draft. Without one, it is sent at once.
+       */
+      async reply(message: Message, text: string, from: string, delaySeconds: number): Promise<void> {
+        if (!delaySeconds) {
+          try {
+            await sendReply(message, text, from);
+          } catch (error) {
+            live.current.onError(errorMessage(error));
+            throw error;
+          }
+          setToast({ key: ++toastKey, label: "Reply sent", info: true });
+          return;
+        }
+        let draftId: string;
+        try {
+          draftId = await createReplyDraft(message, text, from);
+          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name,
+            dueAt: Date.now() + delaySeconds * SECOND });
+        } catch (error) {
+          live.current.onError(errorMessage(error));
+          throw error;
+        }
+        wakeOutbox();
         return new Promise((resolve, reject) => {
-          const cancel = () => {
-            clearTimeout(timer);
+          const pending = { draftId, accountId: message.accountId };
+          watch(pending, delaySeconds * SECOND, resolve, (error) => reject(error), () => {
+            deleteDraft(draftId, message.accountId).catch((error: unknown) => live.current.onError(errorMessage(error)));
             reject(new Error(REPLY_CANCELLED));
-          };
-          const entry: HistoryEntry = { key: ++toastKey, label: "Sending reply…", kind: "reply", targets: [], cancel };
-          const timer = setTimeout(async () => {
-            drop(entry);
-            setToast((current) => (current === entry ? null : current));
-            try {
-              await sendReply(message, text, from);
-              setToast({ key: ++toastKey, label: "Reply sent", info: true });
-              resolve();
-            } catch (error) {
-              live.current.onError(errorMessage(error));
-              reject(error);
-            }
-          }, SEND_DELAY_MS);
-          push(entry);
+          });
         });
       },
       async undo() {
@@ -164,6 +232,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           live.current.onError(errorMessage(error));
         }
       },
+      resume(pending: PendingSend) {
+        watch(pending, Math.max(0, pending.dueAt - Date.now()), () => {}, () => {},
+          () => setToast({ key: ++toastKey, label: "Not sent. The reply is in Drafts in Gmail.", info: true }));
+      },
       notify: (label: string) => setToast({ key: ++toastKey, label, info: true }),
       /** Shows a confirmation whose Undo runs `revert`. */
       remember: (label: string, revert: () => Promise<unknown>) => push({ key: ++toastKey, label, kind: "other", targets: [], revert }),
@@ -186,6 +258,30 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
       },
     };
   }, []);
+
+  // The worker reports when a waiting reply went out or failed.
+  useEffect(() => {
+    const listener = (message: unknown) => {
+      const { type, draftId } = (message ?? {}) as { type?: string; draftId?: string };
+      const waiter = typeof draftId === "string" ? waiters.current.get(draftId) : undefined;
+      if (type === REPLY_SENT) waiter?.sent();
+      if (type === REPLY_FAILED) waiter?.failed();
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    return () => chrome.runtime.onMessage.removeListener(listener);
+  }, []);
+
+  // A reply sent before the popup last closed may still be waiting: offer its Undo again. Its text is no longer
+  // here, so Undo leaves it in Gmail's Drafts instead of deleting it.
+  useEffect(() => {
+    listPending().then((pending) => {
+      for (const entry of pending) {
+        if (waiters.current.has(entry.draftId)) continue;
+        actions.resume(entry);
+      }
+      if (pending.length) wakeOutbox();
+    }).catch((error: unknown) => console.warn("Letterglance could not read waiting replies", error));
+  }, [actions]);
 
   return { hidden, stars, toast, bodies, actions };
 }

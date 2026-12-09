@@ -4,6 +4,8 @@ import { Segmented } from "./ui.tsx";
 import { MODELS, PROVIDER_NAMES, consentText, defaultModel, explainText } from "../ai/prompts.ts";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
 import type { AssistProvider } from "../ai/types.ts";
+import { SUMMARY_LANGUAGES } from "../shared/model.ts";
+import type { SummaryLanguage } from "../shared/types.ts";
 
 type Choice = "off" | AssistProvider;
 
@@ -44,7 +46,7 @@ interface ModelSelectProps {
   onChange: (model: string) => void;
 }
 
-function ModelSelect({ provider, value, onChange }: ModelSelectProps) {
+export function ModelSelect({ provider, value, onChange }: ModelSelectProps) {
   const known = MODELS[provider].some((m) => m.id === value);
   return (
     <select className="field select" aria-label="Model" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -92,7 +94,15 @@ function SetupCard({ assist }: { assist: Assist }) {
   );
 }
 
-function SavedCard({ assist, view }: { assist: Assist; view: AssistView }) {
+interface SavedCardProps {
+  assist: Assist;
+  view: AssistView;
+  language: SummaryLanguage;
+  onLanguage: (language: SummaryLanguage) => void;
+}
+
+/** The model, summary detail and additional instructions sit in Advanced; language is the choice most people want. */
+function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
   return (
     <div className="card card-pad">
       <div className="assist-head">
@@ -100,8 +110,11 @@ function SavedCard({ assist, view }: { assist: Assist; view: AssistView }) {
         <span className="setting-detail">Key ending in {view.keyHint}</span>
       </div>
       {assist.keyRejected && <p className="setting-detail">{PROVIDER_NAMES[view.provider]} didn't accept this key. Remove it and add a new one.</p>}
-      <p className="field-label">Model</p>
-      <ModelSelect provider={view.provider} value={view.model} onChange={assist.setModel} />
+      <p className="field-label">Summary language</p>
+      <select className="field select" aria-label="Summary language" value={language} onChange={(e) => onLanguage(e.target.value as SummaryLanguage)}>
+        {SUMMARY_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+      </select>
+      <p className="setting-detail">For summaries and the line about what a message asks. Suggested replies stay in the email's language.</p>
       <p className="setting-detail">{consentText(view.provider)}</p>
       {!assist.needsConsent && (
         <label className="setting assist-explain">
@@ -120,12 +133,18 @@ function SavedCard({ assist, view }: { assist: Assist; view: AssistView }) {
   );
 }
 
+interface AssistSettingsProps {
+  assist: Assist;
+  language: SummaryLanguage;
+  onLanguage: (language: SummaryLanguage) => void;
+}
+
 /** Off until the user chooses a provider, pastes their key and agrees to what is sent. */
-export function AssistSettings({ assist }: { assist: Assist }) {
+export function AssistSettings({ assist, language, onLanguage }: AssistSettingsProps) {
   return (
     <section className="settings-group">
       <h3 className="settings-title"><Sparkle aria-hidden="true" />Assist</h3>
-      {assist.view ? <SavedCard assist={assist} view={assist.view} /> : <SetupCard assist={assist} />}
+      {assist.view ? <SavedCard assist={assist} view={assist.view} language={language} onLanguage={onLanguage} /> : <SetupCard assist={assist} />}
     </section>
   );
 }

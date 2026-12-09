@@ -46,10 +46,11 @@ export function useNow(interval = 30_000): number {
 }
 
 /** Dismisses a toast after a delay; Undo toasts stay longer than confirmations. */
-export function useToastTimeout(toast: { key: number; info?: boolean } | null, dismiss: () => void, undoMs: number, noticeMs: number): void {
+export function useToastTimeout(toast: { key: number; info?: boolean; holdMs?: number } | null, dismiss: () => void, undoMs: number,
+  noticeMs: number): void {
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = setTimeout(dismiss, toast.info ? noticeMs : undoMs);
+    const timer = setTimeout(dismiss, toast.info ? noticeMs : Math.max(undoMs, toast.holdMs ?? 0));
     return () => clearTimeout(timer);
   }, [toast, dismiss, undoMs, noticeMs]);
 }

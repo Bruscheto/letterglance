@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SIZES, compactCount, defaultLabel, fullCount, gmailUrl, sizeStyle, snoozeOptions, stepSize } from "../../src/shared/model.ts";
+import {
+  DEFAULT_SETTINGS, MAX_INSTRUCTIONS_CHARS, SIZES, cleanInstructions, compactCount, defaultLabel, fullCount, gmailUrl, sizeStyle, snoozeOptions,
+  stepSize, withSettingsDefaults,
+} from "../../src/shared/model.ts";
 import { badgeCount, badgeText } from "../../src/shared/badge.ts";
 import { groupLabel, shortTime } from "../../src/shared/time.ts";
 
@@ -66,4 +69,23 @@ test("large unread counts stay short in tabs and exact in the header, never roun
   assert.deepEqual([0, 42, 999, 1000, 2787, 6563, 9999, 12_480, 999_999, 1_250_000].map(compactCount),
     ["0", "42", "999", "1k", "2.7k", "6.5k", "9.9k", "12k", "999k", "1.2M"]);
   assert.equal(fullCount(6563), "6,563");
+});
+
+test("stored settings fall back to defaults for values this version does not know", () => {
+  assert.deepEqual(withSettingsDefaults(undefined), DEFAULT_SETTINGS);
+  assert.equal(DEFAULT_SETTINGS.sendDelay, 5);
+  const odd = withSettingsDefaults({ sendDelay: 7, summaryLanguage: "xx", summaryDetail: "long", assistInstructions: 42, theme: "dark" });
+  assert.equal(odd.sendDelay, 5);
+  assert.equal(odd.summaryLanguage, "email");
+  assert.equal(odd.summaryDetail, "brief");
+  assert.equal(odd.assistInstructions, "");
+  assert.equal(odd.theme, "dark", "known settings are kept");
+  const chosen = withSettingsDefaults({ sendDelay: 0, summaryLanguage: "zh-Hant", summaryDetail: "detailed" });
+  assert.deepEqual([chosen.sendDelay, chosen.summaryLanguage, chosen.summaryDetail], [0, "zh-Hant", "detailed"]);
+});
+
+test("instructions are trimmed, keep line breaks, lose control characters and stop at the limit", () => {
+  assert.equal(cleanInstructions("  Lead with amounts.\r\nBe brief.\u0007  "), "Lead with amounts.\nBe brief.");
+  assert.equal(cleanInstructions("x".repeat(600)).length, MAX_INSTRUCTIONS_CHARS);
+  assert.equal(withSettingsDefaults({ assistInstructions: "y".repeat(600) }).assistInstructions.length, MAX_INSTRUCTIONS_CHARS);
 });

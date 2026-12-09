@@ -9,7 +9,7 @@
  *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
  *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
  */
-import { ACCOUNT_COLORS, DEFAULT_SETTINGS, defaultLabel } from "./model.ts";
+import { ACCOUNT_COLORS, defaultLabel, withSettingsDefaults } from "./model.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings, SigninChoice } from "./types.ts";
 
 /** Only ids and the wake time: the reminder fetches the sender and subject from Gmail when it fires. */
@@ -84,7 +84,7 @@ function withDefaults(field: StoredField, value: unknown): StoredState[StoredFie
     case "accounts":
       return Array.isArray(value) && value.length ? (value as Account[]) : [primaryAccount()];
     case "settings":
-      return { ...DEFAULT_SETTINGS, ...(value as Partial<Settings> | undefined) };
+      return withSettingsDefaults(value);
     case "signin":
       return { ...DEFAULT_SIGNIN, ...(value as Partial<SigninState> | undefined) };
     default:
@@ -338,7 +338,7 @@ export async function migrateLegacyStorage(storage: Storage = localStorage): Pro
   if (!(await chrome.storage.local.get(MIGRATED_KEY))[MIGRATED_KEY]) {
     await saveShared({
       accounts: legacyAccounts(storage),
-      settings: { ...DEFAULT_SETTINGS, ...parseLegacy<Partial<Settings>>(storage, "settings") },
+      settings: withSettingsDefaults(parseLegacy<Partial<Settings>>(storage, "settings")),
     });
     await chrome.storage.local.set({ [MIGRATED_KEY]: true });
   }

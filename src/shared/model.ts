@@ -1,4 +1,6 @@
-import type { Account, AccountColor, Message, Settings, SizeId, SnoozeOption, SnoozeOptionId } from "./types.ts";
+import type {
+  Account, AccountColor, Message, SendDelay, Settings, SizeId, SnoozeOption, SnoozeOptionId, SummaryDetail, SummaryLanguage,
+} from "./types.ts";
 
 export const ACCOUNT_COLORS: readonly AccountColor[] = ["blue", "green", "amber", "violet"];
 
@@ -13,11 +15,49 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: false,
   quietFrom: 22,
   quietTo: 7,
+  sendDelay: 5,
+  summaryLanguage: "email",
+  summaryDetail: "brief",
+  assistInstructions: "",
 };
 
 export const REPLY_CANCELLED = "Reply cancelled";
-/** How long a reply waits before it is sent, so Undo can still stop it. */
-export const SEND_DELAY_MS = 5000;
+export const SEND_DELAYS: readonly SendDelay[] = [0, 5, 10, 20, 30];
+
+export const SUMMARY_LANGUAGES: readonly { id: SummaryLanguage; label: string }[] = [
+  { id: "email", label: "Same as the email" },
+  { id: "en", label: "English" },
+  { id: "zh-Hans", label: "Simplified Chinese" },
+  { id: "zh-Hant", label: "Traditional Chinese" },
+  { id: "es", label: "Spanish" },
+  { id: "fr", label: "French" },
+  { id: "de", label: "German" },
+  { id: "ja", label: "Japanese" },
+  { id: "ko", label: "Korean" },
+];
+const SUMMARY_DETAILS: readonly SummaryDetail[] = ["brief", "detailed"];
+
+export const MAX_INSTRUCTIONS_CHARS = 500;
+
+/** Trimmed, without control characters other than line breaks, and at most MAX_INSTRUCTIONS_CHARS long. */
+export function cleanInstructions(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, "").trim().slice(0, MAX_INSTRUCTIONS_CHARS);
+}
+
+const oneOf = <T,>(allowed: readonly T[], value: unknown, fallback: T): T => (allowed.includes(value as T) ? value as T : fallback);
+
+/** Stored settings over the defaults; values this version does not know fall back to their default. */
+export function withSettingsDefaults(value: unknown): Settings {
+  const stored = typeof value === "object" && value !== null ? value as Partial<Settings> : {};
+  const merged = { ...DEFAULT_SETTINGS, ...stored };
+  return {
+    ...merged,
+    sendDelay: oneOf(SEND_DELAYS, merged.sendDelay, DEFAULT_SETTINGS.sendDelay),
+    summaryLanguage: oneOf(SUMMARY_LANGUAGES.map((l) => l.id), merged.summaryLanguage, DEFAULT_SETTINGS.summaryLanguage),
+    summaryDetail: oneOf(SUMMARY_DETAILS, merged.summaryDetail, DEFAULT_SETTINGS.summaryDetail),
+    assistInstructions: typeof merged.assistInstructions === "string" ? cleanInstructions(merged.assistInstructions) : "",
+  };
+}
 
 /** True inside the quiet window; a window that crosses midnight (22 to 7) wraps. Equal hours mean no window. */
 export function inQuietHours(settings: Pick<Settings, "quietHours" | "quietFrom" | "quietTo">, now = new Date()): boolean {

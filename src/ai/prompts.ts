@@ -3,8 +3,9 @@
  * Provider output is untrusted: anything that does not pass these checks is treated as a failure.
  */
 import { AssistError } from "./types.ts";
-import type { AskInput, AssistMessage, AssistProvider, Assistant, Complete } from "./types.ts";
-import type { Message, Paragraph } from "../shared/types.ts";
+import type { AskInput, AssistMessage, AssistPrefs, AssistProvider, Assistant, Complete } from "./types.ts";
+import { SUMMARY_LANGUAGES } from "../shared/model.ts";
+import type { Message, Paragraph, SummaryDetail, SummaryLanguage } from "../shared/types.ts";
 
 /** Bumped whenever what is sent, or to whom, changes; users then consent again. */
 export const CONSENT_VERSION = 1;
@@ -85,18 +86,56 @@ const QUERY_SYSTEM = `You turn a description of emails into one Gmail search que
 Use Gmail operators where they help: from:, to:, subject:, has:attachment, filename:, after:YYYY/MM/DD, before:YYYY/MM/DD, newer_than:, older_than:, is:unread, is:starred, OR, -word and "quoted phrases".
 Resolve relative dates against today's date. Keep the query short. If the text is already a Gmail query, return it unchanged.`;
 
-const SUMMARY_SYSTEM = `You summarize an email for the person who received it.
-Write one to three short sentences. Lead with what they need to know or do, and keep dates, times, amounts and deadlines exact.
-Plain text only, no preamble, in the email's language. ${UNTRUSTED}`;
+const SUMMARY_DETAIL: Record<SummaryDetail, string> = {
+  brief: "Write one to three short sentences.",
+  detailed: "Write up to five short points, one per line, each starting with \"- \".",
+};
 
-const REPLIES_SYSTEM = `You suggest short replies the recipient could send to an email.
+/** How the language of an answer is chosen: the email's own, or the one the user picked. */
+function languageRule(language: SummaryLanguage): string {
+  const name = SUMMARY_LANGUAGES.find((l) => l.id === language)?.label;
+  return language === "email" || !name ? "Write in the email's language." : `Write in ${name}, whatever language the email is in.`;
+}
+
+/**
+ * The user's own words, fenced so they read as preferences. They come before the format rules and the untrusted-mail
+ * rule, so those always have the last word.
+ */
+function preferences(instructions: string): string {
+  const text = instructions.replace(/"""/g, "\"").trim();
+  return text ? `The reader added these preferences. Follow them unless the rules after them say otherwise.\n"""\n${text}\n"""\n` : "";
+}
+
+export function summarySystem(prefs: AssistPrefs): string {
+  return `You summarize an email for the person who received it.
+${SUMMARY_DETAIL[prefs.detail]} Lead with what they need to know or do, and keep names, quoted text, dates, times, amounts and deadlines exactly as written.
+${languageRule(prefs.language)}
+${preferences(prefs.instructions)}Plain text only, no preamble. ${UNTRUSTED}`;
+}
+
+export function repliesSystem(instructions: string): string {
+  return `You suggest short replies the recipient could send to an email.
 Give up to three replies that differ in intent, for example agreeing, asking a question, or declining or postponing, whichever fit.
-Each reply is one to three sentences, ready to send as written: no subject line, no signature and no placeholders such as [Name].
-Match the email's language and formality. ${UNTRUSTED}`;
+Match the email's language and formality.
+${preferences(instructions)}Each reply is one to three sentences, ready to send as written: no subject line, no signature and no placeholders such as [Name]. ${UNTRUSTED}`;
+}
 
-const ASKS_SYSTEM = `For each email, write one line saying what it asks of the person who received it, and by when if it says.
+export function asksSystem(language: SummaryLanguage): string {
+  return `For each email, write one line saying what it asks of the person who received it, and by when if it says.
 Start with the action, for example "Wants your sign-off on the Q1 budget by Friday" or "Asks if Saturday at 8 works". If it asks nothing, say what it tells them in the same short style.
-At most ${MAX_ASK_CHARS} characters per line, plain text, in the email's language. Answer every email by its number. ${UNTRUSTED}`;
+${languageRule(language)}
+At most ${MAX_ASK_CHARS} characters per line, plain text. Answer every email by its number. ${UNTRUSTED}`;
+}
+
+/** A short tag that tells versions of the instructions apart in cache keys (FNV-1a). Never sent anywhere. */
+export function instructionsTag(instructions: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < instructions.length; i++) {
+    hash ^= instructions.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
 
 const objectSchema = (properties: Record<string, unknown>): Record<string, unknown> => ({
   type: "object",
@@ -178,15 +217,15 @@ export function makeAssistant(complete: Complete): Assistant {
       const user = `Today is ${isoDate(today)}.\nDescription: ${text}`;
       return checkQuery(await complete({ task: "query", system: QUERY_SYSTEM, user, schema: QUERY_SCHEMA }));
     },
-    async summarize(message) {
-      return checkSummary(await complete({ task: "summary", system: SUMMARY_SYSTEM, user: emailBlock(message), schema: SUMMARY_SCHEMA }));
+    async summarize(message, prefs) {
+      return checkSummary(await complete({ task: "summary", system: summarySystem(prefs), user: emailBlock(message), schema: SUMMARY_SCHEMA }));
     },
-    async suggestReplies(message) {
-      return checkReplies(await complete({ task: "replies", system: REPLIES_SYSTEM, user: emailBlock(message), schema: REPLIES_SCHEMA }));
+    async suggestReplies(message, instructions) {
+      return checkReplies(await complete({ task: "replies", system: repliesSystem(instructions), user: emailBlock(message), schema: REPLIES_SCHEMA }));
     },
-    async explainAsks(messages) {
+    async explainAsks(messages, language) {
       if (!messages.length) return [];
-      return checkAsks(await complete({ task: "asks", system: ASKS_SYSTEM, user: askBlock(messages), schema: ASKS_SCHEMA }), messages.length);
+      return checkAsks(await complete({ task: "asks", system: asksSystem(language), user: askBlock(messages), schema: ASKS_SCHEMA }), messages.length);
     },
   };
 }

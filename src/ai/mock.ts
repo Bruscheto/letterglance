@@ -23,10 +23,13 @@ function sampleAsks(user: string): { asks: { n: number; ask: string }[] } {
   return { asks: previews.map((preview, i) => ({ n: i + 1, ask: firstSentence(preview).slice(0, 120) })) };
 }
 
-function answer({ task, user }: CompletionRequest): unknown {
+function answer({ task, system, user }: CompletionRequest): unknown {
   if (task === "query") return { query: description(user).trim() };
   if (task === "asks") return sampleAsks(user);
   if (task === "replies") return { replies: SAMPLE_REPLIES };
+  if (system.includes("up to five short points")) {
+    return { summary: `- A sample detailed summary of “${subjectOf(user)}”.\n- With your own key, the provider you chose writes these points.\n- Dates and amounts stay exact.` };
+  }
   return { summary: `A sample summary of “${subjectOf(user)}”. With your own key, the provider you chose writes this from the message.` };
 }
 

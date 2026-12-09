@@ -319,3 +319,20 @@ export function sendReply(message: Message, text: string, from: string): Promise
   const raw = encodeBase64Url(replyMime(message, text, from));
   return gmail("messages/send", { method: "POST", body: JSON.stringify({ raw, threadId: message.threadId }) }, message.accountId);
 }
+
+/** Saves the reply as a draft in its thread, so it waits in Gmail rather than in the popup. Resolves to the draft id. */
+export async function createReplyDraft(message: Message, text: string, from: string): Promise<string> {
+  const raw = encodeBase64Url(replyMime(message, text, from));
+  const draft = await gmail<{ id?: string }>("drafts", { method: "POST", body: JSON.stringify({ message: { raw, threadId: message.threadId } }) },
+    message.accountId);
+  if (!draft?.id) throw new Error("Gmail could not save the reply. Please try again.");
+  return draft.id;
+}
+
+export function sendDraft(draftId: string, account = PRIMARY): Promise<unknown> {
+  return gmail("drafts/send", { method: "POST", body: JSON.stringify({ id: draftId }) }, account);
+}
+
+export function deleteDraft(draftId: string, account = PRIMARY): Promise<unknown> {
+  return gmail("drafts/" + encodeURIComponent(draftId), { method: "DELETE" }, account);
+}

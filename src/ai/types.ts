@@ -1,4 +1,5 @@
 /** Assist: bring-your-own-key language model help for search, summaries and replies. */
+import type { SummaryDetail, SummaryLanguage } from "../shared/types.ts";
 
 export type AssistProvider = "openai" | "anthropic";
 
@@ -29,12 +30,21 @@ export interface CompletionRequest {
 /** One structured call to a provider. Throws AssistError. */
 export type Complete = (request: CompletionRequest) => Promise<unknown>;
 
+/** The user's Assist options from Settings. */
+export interface AssistPrefs {
+  language: SummaryLanguage;
+  detail: SummaryDetail;
+  /** The user's own words for summaries and reply suggestions; "" for none. */
+  instructions: string;
+}
+
 export interface Assistant {
   toQuery(text: string, today: Date): Promise<string>;
-  summarize(message: AssistMessage): Promise<string>;
-  suggestReplies(message: AssistMessage): Promise<string[]>;
+  summarize(message: AssistMessage, prefs: AssistPrefs): Promise<string>;
+  /** Replies always match the email's language, since they go to its sender. */
+  suggestReplies(message: AssistMessage, instructions: string): Promise<string[]>;
   /** One line per message about what it asks of the user, in order; null where the answer was unusable. */
-  explainAsks(messages: AskInput[]): Promise<(string | null)[]>;
+  explainAsks(messages: AskInput[], language: SummaryLanguage): Promise<(string | null)[]>;
 }
 
 /** "model": the account can't use the chosen model. "request": the provider rejected the request; the message says why. */
