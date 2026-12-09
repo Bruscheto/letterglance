@@ -2,13 +2,13 @@
 import { GmailError, changeRead, isAutomated, loadCounts, loadInbox, loadMessage } from "../gmail/client.ts";
 import type { Inbox, LoadedMessage } from "../gmail/client.ts";
 import { contextFrom, readGlanceCache, readGlanced, refreshGlance, writeGlanced } from "../gmail/glance.ts";
-import { unseenNeeds } from "../shared/glance.ts";
+import { shouldNotify, unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { gmailUrl, inQuietHours } from "../shared/model.ts";
 import { readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
-import type { Account, Settings } from "../shared/types.ts";
+import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
 import { RECONNECT_MESSAGE } from "../gmail/auth.ts";
 
@@ -43,6 +43,7 @@ interface AccountCheck extends BadgeRow {
   known: KnownByAccount[string];
   newest: number | undefined;
   arrived: LoadedMessage[];
+  context: GlanceContext;
 }
 
 /** Loads the inbox and keeps it as the popup's snapshot, so the popup opens with mail no older than one check. */
@@ -89,6 +90,7 @@ async function checkAccount(account: Account, known: KnownByAccount[string] | un
     // Nothing counts as new on an account's first check, so installing never floods notifications. Seen ids are
     // gone after a browser restart, but the newest arrival time is kept, so mail that came meanwhile still notifies.
     arrived: known || newest !== undefined ? inbox.messages.filter(isNew) : [],
+    context,
   };
 }
 
@@ -123,7 +125,7 @@ export function chimeFor(ids: string[], sound: Settings["mailSound"]): Promise<b
 
 async function notifyArrivals(result: AccountCheck, settings: Settings): Promise<void> {
   if (settings.notify === "off" || !result.account.notify || inQuietHours(settings)) return;
-  const list = result.arrived.filter((m) => settings.notify === "all" || !isAutomated(m.from.email));
+  const list = result.arrived.filter((m) => shouldNotify(m, settings.notify, result.context));
   if (!list.length) return;
   const silent = await chimeFor(list.map((m) => m.id), settings.mailSound);
   if (list.length > MAX_NOTIFICATIONS) {

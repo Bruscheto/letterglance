@@ -160,6 +160,12 @@ const MESSAGES: SampleMessage[] = [
   },
 ];
 
+/** Sample Gmail signatures, already as plain text; Personal has none. */
+export const MOCK_SIGNATURES: Readonly<Record<string, string>> = {
+  work: "Alex Rivera\nDesign Lead, Lumen Studio\nlumen.studio",
+  shop: "Alex at Ovenlight\nSmall-batch bread, baked to order",
+};
+
 export const ARRIVING_MESSAGES: SampleMessage[] = [
   {
     id: "n1", accountId: "work", ago: 0,

@@ -9,7 +9,9 @@ globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
   identity: { getRedirectURL: () => "", getAuthToken: async () => ({ token: "t" }) },
 } as unknown as typeof chrome;
-const { STARRED_QUERY, knownKey, loadList, parseUnsubscribe, replyMime } = await import("../../src/gmail/client.ts");
+const { STARRED_QUERY, knownKey, loadList, parseUnsubscribe, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
+const { withSignature } = await import("../../src/shared/signature.ts");
+const { parsePending } = await import("../../src/shared/outbox.ts");
 
 const at = (iso: string) => new Date(iso);
 const quiet = (from: number, to: number) => ({ quietHours: true, quietFrom: from, quietTo: to });
@@ -115,4 +117,18 @@ test("a list load fetches only unknown messages and reads unread state from the 
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(fetched, 0);
+});
+
+test("an undone reply's text reads back from its draft without the signature", () => {
+  const original: Message = { id: "m1", accountId: "primary", from: { name: "Dana", email: "dana@example.com" }, subject: "Plans", snippet: "", receivedAt: 0 };
+  const text = "Thursday works —\nsee you there. Ünïcode ok.";
+  assert.equal(replyTextFromMime(replyMime(original, text, "me@example.com")), text);
+  const signature = "Alex\nLetterglance";
+  const signatureChars = withSignature(text, signature).length - text.trimEnd().length;
+  assert.equal(replyTextFromMime(replyMime(original, text, "me@example.com", signature), signatureChars), text);
+  assert.throws(() => replyTextFromMime("no body here"));
+
+  const pending = parsePending({ draftId: "d", accountId: "primary", dueAt: 1, messageId: "m1", signatureChars: 12 });
+  assert.deepEqual([pending?.messageId, pending?.signatureChars], ["m1", 12]);
+  assert.equal(parsePending({ draftId: "d", accountId: "primary", dueAt: 1, signatureChars: -4 })?.signatureChars, 0);
 });

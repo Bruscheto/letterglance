@@ -78,6 +78,15 @@ export function useInboxNavigation(mail: MailSource) {
   const viewRef = useRef(view);
   viewRef.current = view;
 
+  // An undone reply from an earlier opening comes back into its message's reply box.
+  const { restoredReply } = mail;
+  useEffect(() => {
+    if (!restoredReply) return;
+    setDrafts((prev) => ({ ...prev, [restoredReply.messageId]: restoredReply.text }));
+    const current = viewRef.current;
+    if (current.name === "peek" && current.id === restoredReply.messageId) setReplyOpen(true);
+  }, [restoredReply]);
+
   const accountById = useMemo(() => Object.fromEntries(accounts.map((a) => [a.id, a])) as Record<string, AccountView | undefined>, [accounts]);
   const activeFilter = filter !== "all" && accountById[filter] ? filter : "all";
   const filterAccount = accountById[activeFilter];

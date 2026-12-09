@@ -120,8 +120,8 @@
 .view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 /* Thin thumb on a clear track, so the scrollbar never takes a gray gutter out of the list. */
-.scroll, .settings-scroll, .peek-body { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.scroll:hover, .settings-scroll:hover, .peek-body:hover { scrollbar-color: var(--thumb-hover) transparent; }
+.scroll, .settings-scroll, .peek-body, .composer-signature { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.scroll:hover, .settings-scroll:hover, .peek-body:hover, .composer-signature:hover { scrollbar-color: var(--thumb-hover) transparent; }
 .spacer { flex: 1; }
 
 /* ---------- Small parts ---------- */
@@ -477,6 +477,10 @@
   background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-md); line-height: 1.5; resize: vertical;
 }
 .composer-text:focus { outline: none; border-color: var(--ink-3); box-shadow: 0 0 0 3px var(--halo); }
+.composer-signature {
+  max-height: calc(1.4em * 4); padding: 0 2px; overflow-y: auto; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4;
+  white-space: pre-line; overflow-wrap: anywhere;
+}
 .composer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .primary-btn.compact { flex: none; height: 30px; padding: 0 12px; font-size: var(--text-sm); }
 .peek-actions { display: flex; align-items: center; flex: none; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }

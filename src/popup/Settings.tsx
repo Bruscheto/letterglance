@@ -107,6 +107,13 @@ interface SettingsProps {
   onChange: (patch: Partial<SettingsData>) => void;
 }
 
+const NOTIFY_DETAIL: Record<SettingsData["notify"], string> = {
+  needs: "Only mail that needs you, by the same rule as the inbox and the badge.",
+  all: "Every new message, newsletters and receipts included.",
+  people: "Leaves out newsletters, receipts and other automated mail.",
+  off: "No new mail notifications or sound. The badge still updates.",
+};
+
 export function Settings({ accounts, settings, capabilities, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   return (
     <div className="settings">
@@ -134,8 +141,8 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
             <div className="card-pad">
               <p className="field-label">Notify me about</p>
               <Segmented label="Notify me" value={settings.notify} onChange={(notify) => onChange({ notify })}
-                options={[{ value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-              <p className="setting-detail">“From people” leaves out newsletters, receipts and other automated mail.</p>
+                options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
+              <p className="setting-detail">{NOTIFY_DETAIL[settings.notify]}</p>
             </div>
             <div className="card-pad">
               <p className="field-label sound-label"><SpeakerHigh size={15} aria-hidden="true" />New mail sound</p>

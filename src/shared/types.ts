@@ -17,6 +17,8 @@ export type AccountStatus = "ok" | "reconnect";
 export interface AccountView extends Account {
   status: AccountStatus;
   unread: number;
+  /** The Gmail signature of the account's address as plain text, added to replies; absent or "" for none. */
+  signature?: string;
 }
 
 export interface Sender {
@@ -99,7 +101,7 @@ export interface SearchState {
 export type SizeId = "small" | "medium" | "large" | "xlarge";
 export type Theme = "system" | "light" | "dark";
 export type BadgeMode = "needs" | "all" | "people" | "off";
-export type NotifyMode = "all" | "people" | "off";
+export type NotifyMode = "needs" | "all" | "people" | "off";
 
 export interface Settings {
   size: SizeId;
@@ -194,6 +196,13 @@ export interface MailActions {
 }
 
 /** Everything the popup needs. The sample-mail prototype and real Gmail both produce this. */
+/** A reply whose send was undone after the popup reopened: its text goes back into that message's reply box. */
+export interface RestoredReply {
+  key: number;
+  messageId: string;
+  text: string;
+}
+
 export interface MailSource {
   source: "mock" | "gmail";
   status: MailStatus;
@@ -222,4 +231,5 @@ export interface MailSource {
   glanced: string[];
   capabilities: Capabilities;
   actions: MailActions;
+  restoredReply?: RestoredReply | null;
 }

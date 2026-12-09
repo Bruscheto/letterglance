@@ -1,6 +1,7 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
 import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
 import { RECONNECT_MESSAGE, accountToken, forgetAccountToken } from "./auth.ts";
+import { withSignature } from "../shared/signature.ts";
 import type { Attachment, Message, MessageBody } from "../shared/types.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
@@ -296,8 +297,8 @@ function formatAddress(value: string): string {
   return `${oneLine(display)} <${oneLine(email)}>`;
 }
 
-/** The RFC 2822 reply, threaded under the original through In-Reply-To and References. */
-export function replyMime(message: Message, text: string, from: string): string {
+/** The RFC 2822 reply, threaded under the original through In-Reply-To and References, ending with the signature. */
+export function replyMime(message: Message, text: string, from: string, signature = ""): string {
   const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + message.subject;
   const to = formatAddress(message.replyTo || `${message.from.name} <${message.from.email}>`);
   const references = [message.references, message.rfcId].filter(Boolean).join(" ");
@@ -311,22 +312,44 @@ export function replyMime(message: Message, text: string, from: string): string 
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
   ].filter(Boolean);
-  const body = base64(text.replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
+  const body = base64(withSignature(text, signature).replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
   return headers.join("\r\n") + "\r\n\r\n" + body;
 }
 
-export function sendReply(message: Message, text: string, from: string): Promise<unknown> {
-  const raw = encodeBase64Url(replyMime(message, text, from));
+export function sendReply(message: Message, text: string, from: string, signature = ""): Promise<unknown> {
+  const raw = encodeBase64Url(replyMime(message, text, from, signature));
   return gmail("messages/send", { method: "POST", body: JSON.stringify({ raw, threadId: message.threadId }) }, message.accountId);
 }
 
 /** Saves the reply as a draft in its thread, so it waits in Gmail rather than in the popup. Resolves to the draft id. */
-export async function createReplyDraft(message: Message, text: string, from: string): Promise<string> {
-  const raw = encodeBase64Url(replyMime(message, text, from));
+export async function createReplyDraft(message: Message, text: string, from: string, signature = ""): Promise<string> {
+  const raw = encodeBase64Url(replyMime(message, text, from, signature));
   const draft = await gmail<{ id?: string }>("drafts", { method: "POST", body: JSON.stringify({ message: { raw, threadId: message.threadId } }) },
     message.accountId);
   if (!draft?.id) throw new Error("Gmail could not save the reply. Please try again.");
   return draft.id;
+}
+
+const decodeBase64 = (data: string): string =>
+  new TextDecoder().decode(Uint8Array.from(atob(data.replace(/\s+/g, "")), (c) => c.charCodeAt(0)));
+
+/**
+ * The text of a reply Letterglance wrote with replyMime: a single base64 text/plain body. Line breaks come back as
+ * "\n", and the last `signatureChars` characters (the signature replyMime appended) are left out.
+ */
+export function replyTextFromMime(mime: string, signatureChars = 0): string {
+  const split = mime.indexOf("\r\n\r\n");
+  if (split < 0) throw new Error("Gmail returned a draft Letterglance can't read.");
+  const text = decodeBase64(mime.slice(split + 4)).replace(/\r\n/g, "\n");
+  return signatureChars > 0 ? text.slice(0, Math.max(0, text.length - signatureChars)) : text;
+}
+
+/** The typed text of a waiting reply's draft, read back from Gmail. */
+export async function readDraftText(draftId: string, account = PRIMARY, signatureChars = 0): Promise<string> {
+  const draft = await gmail<{ message?: { raw?: string } }>("drafts/" + encodeURIComponent(draftId) + "?format=raw", {}, account);
+  const raw = draft?.message?.raw;
+  if (!raw) throw new Error("Gmail returned a draft Letterglance can't read.");
+  return replyTextFromMime(decodeBase64Url(raw), signatureChars);
 }
 
 export function sendDraft(draftId: string, account = PRIMARY): Promise<unknown> {

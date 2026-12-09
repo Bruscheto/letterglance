@@ -1,5 +1,5 @@
 import type {
-  Account, AccountColor, Message, SendDelay, Settings, SizeId, SnoozeOption, SnoozeOptionId, SummaryDetail, SummaryLanguage,
+  Account, AccountColor, Message, NotifyMode, SendDelay, Settings, SizeId, SnoozeOption, SnoozeOptionId, SummaryDetail, SummaryLanguage,
 } from "./types.ts";
 
 export const ACCOUNT_COLORS: readonly AccountColor[] = ["blue", "green", "amber", "violet"];
@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS: Settings = {
   size: "medium",
   theme: "system",
   badge: "needs",
-  notify: "people",
+  notify: "needs",
   mailSound: "oxygen",
   markOnOpen: false,
   seenHint: false,
@@ -36,6 +36,7 @@ export const SUMMARY_LANGUAGES: readonly { id: SummaryLanguage; label: string }[
   { id: "ko", label: "Korean" },
 ];
 const SUMMARY_DETAILS: readonly SummaryDetail[] = ["brief", "detailed"];
+const NOTIFY_MODES: readonly NotifyMode[] = ["needs", "all", "people", "off"];
 
 export const MAX_INSTRUCTIONS_CHARS = 500;
 
@@ -52,6 +53,7 @@ export function withSettingsDefaults(value: unknown): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...stored };
   return {
     ...merged,
+    notify: oneOf(NOTIFY_MODES, merged.notify, DEFAULT_SETTINGS.notify),
     sendDelay: oneOf(SEND_DELAYS, merged.sendDelay, DEFAULT_SETTINGS.sendDelay),
     summaryLanguage: oneOf(SUMMARY_LANGUAGES.map((l) => l.id), merged.summaryLanguage, DEFAULT_SETTINGS.summaryLanguage),
     summaryDetail: oneOf(SUMMARY_DETAILS, merged.summaryDetail, DEFAULT_SETTINGS.summaryDetail),

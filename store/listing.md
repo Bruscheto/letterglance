@@ -24,7 +24,7 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 > - See who wrote, the subject and a short preview at a glance
 > - Mark as read, archive or snooze without opening Gmail, and undo if you change your mind
 > - Open a message to read it in full, then move straight to the next one
-> - Get a notification for new mail from people, with newsletters and receipts kept quiet
+> - Get a notification only when new mail needs you, with newsletters and receipts kept quiet
 > - Keep work, school and personal accounts apart with tabs and colors
 > - Reply in a line or two without opening Gmail, with a few seconds to undo
 > - Search every account at once, and keep starred mail one tab away

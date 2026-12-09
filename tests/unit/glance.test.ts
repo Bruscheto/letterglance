@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  EMPTY_GLANCE, firstName, isSettled, needsYou, othersText, pendingLookups, reasonText, unseenNeeds, verdictText,
+  EMPTY_GLANCE, firstName, isSettled, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
 } from "../../src/shared/glance.ts";
 import type { GlanceContext, Message } from "../../src/shared/types.ts";
 
@@ -92,4 +92,24 @@ test("a sender choice replaces the other one and can be cleared", () => {
   assert.deepEqual(contextFrom(always).always, ["dana@x.com"]);
   assert.deepEqual(contextFrom(always).never, []);
   assert.equal(markOf(withMark(always, dana, null), dana), null);
+});
+
+test("notifications follow the setting, and Needs you uses the glance rule with the sender choices", () => {
+  const known = context({ sent: { "dana@lumen.studio": true, "lee@gmail.com": false }, starred: { "lee@gmail.com": false } });
+  const dana = mail("dana@lumen.studio");
+  const stranger = mail("lee@gmail.com");
+  const receipt = mail("orders@shop.com", { automated: true });
+  assert.deepEqual([dana, stranger, receipt].map((m) => shouldNotify(m, "needs", known)), [true, false, false]);
+  assert.deepEqual([dana, stranger, receipt].map((m) => shouldNotify(m, "people", known)), [true, true, false]);
+  assert.deepEqual([dana, stranger, receipt].map((m) => shouldNotify(m, "all", known)), [true, true, true]);
+  assert.deepEqual([dana, stranger, receipt].map((m) => shouldNotify(m, "off", known)), [false, false, false]);
+  assert.equal(shouldNotify(receipt, "needs", { ...known, always: ["orders@shop.com"] }), true, "Always show");
+  assert.equal(shouldNotify(dana, "needs", { ...known, never: ["dana@lumen.studio"] }), false, "Doesn't need me");
+});
+
+test("while a sender's history is unknown, Needs you lets direct mail from a person through", () => {
+  const unknown = context();
+  assert.equal(shouldNotify(mail("lee@gmail.com"), "needs", unknown), true);
+  assert.equal(shouldNotify(mail("lee@gmail.com", { to: ["team@lumen.studio"] }), "needs", unknown), false, "not sent to the user");
+  assert.equal(shouldNotify(mail("orders@shop.com", { automated: true }), "needs", unknown), false);
 });

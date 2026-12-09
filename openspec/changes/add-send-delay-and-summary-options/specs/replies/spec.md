@@ -16,7 +16,7 @@ Sending a reply SHALL wait for the Undo send window chosen in Settings: Off, 5, 
 - **THEN** the reply is sent at once and the footer shows "Reply sent" without Undo
 
 ### Requirement: A sent reply survives the popup closing
-A reply SHALL be saved as a Gmail draft in its thread when the user sends it, and the background worker SHALL send that draft when the window ends, whether or not the popup is open. Pending sends SHALL be kept only as ids and due times in `chrome.storage.session`. The reply text SHALL NOT be written to any extension storage. Undo SHALL delete the draft.
+A reply SHALL be saved as a Gmail draft in its thread when the user sends it, and the background worker SHALL send that draft when the window ends, whether or not the popup is open. Pending sends SHALL be kept only as ids, the recipient's name, the signature's length and due times in `chrome.storage.session`. The reply text SHALL NOT be written to any extension storage. Undo SHALL delete the draft.
 
 #### Scenario: Closing the popup inside the window
 - **WHEN** the user sends a reply and closes the popup 1 second later
@@ -32,7 +32,11 @@ A reply SHALL be saved as a Gmail draft in its thread when the user sends it, an
 
 #### Scenario: Reopening the popup inside the window
 - **WHEN** the user reopens the popup while a reply is still waiting
-- **THEN** the footer shows "Sending reply…" with Undo for it, and Undo stops the send and leaves the reply in Gmail's Drafts, since its text is no longer in the popup
+- **THEN** the footer shows "Sending reply…" with Undo for it, and Undo stops the send, reads the text back from the draft without the signature, deletes the draft and puts the text in that message's reply box
+
+#### Scenario: Text can't be read back
+- **WHEN** the user chooses Undo after reopening and Gmail does not return the draft's text
+- **THEN** the reply is not sent and stays in Gmail's Drafts, and the footer says so
 
 #### Scenario: Undo too late
 - **WHEN** the user chooses Undo just as the worker has taken the reply to send it

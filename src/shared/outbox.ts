@@ -9,6 +9,10 @@ export interface PendingSend {
   threadId?: string;
   /** The recipient's name, for the notification if sending fails. */
   to: string;
+  /** The message replied to, so an Undo after the popup reopened can put the text back in its reply box. */
+  messageId?: string;
+  /** How many characters at the end of the draft's text are the signature, so Undo can give back only what was typed. */
+  signatureChars?: number;
   dueAt: number;
 }
 
@@ -29,6 +33,8 @@ export function parsePending(value: unknown): PendingSend | null {
     accountId: v.accountId,
     threadId: typeof v.threadId === "string" ? v.threadId : undefined,
     to: typeof v.to === "string" ? v.to : "",
+    messageId: typeof v.messageId === "string" ? v.messageId : undefined,
+    signatureChars: typeof v.signatureChars === "number" && v.signatureChars >= 0 ? v.signatureChars : 0,
     dueAt: v.dueAt,
   };
 }

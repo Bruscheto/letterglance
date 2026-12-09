@@ -3,10 +3,12 @@ import { forgetAccountToken } from "./auth.ts";
 import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
 import { firstName, unseenNeeds } from "../shared/glance.ts";
 import { removeGlanceCache } from "./glance.ts";
+import { removeSignature } from "./signature.ts";
 import { useGlance } from "./useGlance.ts";
 import { useInboxes } from "./useInboxes.ts";
 import { useMailActions } from "./useMailActions.ts";
 import { useRemoteList } from "./useRemoteList.ts";
+import { useSignatures } from "./useSignatures.ts";
 import { useSharedState } from "./useSharedState.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import {
@@ -56,6 +58,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   liveAccounts.current = accounts;
   const sendDelay = useRef(shared.settings.sendDelay);
   sendDelay.current = shared.settings.sendDelay;
+  const signatures = useSignatures(accounts);
+  const liveSignatures = useRef(signatures);
+  liveSignatures.current = signatures;
 
   const accountIds = new Set(accounts.map((a) => a.id));
   const decorate = (m: Message): Message => ({
@@ -100,7 +105,8 @@ export function useGmailMail(start: PopupStart): MailSource {
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
     reply: (message: Message, text: string) =>
-      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "", sendDelay.current),
+      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
+        liveSignatures.current[message.accountId] ?? "", sendDelay.current),
     loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
     search: (query: string) => {
       const trimmed = query.trim();
@@ -136,7 +142,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     async removeAccount(id: string) {
       if (id === PRIMARY_ID) return;
       await updateShared("accounts", (list) => withoutAccount(list, id));
-      await Promise.all([removeInbox(id), removeGlanceCache(id), forgetAccountToken(id)]);
+      await Promise.all([removeInbox(id), removeGlanceCache(id), removeSignature(id), forgetAccountToken(id)]);
       notify("Account removed");
     },
     updateSettings: (patch: Partial<Settings>) => {
@@ -165,7 +171,9 @@ export function useGmailMail(start: PopupStart): MailSource {
     offline: inbox.offline,
     refreshing: inbox.refreshing && hasData,
     error: inbox.error,
-    accounts: rows.map(({ account, unread }) => ({ ...account, unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok" })),
+    accounts: rows.map(({ account, unread }) => ({
+      ...account, unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok", signature: signatures[account.id],
+    })),
     messages,
     starred,
     starredLoading: starredList.loading,
@@ -179,6 +187,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     freshIds: inbox.freshIds,
     canReceive: false,
     toast: mail.toast,
+    restoredReply: mail.restored,
     settings: shared.settings,
     glance: glance.contexts,
     glanced: glance.glanced,

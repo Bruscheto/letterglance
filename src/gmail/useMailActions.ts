@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, sendReply } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { REPLY_CANCELLED } from "../shared/model.ts";
@@ -8,7 +8,8 @@ import type { PendingSend } from "../shared/outbox.ts";
 import { addSnooze, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
 import { snoozeTime } from "../shared/time.ts";
-import type { Message, MessageBody, Toast } from "../shared/types.ts";
+import { withSignature } from "../shared/signature.ts";
+import type { Message, MessageBody, RestoredReply, Toast } from "../shared/types.ts";
 
 type Kind = "read" | "archived" | "snoozed" | "starred" | "unstarred" | "reply" | "other";
 type ChangeKind = Exclude<Kind, "reply" | "other">;
@@ -67,6 +68,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
   const [hidden, setHidden] = useState<Record<string, string>>({});
   const [stars, setStars] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<Toast | null>(null);
+  const [restored, setRestored] = useState<RestoredReply | null>(null);
   const [bodies, setBodies] = useState(initialBodies);
   const savedBodies = useRef(initialBodies);
   const history = useRef<HistoryEntry[]>([]);
@@ -182,10 +184,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
        * With a window, the reply waits as a Gmail draft that the worker sends when the window ends, so closing the
        * popup never loses it. Undo deletes the draft. Without one, it is sent at once.
        */
-      async reply(message: Message, text: string, from: string, delaySeconds: number): Promise<void> {
+      async reply(message: Message, text: string, from: string, signature: string, delaySeconds: number): Promise<void> {
         if (!delaySeconds) {
           try {
-            await sendReply(message, text, from);
+            await sendReply(message, text, from, signature);
           } catch (error) {
             live.current.onError(errorMessage(error));
             throw error;
@@ -195,9 +197,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
         }
         let draftId: string;
         try {
-          draftId = await createReplyDraft(message, text, from);
-          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name,
-            dueAt: Date.now() + delaySeconds * SECOND });
+          draftId = await createReplyDraft(message, text, from, signature);
+          const signatureChars = withSignature(text, signature).length - text.trimEnd().length;
+          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name, messageId: message.id,
+            signatureChars: signature.trim() ? signatureChars : 0, dueAt: Date.now() + delaySeconds * SECOND });
         } catch (error) {
           live.current.onError(errorMessage(error));
           throw error;
@@ -232,9 +235,22 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
           live.current.onError(errorMessage(error));
         }
       },
+      /**
+       * A reply sent before the popup last closed. Undo reads its text back from the draft, deletes the draft and puts
+       * the text in the reply box again; if Gmail can't give the text back, the reply stays in Drafts.
+       */
       resume(pending: PendingSend) {
-        watch(pending, Math.max(0, pending.dueAt - Date.now()), () => {}, () => {},
-          () => setToast({ key: ++toastKey, label: "Not sent. The reply is in Drafts in Gmail.", info: true }));
+        watch(pending, Math.max(0, pending.dueAt - Date.now()), () => {}, () => {}, () => {
+          const { messageId } = pending;
+          const restore = async () => {
+            if (!messageId) throw new Error("No message to restore to");
+            const text = await readDraftText(pending.draftId, pending.accountId, pending.signatureChars);
+            await deleteDraft(pending.draftId, pending.accountId);
+            setRestored({ key: ++toastKey, messageId, text });
+            setToast({ key: ++toastKey, label: "Not sent. Your reply is back in its reply box.", info: true });
+          };
+          restore().catch(() => setToast({ key: ++toastKey, label: "Not sent. The reply is in Drafts in Gmail.", info: true }));
+        });
       },
       notify: (label: string) => setToast({ key: ++toastKey, label, info: true }),
       /** Shows a confirmation whose Undo runs `revert`. */
@@ -283,5 +299,5 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (me
     }).catch((error: unknown) => console.warn("Letterglance could not read waiting replies", error));
   }, [actions]);
 
-  return { hidden, stars, toast, bodies, actions };
+  return { hidden, stars, toast, bodies, restored, actions };
 }

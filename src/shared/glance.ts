@@ -2,7 +2,7 @@
  * The glance: does anything need the user? Pure rules shared by the popup, the background worker and the
  * prototype, so all three give the same answer. No AI and no network here.
  */
-import type { GlanceContext, Message, Sender } from "./types.ts";
+import type { GlanceContext, Message, NotifyMode, Sender } from "./types.ts";
 
 export type GlanceReason = "always" | "correspondent" | "starred" | "important";
 
@@ -56,6 +56,24 @@ export function pendingLookups(messages: GlanceMessage[], context: GlanceContext
 export function isSettled(messages: GlanceMessage[], context: GlanceContext): boolean {
   const pending = pendingLookups(messages, context);
   return !pending.sent.length && !pending.starred.length;
+}
+
+/**
+ * Whether a new message may notify and chime under the Notifications setting. Quiet hours and the account's
+ * switch are checked by the caller. While a sender's history is unknown (a lookup failed), "needs" lets direct
+ * mail from a person through: a later check can't notify it, so missing it would be silent.
+ */
+export function shouldNotify(message: GlanceMessage, mode: NotifyMode, context: GlanceContext): boolean {
+  switch (mode) {
+    case "off":
+      return false;
+    case "all":
+      return true;
+    case "people":
+      return !message.automated;
+    case "needs":
+      return isSettled([message], context) ? needsYou(message, context).needs : isDirectFromPerson(message, context);
+  }
 }
 
 /** "Dana" from "Dana Okafor", "Stripe" from "Stripe <receipts@stripe.com>", "dana" from a bare address. */

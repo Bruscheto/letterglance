@@ -15,8 +15,10 @@ const VALID_GRANT = { token: "work@co.com", expires: Date.now() + 3_600_000 };
 function reset({ mail = {}, local = {}, forbidMessages = false, session = { "grant:work@co.com": VALID_GRANT }, googleSignedIn = [], tokenOwner = null,
   sent = [], starred = [], labels = [], labelled = {} } = {}) {
   env.mail = mail; // accountId -> message[]
-  // These tests count all unread unless they set a badge mode; the "Needs you" default has its own tests.
-  env.local = structuredClone({ ...local, "lg:settings": { badge: "all", ...local["lg:settings"] } });
+  // These tests count all unread and notify about mail from people unless they say otherwise; the "Needs you"
+  // defaults have their own tests.
+  env.local = structuredClone({ ...local, "lg:settings": { badge: "all", notify: "people", ...local["lg:settings"] } });
+  env.failLookups = false; // sender history lookups answer with a server error
   env.sent = sent; // addresses the user has written to
   env.starred = starred; // senders whose mail the user starred
   env.labels = labels; // Gmail labels: { id, name }
@@ -78,6 +80,7 @@ globalThis.fetch = async (url, options = {}) => {
     const q = params.get("q");
     env.lookups.push(q);
     env.onLookup?.();
+    if (env.failLookups) return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
     const sent = q.match(/^in:sent to:(.+)$/)?.[1];
     const starredFrom = q.match(/^from:(.+) is:starred$/)?.[1];
     const hit = sent ? env.sent.includes(sent) : starredFrom ? env.starred.includes(starredFrom) : false;
@@ -219,7 +222,7 @@ test("quiet hours hold back notifications but not the badge", async () => {
   assert.equal(env.notifications.length, 0);
   assert.equal(env.badge, "1");
 
-  env.local["lg:settings"] = { badge: "all", ...quiet, quietHours: false };
+  env.local["lg:settings"] = { badge: "all", notify: "people", ...quiet, quietHours: false };
   env.mail.primary = [jamie];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
@@ -387,6 +390,56 @@ test("a sender marked Doesn't need me in Gmail stops counting; Always show count
   const cache = env.session["lg:glance:work@co.com"];
   assert.deepEqual(Object.values(cache.marked).map((m) => [m.mark, m.from]).sort(), [["always", "orders@shop.com"], ["never", "priya@co.com"]]);
   assert.deepEqual(Object.keys(env.local).filter((key) => key.includes("glance")), [], "sender choices never go to disk");
+});
+
+test("Needs you notifications: mail from a correspondent notifies, other direct mail does not", async () => {
+  const stranger = message("5", "Lee", "lee@gmail.com", "Coffee sometime?");
+  reset({
+    mail: { primary: [], "work@co.com": [] },
+    local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs", notify: "needs" } },
+    sent: ["priya@co.com"],
+  });
+  await checkMail();
+  env.mail = { primary: [stranger], "work@co.com": [priya, receipt] };
+  await checkMail();
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Priya"]);
+  assert.equal(env.badge, "1");
+});
+
+test("Needs you is the default, and a pinned automated sender still notifies", async () => {
+  const order = message("7", "Shop", "orders@shop.com", "Order shipped");
+  reset({
+    mail: { primary: [], "work@co.com": [receipt] },
+    local: { "lg:accounts": ACCOUNTS },
+    labels: [{ id: "L2", name: "Letterglance/Always show" }],
+    labelled: { L2: ["2"] },
+  });
+  delete env.local["lg:settings"].notify;
+  await checkMail();
+  env.mail["work@co.com"] = [priya, order, receipt];
+  await checkMail();
+  // Priya is a stranger here; the shop is pinned with Always show.
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Shop"]);
+});
+
+test("Needs you notifications wait out quiet hours like every other mode", async () => {
+  const hour = new Date().getHours();
+  const quiet = { badge: "needs", notify: "needs", quietHours: true, quietFrom: hour, quietTo: (hour + 1) % 24 };
+  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet }, sent: ["priya@co.com"] });
+  await checkMail();
+  env.mail["work@co.com"] = [priya];
+  await checkMail();
+  assert.equal(env.notifications.length, 0);
+  assert.equal(env.badge, "1");
+});
+
+test("when a sender lookup fails, Needs you still notifies direct mail from a person", async () => {
+  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": { notify: "needs" } } });
+  await checkMail();
+  env.failLookups = true;
+  env.mail["work@co.com"] = [priya, receipt];
+  await checkMail();
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Priya"]);
 });
 
 test("seen ids are dropped once the mail is no longer unread", async () => {

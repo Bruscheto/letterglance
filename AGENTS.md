@@ -7,7 +7,7 @@ Before making substantial visual changes, use the Product Design plugin's `get-c
 When implementing from a selected generated mock, treat that image as the source of truth for layout, component anatomy, density, spacing, color, typography, visible content, and hierarchy.
 
 Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts/prepare-sites-build.mjs`, and `tests/sites-worker.test.mjs` intact so the same local prototype can be handed to Sites. Before a Sites handoff, run `npm run build` and `npm run test:sites`; the build must leave `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
-Use English for the interface and all sample content.
+Sample mail in the prototype stays English; it is mail, not interface. Interface languages: see the decision below.
 Keep the popup minimal, modern, gentle, and quiet, with restrained account colors and lightweight typography.
 
 ## Design decisions
@@ -29,3 +29,4 @@ Keep the popup minimal, modern, gentle, and quiet, with restrained account color
 - Settings (Dec 2026, user's choice): everyday options stay at the top level; one folded "Advanced" group at the end holds Undo send, the Assist model, summary detail and additional instructions. Summary language stays in the Assist card. Spec: `openspec/changes/add-send-delay-and-summary-options/`.
 - Undo send defaults to 5 seconds (Off, 5, 10, 20, 30). A waiting reply is a Gmail draft that the background worker sends, so closing the popup never loses it; Undo deletes the draft.
 - Additional instructions are added to the built-in Assist prompts, never replace them, and never reach the glance's "what it asks" lines or search.
+- Interface languages (Dec 2026, user's choice): interface text comes only from the string dictionary in `src/i18n/`. English is the source language and the fallback; Simplified Chinese ships with it. A language ships only when its dictionary is complete and a reader of it has reviewed it. "Follow browser" is the default; `zh-TW` and `zh-HK` browsers get English until Traditional Chinese exists. The Chinese addresses the user as 你. The interface language and the Assist summary language stay independent. Spec: `openspec/changes/add-interface-languages/`. Until that change lands, interface text is still written inline in English, and the change extracts it.

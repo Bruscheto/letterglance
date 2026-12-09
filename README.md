@@ -31,7 +31,7 @@ A background service worker (`src/extension/background.ts`) checks every connect
 
 The inbox opens with a verdict ("Nothing needs you." or "2 need you."), the messages that need the user first and everything else folded into one "N others can wait" row. The rule is in `src/shared/glance.ts` and uses no AI: unread mail from a person (not automated, no `List-Id` or `List-Unsubscribe`, no Gmail promotions, social, updates or forums category), with one of the account's addresses in `To`, from someone the user has written to or starred before, or marked important by Gmail. `src/gmail/glance.ts` answers "written to" and "starred" with one id-only Gmail search per new sender, cached in `chrome.storage.session`.
 
-Per-sender choices ("Doesn't need me" and "Always show <name>", in each row's "…" menu) are saved as two hidden Gmail labels, `Letterglance/Doesn't need me` and `Letterglance/Always show`, never on disk. Settings lists them per account with Remove; to drop them entirely, delete the labels in Gmail. The default badge mode, "Needs you", counts needs-you mail not yet seen in the popup.
+Per-sender choices ("Doesn't need me" and "Always show <name>", in each row's "…" menu) are saved as two hidden Gmail labels, `Letterglance/Doesn't need me` and `Letterglance/Always show`, never on disk. Settings lists them per account with Remove; to drop them entirely, delete the labels in Gmail. The default badge mode, "Needs you", counts needs-you mail not yet seen in the popup. Notifications default to "Needs you" too: the worker and the open popup's chime use the same rule (`shouldNotify`), and when a sender lookup fails, direct mail from a person still notifies rather than being dropped.
 
 ## Assist (optional AI)
 

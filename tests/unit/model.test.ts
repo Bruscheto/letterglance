@@ -74,8 +74,11 @@ test("large unread counts stay short in tabs and exact in the header, never roun
 test("stored settings fall back to defaults for values this version does not know", () => {
   assert.deepEqual(withSettingsDefaults(undefined), DEFAULT_SETTINGS);
   assert.equal(DEFAULT_SETTINGS.sendDelay, 5);
-  const odd = withSettingsDefaults({ sendDelay: 7, summaryLanguage: "xx", summaryDetail: "long", assistInstructions: 42, theme: "dark" });
+  assert.equal(DEFAULT_SETTINGS.notify, "needs");
+  const odd = withSettingsDefaults({ sendDelay: 7, summaryLanguage: "xx", summaryDetail: "long", assistInstructions: 42, theme: "dark", notify: "loud" });
   assert.equal(odd.sendDelay, 5);
+  assert.equal(odd.notify, "needs");
+  assert.equal(withSettingsDefaults({ notify: "people" }).notify, "people", "a saved choice is kept");
   assert.equal(odd.summaryLanguage, "email");
   assert.equal(odd.summaryDetail, "brief");
   assert.equal(odd.assistInstructions, "");

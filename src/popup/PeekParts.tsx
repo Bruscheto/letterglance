@@ -3,6 +3,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import { Paperclip } from "@phosphor-icons/react";
 import { Kbd } from "./ui.tsx";
 import { fileSize } from "../shared/model.ts";
+import { withSignature } from "../shared/signature.ts";
 import type { AccountView, Attachment, Message } from "../shared/types.ts";
 
 /** Attachment names and sizes; each opens the message in Gmail, where it can be previewed or downloaded. */
@@ -34,6 +35,16 @@ interface ComposerProps {
   onCancel: () => void;
   /** Asks Assist for short replies; absent while Assist is off. */
   onSuggest?: () => Promise<string[] | null>;
+}
+
+/** The account's Gmail signature, read-only under the reply box, exactly as it will end the reply. */
+function Signature({ text }: { text: string | undefined }) {
+  if (!text?.trim()) return null;
+  return (
+    <div className="composer-signature" role="note" aria-label="Signature, added when sent" title="Your Gmail signature, added when sent">
+      {withSignature("", text).trimStart()}
+    </div>
+  );
 }
 
 /** A plain-text reply in the same thread. Esc closes it and keeps the draft; Cmd/Ctrl+Enter sends. */
@@ -87,6 +98,7 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel, o
       )}
       <textarea ref={textRef} className="composer-text" autoFocus rows={4} value={draft} placeholder="Write a reply"
         aria-label={`Reply to ${message.from.name}`} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} />
+      <Signature text={account?.signature} />
       <div className="composer-actions">
         {onSuggest && !suggestions && (
           <button type="button" className="text-btn composer-suggest" disabled={suggesting} onClick={() => void suggest()}>

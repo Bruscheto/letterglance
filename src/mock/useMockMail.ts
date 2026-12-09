@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { build, nextToastKey, reducer } from "./reducer.ts";
 import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
-import { MOCK_CORRESPONDENTS } from "./data.ts";
+import { MOCK_CORRESPONDENTS, MOCK_SIGNATURES } from "./data.ts";
 import type { MockMessage } from "./data.ts";
 import { firstName, senderKey } from "../shared/glance.ts";
 import { REPLY_CANCELLED, matchesQuery } from "../shared/model.ts";
@@ -169,7 +169,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     offline: state.offline,
     refreshing: state.refreshing,
     error: null,
-    accounts: state.accounts.map((a) => ({ ...a, unread: unreadIn(a.id) })),
+    accounts: state.accounts.map((a) => ({ ...a, unread: unreadIn(a.id), signature: MOCK_SIGNATURES[a.id] })),
     messages,
     // Every sample message ever starred, so one unstarred in Starred still opens with its current state.
     starred: listed.filter((m) => m.starred !== undefined).map(toMessage),
