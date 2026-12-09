@@ -104,6 +104,7 @@ const BUDGETS: Partial<Record<MessageKey, number>> = {
   "action.undo": 10, "status.openGmail": 12, "header.ask": 8, "header.asking": 10,
   "peek.next": 14, "action.markRead": 14, "peek.summarize": 12, "peek.continueReply": 16, "shortcuts.reply": 12,
   "composer.send": 8, "common.cancel": 10, "composer.suggest": 18, "composer.suggesting": 18,
+  "assist.turnOn": 12, "assist.whatsSent": 16, "assist.agree": 20, "assist.checking": 20,
 };
 const displayWidth = (text: string): number => [...text].reduce((sum, c) => sum + (/[⺀-鿿＀-￯]/.test(c) ? 2 : 1), 0);
 
@@ -149,4 +150,16 @@ test("interface text in components comes from the dictionary", async () => {
     });
   }
   assert.deepEqual(found, []);
+});
+
+test("About your data describes the user's own setup, in every language", async () => {
+  const { aboutSections } = await import("../../src/popup/about.ts");
+  for (const i18n of [ENGLISH, createI18n("zh-Hans", "en-US")]) {
+    const text = (state: Parameters<typeof aboutSections>[1]) => aboutSections(i18n.t, state).flatMap((s) => s.lines).join(" ");
+    const off = text({ provider: null, explainOn: false });
+    assert.ok(!off.includes("OpenAI") && !off.includes("Claude"), `${i18n.lang}: no provider without Assist`);
+    const openai = text({ provider: "openai", explainOn: true });
+    assert.ok(openai.includes("OpenAI") && openai.includes("5"), `${i18n.lang}: names OpenAI and the 5-message limit`);
+    assert.ok(text({ provider: "anthropic", explainOn: false }).includes("Claude"), `${i18n.lang}: names Claude`);
+  }
 });

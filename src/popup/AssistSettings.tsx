@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Sparkle } from "@phosphor-icons/react";
-import { Segmented } from "./ui.tsx";
+import { FieldLabel, Segmented, SwitchRow } from "./ui.tsx";
+import { AboutSheet, ConsentSheet } from "./DataSheets.tsx";
 import { MAX_ASKS, MODELS, PROVIDER_NAMES, defaultModel } from "../ai/prompts.ts";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
 import type { AssistProvider } from "../ai/types.ts";
@@ -51,7 +52,16 @@ function SetupCard({ assist }: { assist: Assist }) {
   const [choice, setChoice] = useState<Choice>("off");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [consenting, setConsenting] = useState(false);
+  /** An error belongs to an attempt made in the open sheet, not to an earlier one. */
+  const [tried, setTried] = useState(false);
   const provider = choice === "off" ? null : choice;
+
+  function agree(next: AssistProvider) {
+    setTried(true);
+    // Called from the click, so Chrome's permission request still counts as a user gesture.
+    void assist.setup({ provider: next, model, apiKey }).then((on) => on && setConsenting(false));
+  }
 
   function choose(next: Choice) {
     setChoice(next);
@@ -61,7 +71,7 @@ function SetupCard({ assist }: { assist: Assist }) {
 
   return (
     <div className="card card-pad">
-      <p className="field-label">{t("assist.provider")}</p>
+      <FieldLabel label={t("assist.provider")} info={t("assist.intro")} />
       <Segmented label={t("assist.title")} value={choice} onChange={choose}
         options={[{ value: "off", label: t("settings.off") }, { value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} />
       {provider ? (
@@ -73,18 +83,19 @@ function SetupCard({ assist }: { assist: Assist }) {
             aria-label={t("assist.providerKey", { provider: PROVIDER_NAMES[provider] })}
             placeholder={KEY_PLACEHOLDER[provider]} value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
           <KeyAdvice provider={provider} />
-          <p className="setting-detail">
-            {t("assist.consent", { provider: PROVIDER_NAMES[provider] })} {t("assist.keyStored", { provider: PROVIDER_NAMES[provider] })}
-          </p>
-          <button type="button" className="primary-btn wide" disabled={!apiKey.trim() || assist.saving}
-            onClick={() => void assist.setup({ provider, model, apiKey })}>
-            {t(assist.saving ? "assist.checking" : "assist.agree")}
+          <button type="button" className="primary-btn wide" disabled={!apiKey.trim()} onClick={() => {
+            setTried(false);
+            setConsenting(true);
+          }}>
+            {t("assist.turnOn")}
           </button>
-          {assist.setupError && <p className="setting-detail assist-error" role="alert">{assist.setupError}</p>}
+          {consenting && (
+            <ConsentSheet title={t("assist.consentTitle", { provider: PROVIDER_NAMES[provider] })}
+              text={[t("assist.consent", { provider: PROVIDER_NAMES[provider] }), t("assist.keyStored", { provider: PROVIDER_NAMES[provider] })]}
+              busy={assist.saving} error={tried ? assist.setupError : null} onAgree={() => agree(provider)} onClose={() => setConsenting(false)} />
+          )}
         </>
-      ) : (
-        <p className="setting-detail">{t("assist.intro")}</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -100,6 +111,8 @@ interface SavedCardProps {
 function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
   const { t } = useI18n();
   const provider = PROVIDER_NAMES[view.provider];
+  const [sheet, setSheet] = useState<"consent" | "explain" | "about" | null>(null);
+  const close = () => setSheet(null);
   return (
     <div className="card card-pad">
       <div className="assist-head">
@@ -107,26 +120,31 @@ function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
         <span className="setting-detail">{t("assist.keyEnding", { hint: view.keyHint })}</span>
       </div>
       {assist.keyRejected && <p className="setting-detail">{t("assist.keyRejectedDetail", { provider })}</p>}
-      <p className="field-label">{t("assist.summaryLanguage")}</p>
+      <FieldLabel label={t("assist.summaryLanguage")} info={t("assist.summaryLanguageDetail")} />
       <select className="field select" aria-label={t("assist.summaryLanguage")} value={language}
         onChange={(e) => onLanguage(e.target.value as SummaryLanguage)}>
         {SUMMARY_LANGUAGES.map((id) => <option key={id} value={id}>{t(`summaryLanguage.${id}`)}</option>)}
       </select>
-      <p className="setting-detail">{t("assist.summaryLanguageDetail")}</p>
-      <p className="setting-detail">{t("assist.consent", { provider })}</p>
       {!assist.needsConsent && (
-        <label className="setting assist-explain">
-          <span>
-            <span className="setting-label">{t("assist.explain")}</span>
-            <span className="setting-detail">{t("assist.explainDetail", { count: MAX_ASKS, provider })} {t("assist.explainConsent")}</span>
-          </span>
-          <input type="checkbox" role="switch" className="switch" checked={assist.explainOn} onChange={(e) => assist.setExplain(e.target.checked)} />
-        </label>
+        <SwitchRow className="assist-explain" label={t("assist.explain")} info={t("assist.explainShort")} checked={assist.explainOn}
+          onChange={(on) => (on ? setSheet("explain") : assist.setExplain(false))} />
       )}
       {assist.needsConsent && (
-        <button type="button" className="primary-btn wide" onClick={assist.agree}>{t("assist.agree")}</button>
+        <button type="button" className="primary-btn wide" onClick={() => setSheet("consent")}>{t("assist.agree")}</button>
       )}
-      <button type="button" className="text-btn assist-remove" onClick={assist.remove}>{t("assist.remove")}</button>
+      <div className="assist-foot">
+        <button type="button" className="text-btn" onClick={() => setSheet("about")}>{t("assist.whatsSent")}</button>
+        <button type="button" className="text-btn" onClick={assist.remove}>{t("assist.remove")}</button>
+      </div>
+      {sheet === "consent" && (
+        <ConsentSheet title={t("assist.consentTitle", { provider })} text={[t("assist.consent", { provider }), t("assist.keyStored", { provider })]}
+          onAgree={() => { assist.agree(); close(); }} onClose={close} />
+      )}
+      {sheet === "explain" && (
+        <ConsentSheet title={t("assist.explain")} text={[t("assist.explainDetail", { count: MAX_ASKS, provider })]}
+          onAgree={() => { assist.setExplain(true); close(); }} onClose={close} />
+      )}
+      {sheet === "about" && <AboutSheet provider={view.provider} explainOn={assist.explainOn} onClose={close} />}
     </div>
   );
 }

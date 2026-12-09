@@ -315,7 +315,6 @@ export const en = {
   "settings.sound": "New mail sound",
   "settings.reading": "Reading",
   "settings.markOnOpen": "Mark as read when I open a preview",
-  "settings.markOnOpenDetail": "When off, mail stays unread until you mark it as read.",
   "settings.appearance": "Appearance",
   "settings.size": "Popup size",
   "settings.sizeShort": "Size",
@@ -325,9 +324,6 @@ export const en = {
   "settings.themeSystem": "System",
   "settings.themeLight": "Light",
   "settings.themeDark": "Dark",
-  "settings.privacy": "Letterglance reads the sender, subject and preview of unread mail. Mail goes straight from Google to this browser and is never sent to a Letterglance server.",
-  "settings.privacyExplain": "With Assist on, the messages you choose to summarize or reply to, and the previews of up to 5 messages that need you each time the popup opens, are sent to {provider}.",
-  "settings.privacyAssist": "With Assist on, only the messages you choose to summarize or reply to are sent to {provider}.",
 
   // Accounts in Settings
   "accounts.alwaysShow": "Always show",
@@ -375,7 +371,6 @@ export const en = {
   "assist.summaryLanguageDetail": "For summaries and the line about what a message asks. Suggested replies stay in the email's language.",
   "assist.explain": "Explain what needs me",
   "assist.explainDetail": "When the popup opens, Letterglance sends the sender, subject and preview of up to {count} messages that need you to {provider} using your key, and shows one line about what each asks of you.",
-  "assist.explainConsent": "Turning this on is your consent.",
   "assist.remove": "Remove key and turn off",
 
   // Advanced settings
@@ -424,4 +419,23 @@ export const en = {
   "errors.gmailHttp": "Gmail returned HTTP {status}.",
   "errors.notGranted": "Gmail access was not granted.",
   "errors.notVerified": "Could not verify this Gmail account.",
+
+  // Help, consent and the About your data sheet
+  "common.about": "About {label}",
+  "assist.turnOn": "Turn on",
+  "assist.consentTitle": "Turn on Assist with {provider}",
+  "assist.explainShort": "One line about what each needs-you message asks, when the popup opens.",
+  "assist.whatsSent": "What's sent",
+  "about.title": "About your data",
+  "about.readsTitle": "What Letterglance reads",
+  "about.reads": "The sender, subject and preview of unread mail, and a message's text when you open it.",
+  "about.whereTitle": "Where your mail goes",
+  "about.where": "Straight from Google to this browser. There is no Letterglance server. Message text is kept only in session memory, which Chrome clears when it closes.",
+  "about.keptTitle": "Kept on this device",
+  "about.kept": "Your settings, your accounts' addresses, names and colors, the Assist key (encrypted) and your consent, the ids and wake times of snoozed messages, and when each account last got mail. Never a message's sender, subject or text.",
+  "about.explainOn": "Explain what needs me is on: each time the popup opens, the sender, subject and preview of up to {count} messages that need you go to {provider}.",
+  "about.explainOff": "Explain what needs me is off, so opening the popup sends nothing.",
+  "about.instructions": "Your additional instructions, if any, go with summaries and suggested replies.",
+  "about.assistOff": "Assist is off and sends nothing.",
+  "about.policy": "Full privacy policy",
 } as const;

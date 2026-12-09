@@ -108,6 +108,10 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 | Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Explain what needs me, the sender, subject and preview of up to five messages that need them when they open the popup. Removed when Assist is turned off. |
 | Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
 
+**Disclosure and consent:** before Assist sends anything, and before Explain what needs me turns on, a confirmation
+sheet in the popup shows what is sent, to which provider and when; the feature turns on only from its "Agree and
+turn on" button. Settings, About your data repeats it at any time.
+
 **Remote code:** No, I am not using remote code. All JavaScript, fonts and images ship in the package.
 
 **Data usage** (check these boxes):

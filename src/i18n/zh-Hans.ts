@@ -322,7 +322,6 @@ export const zhHans: Dictionary = {
   "settings.sound": "新邮件提示音",
   "settings.reading": "阅读",
   "settings.markOnOpen": "打开预览时标为已读",
-  "settings.markOnOpenDetail": "关闭时，邮件保持未读，直到你标为已读。",
   "settings.appearance": "外观",
   "settings.size": "弹出窗口大小",
   "settings.sizeShort": "大小",
@@ -332,9 +331,6 @@ export const zhHans: Dictionary = {
   "settings.themeSystem": "跟随系统",
   "settings.themeLight": "浅色",
   "settings.themeDark": "深色",
-  "settings.privacy": "Letterglance 读取未读邮件的发件人、主题和预览。邮件直接从 Google 传到此浏览器，从不发送到 Letterglance 的服务器。",
-  "settings.privacyExplain": "开启 Assist 后，你选择总结或回复的邮件，以及每次打开弹出窗口时最多 5 封需要你处理的邮件的预览，会发送给 {provider}。",
-  "settings.privacyAssist": "开启 Assist 后，只有你选择总结或回复的邮件会发送给 {provider}。",
 
   // Accounts in Settings
   "accounts.alwaysShow": "始终显示",
@@ -382,7 +378,6 @@ export const zhHans: Dictionary = {
   "assist.summaryLanguageDetail": "用于摘要和说明邮件要你做什么的那一行。建议的回复保持邮件的语言。",
   "assist.explain": "说明哪些需要我处理",
   "assist.explainDetail": "打开弹出窗口时，Letterglance 会用你的密钥把最多 {count} 封需要你处理的邮件的发件人、主题和预览发送给 {provider}，并用一行说明每封邮件要你做什么。",
-  "assist.explainConsent": "开启即表示你同意。",
   "assist.remove": "移除密钥并关闭",
 
   // Advanced settings
@@ -431,4 +426,22 @@ export const zhHans: Dictionary = {
   "errors.gmailHttp": "Gmail 返回 HTTP {status}。",
   "errors.notGranted": "未获得 Gmail 访问权限。",
   "errors.notVerified": "无法验证此 Gmail 账号。",
+  // Help, consent and the About your data sheet
+  "common.about": "关于“{label}”",
+  "assist.turnOn": "开启",
+  "assist.consentTitle": "使用 {provider} 开启 Assist",
+  "assist.explainShort": "打开弹出窗口时，用一行说明每封需要你处理的邮件要你做什么。",
+  "assist.whatsSent": "发送哪些内容",
+  "about.title": "关于你的数据",
+  "about.readsTitle": "Letterglance 读取什么",
+  "about.reads": "未读邮件的发件人、主题和预览，以及你打开的邮件的正文。",
+  "about.whereTitle": "邮件去向",
+  "about.where": "直接从 Google 传到此浏览器，没有 Letterglance 服务器。邮件正文只保存在会话内存中，Chrome 关闭时清除。",
+  "about.keptTitle": "保存在此设备上",
+  "about.kept": "你的设置、账号的地址、名称和颜色、Assist 密钥（加密）及你的同意记录、延后邮件的 ID 和提醒时间，以及每个账号最近收到邮件的时间。从不保存邮件的发件人、主题或正文。",
+  "about.explainOn": "“说明哪些需要我处理”已开启：每次打开弹出窗口时，最多 {count} 封需要你处理的邮件的发件人、主题和预览会发送给 {provider}。",
+  "about.explainOff": "“说明哪些需要我处理”已关闭，打开弹出窗口时不会发送任何内容。",
+  "about.instructions": "如果你填写了附加说明，它会随摘要和建议回复的请求一起发送。",
+  "about.assistOff": "Assist 已关闭，不会发送任何内容。",
+  "about.policy": "完整隐私政策",
 };

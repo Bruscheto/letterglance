@@ -1,10 +1,10 @@
-import { useRef } from "react";
-import { ArrowLeft, Bell, BookOpen, CaretDown, CircleHalf, Globe, Hash, SpeakerHigh } from "@phosphor-icons/react";
-import { IconButton, Segmented } from "./ui.tsx";
+import { useRef, useState } from "react";
+import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, CircleHalf, Globe, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
+import { FieldLabel, IconButton, Segmented, SwitchRow } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
-import { PROVIDER_NAMES } from "../ai/prompts.ts";
+import { AboutSheet } from "./DataSheets.tsx";
 import type { Assist } from "../ai/useAssist.ts";
 import { playMailSound } from "../shared/mailSound.ts";
 import { INTERFACE_LANGUAGES, SIZES } from "../shared/model.ts";
@@ -13,18 +13,6 @@ import type { Account, AccountView, Capabilities, GlanceContext, InterfaceLangua
 import { resolveLang } from "../i18n/index.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
-
-function Toggle({ label, detail, checked, onChange }: { label: string; detail?: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="setting">
-      <span>
-        <span className="setting-label">{label}</span>
-        {detail && <span className="setting-detail">{detail}</span>}
-      </span>
-      <input type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    </label>
-  );
-}
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -41,7 +29,7 @@ function QuietHours({ settings, onChange }: { settings: SettingsData; onChange: 
   const { t } = useI18n();
   return (
     <div>
-      <Toggle label={t("settings.quiet")} detail={t("settings.quietDetail")}
+      <SwitchRow label={t("settings.quiet")} info={t("settings.quietDetail")}
         checked={settings.quietHours} onChange={(quietHours) => onChange({ quietHours })} />
       {settings.quietHours && (
         <div className="quiet-range">
@@ -144,7 +132,7 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
 
 export function Settings({ accounts, settings, capabilities, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   const { t } = useI18n();
-  const provider = assist.view && PROVIDER_NAMES[assist.view.provider];
+  const [aboutOpen, setAboutOpen] = useState(false);
   return (
     <div className="settings">
       <div className="bar">
@@ -158,11 +146,10 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <section className="settings-group">
           <h3 className="settings-title"><Hash aria-hidden="true" />{t("settings.badge")}</h3>
           <div className="card card-pad">
-            <p className="field-label">{t("settings.badgeLabel")}</p>
+            <FieldLabel label={t("settings.badgeLabel")} info={t("settings.badgeDetail")} />
             <Segmented label={t("settings.badgeCount")} value={settings.badge} onChange={(badge) => onChange({ badge })}
               options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allUnread") },
                 { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />
-            <p className="setting-detail">{t("settings.badgeDetail")}</p>
           </div>
         </section>
 
@@ -170,11 +157,10 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
           <h3 className="settings-title"><Bell aria-hidden="true" />{t("settings.notifications")}</h3>
           <div className="card notification-settings">
             <div className="card-pad">
-              <p className="field-label">{t("settings.notifyLabel")}</p>
+              <FieldLabel label={t("settings.notifyLabel")} info={t(NOTIFY_DETAIL[settings.notify])} />
               <Segmented label={t("settings.notifyMe")} value={settings.notify} onChange={(notify) => onChange({ notify })}
                 options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allMail") },
                   { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />
-              <p className="setting-detail">{t(NOTIFY_DETAIL[settings.notify])}</p>
             </div>
             <div className="card-pad">
               <p className="field-label sound-label"><SpeakerHigh size={15} aria-hidden="true" />{t("settings.sound")}</p>
@@ -189,7 +175,7 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <section className="settings-group">
           <h3 className="settings-title"><BookOpen aria-hidden="true" />{t("settings.reading")}</h3>
           <div className="card">
-            <Toggle label={t("settings.markOnOpen")} detail={t("settings.markOnOpenDetail")}
+            <SwitchRow label={t("settings.markOnOpen")}
               checked={settings.markOnOpen} onChange={(markOnOpen) => onChange({ markOnOpen })} />
           </div>
         </section>
@@ -201,10 +187,9 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <section className="settings-group">
           <h3 className="settings-title"><CircleHalf aria-hidden="true" />{t("settings.appearance")}</h3>
           <div className="card card-pad">
-            <p className="field-label">{t("settings.size")}</p>
+            <FieldLabel label={t("settings.size")} info={t("settings.sizeDetail")} />
             <Segmented label={t("settings.sizeShort")} value={settings.size} onChange={(size) => onChange({ size })}
               options={SIZES.map((s) => ({ value: s.id, label: t(`size.${s.id}`) }))} />
-            <p className="setting-detail">{t("settings.sizeDetail")}</p>
             <p className="field-label">{t("settings.theme")}</p>
             <Segmented label={t("settings.themeShort")} value={settings.theme} onChange={(theme) => onChange({ theme })}
               options={[{ value: "system", label: t("settings.themeSystem") }, { value: "light", label: t("settings.themeLight") },
@@ -214,10 +199,12 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
 
         <AdvancedSettings settings={settings} assist={assist} onChange={onChange} />
 
-        <p className="privacy">
-          {t("settings.privacy")}
-          {provider && " " + t(assist.explainOn ? "settings.privacyExplain" : "settings.privacyAssist", { provider })}
-        </p>
+        <button type="button" className="about-row" onClick={() => setAboutOpen(true)}>
+          <ShieldCheck size={15} aria-hidden="true" />
+          <span>{t("about.title")}</span>
+          <CaretRight size={12} aria-hidden="true" className="about-caret" />
+        </button>
+        {aboutOpen && <AboutSheet provider={assist.view?.provider ?? null} explainOn={assist.explainOn} onClose={() => setAboutOpen(false)} />}
         <Credits />
       </div>
     </div>

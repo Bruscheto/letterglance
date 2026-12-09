@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, CSSProperties, FormEvent, ReactNode } from "react";
 import { CalendarBlank } from "@phosphor-icons/react";
+import { InfoTip } from "./InfoTip.tsx";
 import { snoozeOptions } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
 import type { AccountColor } from "../shared/types.ts";
@@ -142,6 +143,38 @@ export function SnoozeMenu({ onPick, onClose }: SnoozeMenuProps) {
         </form>
       )}
     </Menu>
+  );
+}
+
+/** A control's label, with its help behind an info icon at the right end of the row. */
+export function FieldLabel({ label, info }: { label: string; info?: string }) {
+  return (
+    <div className="field-head">
+      <p className="field-label">{label}</p>
+      {info && <InfoTip label={label} text={info} />}
+    </div>
+  );
+}
+
+interface SwitchRowProps {
+  label: string;
+  info?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  className?: string;
+}
+
+/** A labelled switch; the whole row toggles it, except its info icon. */
+export function SwitchRow({ label, info, checked, onChange, className = "" }: SwitchRowProps) {
+  const id = useId();
+  return (
+    <label className={"setting " + className} htmlFor={id}>
+      <span className="setting-name">
+        <span className="setting-label">{label}</span>
+        {info && <InfoTip label={label} text={info} />}
+      </span>
+      <input id={id} type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }
 

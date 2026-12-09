@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
-import { Segmented } from "./ui.tsx";
+import { FieldLabel, Segmented } from "./ui.tsx";
 import { ModelSelect } from "./AssistSettings.tsx";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
 import { MAX_INSTRUCTIONS_CHARS, SEND_DELAYS, cleanInstructions } from "../shared/model.ts";
@@ -41,14 +41,13 @@ function Instructions({ value, onSave }: InstructionsProps) {
   };
   return (
     <>
-      <p className="field-label">{t("advanced.instructions")}</p>
+      <FieldLabel label={t("advanced.instructions")} info={t("advanced.instructionsDetail")} />
       <textarea className="field textarea" rows={4} maxLength={MAX_INSTRUCTIONS_CHARS} aria-label={t("advanced.instructions")}
         placeholder={t("advanced.instructionsPlaceholder")} value={draft}
         onChange={(e) => setDraft(e.target.value)} onBlur={tidy} />
-      <p className="setting-detail">
-        {t("advanced.instructionsDetail")}
-        {draft.length >= COUNT_FROM && " " + t("advanced.characters", { count: draft.length, max: MAX_INSTRUCTIONS_CHARS })}
-      </p>
+      {draft.length >= COUNT_FROM && (
+        <p className="setting-detail">{t("advanced.characters", { count: draft.length, max: MAX_INSTRUCTIONS_CHARS })}</p>
+      )}
     </>
   );
 }
@@ -66,10 +65,9 @@ function AssistOptions({ assist, view, settings, onChange }: AssistOptionsProps)
     <div className="card card-pad">
       <p className="field-label">{t("advanced.model")}</p>
       <ModelSelect provider={view.provider} value={view.model} onChange={assist.setModel} />
-      <p className="field-label">{t("advanced.detail")}</p>
+      <FieldLabel label={t("advanced.detail")} info={t("advanced.detailDetail")} />
       <Segmented<SummaryDetail> label={t("advanced.detail")} value={settings.summaryDetail} onChange={(summaryDetail) => onChange({ summaryDetail })}
         options={[{ value: "brief", label: t("advanced.brief") }, { value: "detailed", label: t("advanced.detailed") }]} />
-      <p className="setting-detail">{t("advanced.detailDetail")}</p>
       <Instructions value={settings.assistInstructions} onSave={(assistInstructions) => onChange({ assistInstructions })} />
     </div>
   );
@@ -97,14 +95,13 @@ export function AdvancedSettings({ settings, assist, onChange }: AdvancedSetting
       {open && (
         <div id="advanced-settings">
           <div className="card card-pad">
-            <p className="field-label">{t("advanced.undoSend")}</p>
+            <FieldLabel label={t("advanced.undoSend")} info={t("advanced.undoSendDetail")} />
             <select className="field select" aria-label={t("advanced.undoSend")} value={settings.sendDelay}
               onChange={(e) => onChange({ sendDelay: Number(e.target.value) as SendDelay })}>
               {SEND_DELAYS.map((seconds) => (
                 <option key={seconds} value={seconds}>{seconds ? t("advanced.seconds", { count: seconds }) : t("settings.off")}</option>
               ))}
             </select>
-            <p className="setting-detail">{t("advanced.undoSendDetail")}</p>
           </div>
           {assist.view && <AssistOptions assist={assist} view={assist.view} settings={settings} onChange={onChange} />}
         </div>
