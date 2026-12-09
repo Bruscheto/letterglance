@@ -106,6 +106,7 @@ export interface Settings {
   theme: Theme;
   badge: BadgeMode;
   notify: NotifyMode;
+  mailSound: "yaru" | "ocean" | "oxygen";
   markOnOpen: boolean;
   seenHint: boolean;
   /** No notifications from quietFrom to quietTo (hours, 0–23, local time); the badge still updates. */

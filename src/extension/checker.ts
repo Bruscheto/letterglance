@@ -6,13 +6,27 @@ import { unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { gmailUrl, inQuietHours } from "../shared/model.ts";
-import { readInbox, readShared, removeSnooze, saveShared, writeInbox } from "../shared/store.ts";
+import { readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, Settings } from "../shared/types.ts";
+import { mailSoundPath } from "../shared/mailSound.ts";
+import { RECONNECT_MESSAGE } from "../gmail/auth.ts";
 
 const MAX_NOTIFICATIONS = 3;
 const ICON = "icons/icon-128.png";
 const FORBIDDEN = 403;
+const UNAUTHORIZED = 401;
+/** Ids already chimed for, so the popup and the worker noticing the same mail chime once. */
+const CHIMED_LIMIT = 200;
+/** Arrivals noticed within this long of a chime (several accounts in one check) share it. */
+const CHIME_GAP_MS = 2000;
+
+/** Gmail can't be read until the user signs in again, as opposed to a network or server hiccup. */
+function needsSignin(reason: unknown): boolean {
+  if (reason instanceof GmailError) return reason.status === UNAUTHORIZED;
+  const message = reason instanceof Error ? reason.message : "";
+  return message === RECONNECT_MESSAGE || message.startsWith("Chrome sign-in");
+}
 
 /** Notification ids carry what a click needs: kind|accountId|messageId|threadId. */
 type NotificationKind = "msg" | "inbox";
@@ -72,31 +86,63 @@ async function checkAccount(account: Account, known: KnownByAccount[string] | un
     ids,
     known: nextKnown,
     newest: received.length ? Math.max(newest ?? 0, ...received) : newest,
-    // Nothing counts as new on an account's first check, so installing never floods notifications.
-    arrived: known ? inbox.messages.filter(isNew) : [],
+    // Nothing counts as new on an account's first check, so installing never floods notifications. Seen ids are
+    // gone after a browser restart, but the newest arrival time is kept, so mail that came meanwhile still notifies.
+    arrived: known || newest !== undefined ? inbox.messages.filter(isNew) : [],
   };
+}
+
+async function playMailSound(sound: Settings["mailSound"]): Promise<boolean> {
+  try {
+    if (!chrome.offscreen) return false;
+    if (!(await chrome.offscreen.hasDocument())) {
+      await chrome.offscreen.createDocument({
+        url: "mail-audio.html", reasons: [chrome.offscreen.Reason.AUDIO_PLAYBACK],
+        justification: "Play a short sound when new mail arrives.",
+      });
+    }
+    return await chrome.runtime.sendMessage({ type: "play-mail-sound", path: mailSoundPath(sound) }) === true;
+  } catch {
+    return false;
+  }
+}
+
+let chimedIds: string[] = [];
+let lastChime: { at: number; played: Promise<boolean> } | undefined;
+
+/** One chime per new message, however many contexts notice it. Resolves true when a chime covers these ids. */
+export function chimeFor(ids: string[], sound: Settings["mailSound"]): Promise<boolean> {
+  const fresh = ids.filter((id) => !chimedIds.includes(id));
+  chimedIds = [...chimedIds, ...fresh].slice(-CHIMED_LIMIT);
+  if (!fresh.length) return lastChime?.played ?? Promise.resolve(true);
+  if (lastChime && Date.now() - lastChime.at < CHIME_GAP_MS) return lastChime.played;
+  const played = playMailSound(sound);
+  lastChime = { at: Date.now(), played };
+  return played;
 }
 
 async function notifyArrivals(result: AccountCheck, settings: Settings): Promise<void> {
   if (settings.notify === "off" || !result.account.notify || inQuietHours(settings)) return;
   const list = result.arrived.filter((m) => settings.notify === "all" || !isAutomated(m.from.email));
   if (!list.length) return;
+  const silent = await chimeFor(list.map((m) => m.id), settings.mailSound);
   if (list.length > MAX_NOTIFICATIONS) {
     await chrome.notifications.create(notificationId("inbox", result.account.id), {
-      type: "basic", iconUrl: ICON, title: `${list.length} new messages`, message: `In ${result.account.label}`,
+      type: "basic", iconUrl: ICON, priority: 2, silent, title: `${list.length} new messages`, message: `In ${result.account.label}`,
     });
     return;
   }
   for (const m of list) {
     await chrome.notifications.create(notificationId("msg", result.account.id, m.id, m.threadId), {
-      type: "basic", iconUrl: ICON, title: m.from.name, message: m.subject, contextMessage: result.account.label,
+      type: "basic", iconUrl: ICON, priority: 2, silent, title: m.from.name, message: m.subject, contextMessage: result.account.label,
       buttons: [{ title: "Mark as read" }],
     });
   }
 }
 
 async function runCheck(): Promise<AccountCheck[]> {
-  const { accounts, settings, snoozed, known, newest } = await readShared();
+  const { accounts, settings, snoozed, newest } = await readShared();
+  const known = await readKnown();
   const glanced = await readGlanced();
   const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed, glanced)));
   const checked = results.flatMap((r, i) => {
@@ -104,14 +150,18 @@ async function runCheck(): Promise<AccountCheck[]> {
     console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
     return [];
   });
-  if (!checked.length) return checked;
+  if (!checked.length) {
+    // Signed out everywhere, the last count is no longer true; after a hiccup it is still the best guess.
+    if (results.every((r) => r.status === "rejected" && needsSignin(r.reason))) await chrome.action.setBadgeText({ text: "" });
+    return checked;
+  }
   const resultFor = (id: string) => checked.find((r) => r.account.id === id);
   const nextKnown = Object.fromEntries(accounts.map((a) => [a.id, resultFor(a.id)?.known ?? known[a.id] ?? {}]));
   const nextNewest: NewestByAccount = Object.fromEntries(accounts.flatMap((a) => {
     const value = resultFor(a.id)?.newest ?? newest[a.id];
     return value === undefined ? [] : [[a.id, value]];
   }));
-  await saveShared({ known: nextKnown, newest: nextNewest });
+  await Promise.all([writeKnown(nextKnown), saveShared({ newest: nextNewest })]);
   // Seen state only matters for mail still unread; accounts that failed this check keep theirs.
   const failedIds = accounts.filter((a) => !resultFor(a.id)).flatMap((a) => Object.keys(known[a.id] ?? {}));
   const listed = new Set([...checked.flatMap((r) => r.ids), ...failedIds]);

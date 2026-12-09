@@ -25,7 +25,8 @@
     "identity",
     "storage",
     "alarms",
-    "notifications"
+    "notifications",
+    "offscreen"
   ],
   "host_permissions": [
     "https://gmail.googleapis.com/*"

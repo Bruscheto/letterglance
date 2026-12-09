@@ -34,9 +34,11 @@ export interface GlanceCache {
   /** Labelled message id to its mark and sender. */
   marked: Record<string, { mark: SenderMark; from: string }>;
   marksAt: number;
+  /** When a sender choice was last saved here, so a refresh that ran meanwhile can't write older marks over it. */
+  marksEdited?: number;
 }
 
-export const emptyCache = (): GlanceCache => ({ self: [], sent: {}, starred: {}, labels: {}, marked: {}, marksAt: 0 });
+export const emptyCache = (): GlanceCache => ({ self: [], sent: {}, starred: {}, labels: {}, marked: {}, marksAt: 0, marksEdited: 0 });
 
 export function contextFrom(cache: GlanceCache | null | undefined): GlanceContext {
   if (!cache) return EMPTY_GLANCE;
@@ -145,7 +147,11 @@ export async function refreshGlance(accountId: string, email: string, messages: 
     return cache;
   });
   const withMarks: GlanceCache = { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt };
-  const next = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)) };
+  const looked: GlanceCache = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)) };
+  // The popup or the worker may have saved a sender choice while this ran; that choice wins over the marks read here.
+  const latest = await readGlanceCache(accountId);
+  const edited = latest && (latest.marksEdited ?? 0) !== (cache.marksEdited ?? 0);
+  const next = edited ? { ...looked, labels: latest.labels, marked: latest.marked, marksAt: latest.marksAt, marksEdited: latest.marksEdited } : looked;
   await writeGlanceCache(accountId, next);
   return next;
 }
@@ -198,7 +204,10 @@ export async function setSenderMark(accountId: string, sender: Sender, mark: Sen
     labels[mark] = await labelId(accountId, mark, { ...cache, labels });
     await relabel(accountId, [messageId], { addLabelIds: [labels[mark]] });
   }
-  const next = withMark({ ...cache, labels }, sender, mark, messageId);
+  // Apply the choice to the cache as it is now, so lookups a refresh saved during the Gmail calls are kept.
+  const latest = (await readGlanceCache(accountId)) ?? cache;
+  const found = Object.fromEntries(Object.entries(labels).filter(([, id]) => id));
+  const next = withMark({ ...latest, labels: { ...latest.labels, ...found }, marksEdited: Date.now() }, sender, mark, messageId);
   await writeGlanceCache(accountId, next);
   return next;
 }

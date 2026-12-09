@@ -1,26 +1,37 @@
-import { checkMail, markReadFromNotification, openFromNotification, wakeSnoozed } from "./checker.ts";
+import { checkMail, chimeFor, markReadFromNotification, openFromNotification, wakeSnoozed } from "./checker.ts";
 import { dropStoredMailContent, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
-import { CHECK_REQUEST } from "./messages.ts";
+import { nudgeToolbarIcon } from "./toolbarMotion.ts";
+import type { Settings } from "../shared/types.ts";
+import { CHECK_REQUEST, MAIL_ARRIVED } from "./messages.ts";
 
 const CHECK_ALARM = "check";
 const CHECK_EVERY_MINUTES = 1;
 
-async function start(): Promise<void> {
-  chrome.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_EVERY_MINUTES });
-  await dropStoredMailContent().catch((error: unknown) => console.warn("Letterglance could not clean old mail data", error));
-  checkMail();
-}
+const warn = (what: string) => (error: unknown) => console.warn(`Letterglance could not ${what}`, error);
 
-/** Chrome can drop alarms (re-enabling the extension fires neither onInstalled nor onStartup), so every worker start makes sure the check is scheduled. */
-async function ensureCheckAlarm(): Promise<void> {
-  if (await chrome.alarms.get(CHECK_ALARM)) return;
+/**
+ * Once per worker start: old data is cleaned up before any check, and the check alarm exists. Chrome can drop
+ * alarms (re-enabling the extension fires neither onInstalled nor onStartup), so every start makes sure.
+ * Resolves true when the alarm had to be created.
+ */
+const scheduled = (async () => {
+  await dropStoredMailContent().catch(warn("clean old mail data"));
+  if (await chrome.alarms.get(CHECK_ALARM)) return false;
   await chrome.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_EVERY_MINUTES });
-  checkMail();
-}
+  return true;
+})();
 
-ensureCheckAlarm().catch((error: unknown) => console.warn("Letterglance could not schedule mail checks", error));
-chrome.runtime.onInstalled.addListener(start);
-chrome.runtime.onStartup.addListener(start);
+// A start that had to schedule the check runs one now; install and browser start check at once, unless that already did.
+scheduled.then((created) => {
+  if (created) checkMail();
+}).catch(warn("schedule mail checks"));
+const checkOnStart = (): void => {
+  scheduled.then((created) => {
+    if (!created) checkMail();
+  }).catch(warn("schedule mail checks"));
+};
+chrome.runtime.onInstalled.addListener(checkOnStart);
+chrome.runtime.onStartup.addListener(checkOnStart);
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === CHECK_ALARM) {
@@ -41,5 +52,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // The popup asks for a check right after it changes mail in Gmail.
 chrome.runtime.onMessage.addListener((message: unknown) => {
-  if ((message as { type?: string })?.type === CHECK_REQUEST.type) checkMail();
+  const { type, ids, sound } = (message ?? {}) as { type?: string; ids?: unknown; sound?: Settings["mailSound"] };
+  if (type === "nudge-toolbar") void nudgeToolbarIcon();
+  if (type === CHECK_REQUEST.type) checkMail();
+  if (type === MAIL_ARRIVED && Array.isArray(ids) && sound) void chimeFor(ids.filter((id): id is string => typeof id === "string"), sound);
 });

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Sparkle } from "@phosphor-icons/react";
 import { Segmented } from "./ui.tsx";
 import { MODELS, PROVIDER_NAMES, consentText, defaultModel, explainText } from "../ai/prompts.ts";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
@@ -67,6 +68,7 @@ function SetupCard({ assist }: { assist: Assist }) {
 
   return (
     <div className="card card-pad">
+      <p className="field-label">AI provider</p>
       <Segmented label="Assist" value={choice} options={CHOICES} onChange={choose} />
       {provider ? (
         <>
@@ -122,7 +124,7 @@ function SavedCard({ assist, view }: { assist: Assist; view: AssistView }) {
 export function AssistSettings({ assist }: { assist: Assist }) {
   return (
     <section className="settings-group">
-      <h3 className="settings-title">Assist</h3>
+      <h3 className="settings-title"><Sparkle aria-hidden="true" />Assist</h3>
       {assist.view ? <SavedCard assist={assist} view={assist.view} /> : <SetupCard assist={assist} />}
     </section>
   );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
 import { RECONNECT_MESSAGE } from "./auth.ts";
-import { PRIMARY_ID, readInbox, updateShared, withPrimaryEmail, writeInbox } from "../shared/store.ts";
+import { PRIMARY_ID, readInbox, readKnown, updateShared, withPrimaryEmail, writeInbox, writeKnown } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
@@ -87,7 +87,7 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
       const seen = Object.fromEntries(loaded.map(({ accountId, snapshot }) => [
         accountId, Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }])),
       ]));
-      await updateShared("known", (known) => ({ ...known, ...seen }));
+      await writeKnown({ ...(await readKnown()), ...seen });
     }
     setRefreshing(false);
     return { arrived: loaded.flatMap((l) => l.arrived), failed: failures.length };

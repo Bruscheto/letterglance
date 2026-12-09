@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { ArrowLeft, CaretDown } from "@phosphor-icons/react";
+import { ArrowLeft, Bell, BookOpen, CaretDown, CircleHalf, Hash, SpeakerHigh } from "@phosphor-icons/react";
 import { IconButton, Segmented } from "./ui.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
 import { PROVIDER_NAMES } from "../ai/prompts.ts";
 import type { Assist } from "../ai/useAssist.ts";
+import { playMailSound } from "../shared/mailSound.ts";
 import { SIZES } from "../shared/model.ts";
 import type { Account, AccountView, Capabilities, GlanceContext, Sender, Settings as SettingsData } from "../shared/types.ts";
 
@@ -33,7 +34,7 @@ function HourSelect({ label, value, onChange }: { label: string; value: number; 
 
 function QuietHours({ settings, onChange }: { settings: SettingsData; onChange: (patch: Partial<SettingsData>) => void }) {
   return (
-    <div className="card">
+    <div>
       <Toggle label="Quiet hours" detail="No notifications or snooze reminders at these times. The badge still updates."
         checked={settings.quietHours} onChange={(quietHours) => onChange({ quietHours })} />
       {settings.quietHours && (
@@ -117,26 +118,36 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
 
         <section className="settings-group">
-          <h3 className="settings-title">Toolbar badge</h3>
+          <h3 className="settings-title"><Hash aria-hidden="true" />Toolbar badge</h3>
           <div className="card card-pad">
+            <p className="field-label">Count on the toolbar icon</p>
             <Segmented label="Badge count" value={settings.badge} onChange={(badge) => onChange({ badge })}
               options={[{ value: "needs", label: "Needs you" }, { value: "all", label: "All unread" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-            <p className="setting-detail">What the number on the toolbar icon counts. “Needs you” counts only new mail that needs you, and clears once you've seen it here.</p>
+            <p className="setting-detail">“Needs you” clears after you see the messages here.</p>
           </div>
         </section>
 
         <section className="settings-group">
-          <h3 className="settings-title">Notifications</h3>
-          <div className="card card-pad">
-            <Segmented label="Notify me" value={settings.notify} onChange={(notify) => onChange({ notify })}
-              options={[{ value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
-            <p className="setting-detail">“From people” leaves out newsletters, receipts and other automated mail.</p>
+          <h3 className="settings-title"><Bell aria-hidden="true" />Notifications</h3>
+          <div className="card notification-settings">
+            <div className="card-pad">
+              <p className="field-label">Notify me about</p>
+              <Segmented label="Notify me" value={settings.notify} onChange={(notify) => onChange({ notify })}
+                options={[{ value: "all", label: "All mail" }, { value: "people", label: "From people" }, { value: "off", label: "Off" }]} />
+              <p className="setting-detail">“From people” leaves out newsletters, receipts and other automated mail.</p>
+            </div>
+            <div className="card-pad">
+              <p className="field-label sound-label"><SpeakerHigh size={15} aria-hidden="true" />New mail sound</p>
+              <Segmented<SettingsData["mailSound"]> label="New mail sound" value={settings.mailSound}
+                options={[{ value: "yaru", label: "Yaru" }, { value: "ocean", label: "Ocean" }, { value: "oxygen", label: "Oxygen" }]}
+                onChange={(mailSound) => { onChange({ mailSound }); playMailSound(mailSound); }} />
+            </div>
+            <QuietHours settings={settings} onChange={onChange} />
           </div>
-          <QuietHours settings={settings} onChange={onChange} />
         </section>
 
         <section className="settings-group">
-          <h3 className="settings-title">Reading</h3>
+          <h3 className="settings-title"><BookOpen aria-hidden="true" />Reading</h3>
           <div className="card">
             <Toggle label="Mark as read when I open a preview" detail="When off, mail stays unread until you mark it as read."
               checked={settings.markOnOpen} onChange={(markOnOpen) => onChange({ markOnOpen })} />
@@ -146,13 +157,13 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <AssistSettings assist={assist} />
 
         <section className="settings-group">
-          <h3 className="settings-title">Appearance</h3>
+          <h3 className="settings-title"><CircleHalf aria-hidden="true" />Appearance</h3>
           <div className="card card-pad">
-            <p className="field-label">Size</p>
+            <p className="field-label">Popup size</p>
             <Segmented label="Size" value={settings.size} onChange={(size) => onChange({ size })}
               options={SIZES.map((s) => ({ value: s.id, label: s.label }))} />
             <p className="setting-detail">Scales text and controls. You can also press + or − anywhere in Letterglance.</p>
-            <p className="field-label">Theme</p>
+            <p className="field-label">Color theme</p>
             <Segmented label="Theme" value={settings.theme} onChange={(theme) => onChange({ theme })}
               options={[{ value: "system", label: "System" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
           </div>

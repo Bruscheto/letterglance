@@ -2,11 +2,12 @@
  * The single source of truth for state shared by the popup, the background worker and the sign-in pages.
  *
  * What is kept where:
- * - chrome.storage.local (on disk): account addresses and names, settings, snooze times, sign-in progress and
- *   the ids of messages already notified. No message content.
+ * - chrome.storage.local (on disk): account addresses and names, settings, sign-in progress, the newest arrival
+ *   time per account, and snoozes. No message content, with one exception: a snooze keeps the message and
+ *   thread ids with its wake time (never sender or subject), since it has to outlast a browser restart.
  * - chrome.storage.session (memory, cleared when the browser closes): inbox snapshots with senders, subjects
- *   and previews, opened message bodies, the glance's sender lookups and seen ids (gmail/glance.ts), and OAuth
- *   tokens (gmail/auth.ts).
+ *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
+ *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
  */
 import { ACCOUNT_COLORS, DEFAULT_SETTINGS, defaultLabel } from "./model.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings, SigninChoice } from "./types.ts";
@@ -18,7 +19,7 @@ export interface SnoozeEntry {
   until: number;
 }
 
-/** Unread message ids the worker has already seen per account, so only genuinely new mail notifies. */
+/** Unread message ids already seen per account, so only genuinely new mail notifies. Kept in session memory. */
 export type KnownByAccount = Record<string, Record<string, { automated: boolean }>>;
 /** Newest receivedAt the worker has seen per account. Older mail that resurfaces (once newer mail is read) is not new. */
 export type NewestByAccount = Record<string, number>;
@@ -40,7 +41,6 @@ export interface SharedState {
   accounts: Account[];
   settings: Settings;
   snoozed: Record<string, SnoozeEntry>;
-  known: KnownByAccount;
   newest: NewestByAccount;
   signin: SigninState;
 }
@@ -52,11 +52,12 @@ type StoredState = Pick<SharedState, StoredField>;
 const FIELD_KEYS: Record<StoredField, string> = {
   accounts: "lg:accounts",
   settings: "lg:settings",
-  known: "lg:known",
   newest: "lg:newest",
   signin: "lg:signin",
 };
 const MIGRATED_KEY = "lg:migrated";
+/** Seen ids: in session memory now, on disk in older versions. */
+const KNOWN_KEY = "lg:known";
 /** Where versions before per-message snooze keys kept every snooze in one object. */
 const LEGACY_SNOOZED_KEY = "lg:snoozed";
 // One key per snoozed message, so adding or removing one snooze can never overwrite another, even when the
@@ -217,6 +218,15 @@ export function writePaint(html: string | null): Promise<void> {
   return html === null ? chrome.storage.session.remove(PAINT_KEY) : chrome.storage.session.set({ [PAINT_KEY]: html });
 }
 
+export async function readKnown(): Promise<KnownByAccount> {
+  const stored = (await chrome.storage.session.get(KNOWN_KEY))[KNOWN_KEY];
+  return stored && typeof stored === "object" ? (stored as KnownByAccount) : {};
+}
+
+export function writeKnown(known: KnownByAccount): Promise<void> {
+  return chrome.storage.session.set({ [KNOWN_KEY]: known });
+}
+
 // ---- Starred mail: kept in memory so the Starred list opens with mail on screen, then refreshes. ----
 
 export interface ListSnapshot {
@@ -248,13 +258,13 @@ export function writeBodies(bodies: Bodies): Promise<void> {
 }
 
 /**
- * Brings data older versions kept on disk up to date: drops message content (inbox snapshots, snoozed subjects
- * and senders) and moves the single snooze object to one key per message.
+ * Brings data older versions kept on disk up to date: drops message content (inbox snapshots, seen ids, snoozed
+ * subjects and senders) and moves the single snooze object to one key per message.
  */
 export async function dropStoredMailContent(): Promise<void> {
   const everything = await chrome.storage.local.get(null);
-  const snapshots = Object.keys(everything).filter((key) => key.startsWith("lg:inbox:"));
-  if (snapshots.length) await chrome.storage.local.remove(snapshots);
+  const stale = Object.keys(everything).filter((key) => key.startsWith("lg:inbox:") || key === KNOWN_KEY);
+  if (stale.length) await chrome.storage.local.remove(stale);
   const legacy = everything[LEGACY_SNOOZED_KEY] as Record<string, SnoozeEntry> | undefined;
   if (legacy) {
     const idsOnly = Object.entries(legacy).map(([id, { accountId, threadId, until }]) => [snoozeKey(id), { accountId, threadId, until }]);

@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   badge: "needs",
   notify: "people",
+  mailSound: "oxygen",
   markOnOpen: false,
   seenHint: false,
   quietHours: false,

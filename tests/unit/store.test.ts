@@ -104,6 +104,7 @@ test("message content older versions kept on disk is removed; snooze times move 
     "lg:inbox:work@nyu.edu": { messages: [] },
     "lg:snoozed": { m1: { accountId: "primary", threadId: "t1", until: 5, subject: "Private", from: "Priya" } },
     "lg:settings": { theme: "dark" },
+    "lg:known": { primary: { m2: { automated: false } } },
   };
   fakeLocalStorageArea(local);
   await dropStoredMailContent();

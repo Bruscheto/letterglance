@@ -1,4 +1,7 @@
 import "./popup.css";
+import { useEffect, useRef } from "react";
+import { playMailSound } from "../shared/mailSound.ts";
+import { announceArrivals } from "../extension/messages.ts";
 import { StatusBar, statusText } from "./InboxChrome.tsx";
 import { InboxView } from "./InboxView.tsx";
 import { Login } from "./Login.tsx";
@@ -8,7 +11,7 @@ import { Settings } from "./Settings.tsx";
 import { useNow, useToastTimeout } from "./hooks.ts";
 import { PEEK_MENU, useInboxNavigation } from "./useInboxNavigation.ts";
 import { useInboxShortcuts } from "./useInboxShortcuts.ts";
-import { gmailUrl, sizeStyle } from "../shared/model.ts";
+import { gmailUrl, inQuietHours, sizeStyle } from "../shared/model.ts";
 import { useAssist } from "../ai/useAssist.ts";
 import type { MailSource } from "../shared/types.ts";
 
@@ -18,6 +21,18 @@ const SIGNED_OUT = new Set(["onboarding", "connecting", "unconfigured"]);
 
 export function Popup({ mail }: { mail: MailSource }) {
   const { status, accounts, settings, capabilities, actions, toast } = mail;
+  const previousFresh = useRef(mail.freshIds);
+  useEffect(() => {
+    const previous = previousFresh.current;
+    previousFresh.current = mail.freshIds;
+    if (settings.notify === "off" || inQuietHours(settings)) return;
+    const arrived = mail.messages.filter((m) => mail.freshIds.includes(m.id) && !previous.includes(m.id)
+      && accounts.some((a) => a.id === m.accountId && a.notify) && (settings.notify === "all" || !m.automated)).map((m) => m.id);
+    if (!arrived.length) return;
+    // In the extension the worker chimes and rocks the toolbar icon, so mail it also noticed chimes once.
+    if (mail.source === "gmail") announceArrivals(arrived, settings.mailSound);
+    else playMailSound(settings.mailSound);
+  }, [mail.freshIds, mail.messages, mail.source, settings, accounts]);
   const nav = useInboxNavigation(mail);
   const assist = useAssist(mail.source);
   const now = useNow();

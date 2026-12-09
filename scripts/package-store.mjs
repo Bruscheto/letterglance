@@ -37,7 +37,7 @@ async function listFiles(folder, prefix = "") {
   return nested.flat();
 }
 const files = await listFiles("dist/store/");
-const ALLOWED = /^(index\.html|signin\.html|add-account\.html|background\.js|boot\.js|manifest\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/[\w.-]+\.(js|css|woff2))$/;
+const ALLOWED = /^(index\.html|signin\.html|add-account\.html|background\.js|mail-audio\.(html|js)|sounds\/(?:(?:yaru|ocean|oxygen)\.ogg|(?:CREDITS|LGPL|GPL)\.txt)|boot\.js|manifest\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/[\w.-]+\.(js|css|woff2))$/;
 const unexpected = files.filter((f) => !ALLOWED.test(f));
 if (unexpected.length) throw new Error(`Unexpected files in the store package: ${unexpected.join(", ")}`);
 if (files.some((f) => /^assets\/App-/.test(f))) throw new Error("The web prototype leaked into the store package.");

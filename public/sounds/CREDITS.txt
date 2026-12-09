@@ -1,0 +1,13 @@
+These new-mail notification recordings are distributed unchanged.
+
+Yaru — Copyright 2018 Mads Rosendahl. CC BY-SA 4.0.
+https://github.com/ubuntu/yaru/blob/HEAD/sounds/src/stereo/message-new-email.oga
+
+Ocean — Copyright 2026 Guilherme Marçal Silva. CC BY-SA 4.0.
+https://github.com/KDE/ocean-sound-theme/blob/HEAD/ocean/stereo/message-new-email.oga
+
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+
+Oxygen — Copyright 2008 Nuno Filipe Povoa. LGPL-3.0-or-later.
+https://github.com/KDE/oxygen-sounds/blob/HEAD/sounds/oxygen/stereo/message-new-email.ogg
+See LGPL.txt and GPL.txt.

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowClockwise, ArrowLeft, ArrowRight, LockSimple, Star } from "@phosphor-icons/react";
 import { LogoMark } from "./popup/LogoMark.tsx";
 import { Popup } from "./popup/Popup.tsx";
@@ -9,13 +9,25 @@ import { badgeCount, badgeText } from "./shared/badge.ts";
 import { EMPTY_GLANCE, unseenNeeds } from "./shared/glance.ts";
 import type { MailSource } from "./shared/types.ts";
 
-function Toolbar({ badge, open, onToggle }: { badge: string; open: boolean; onToggle: () => void }) {
+function Toolbar({ badge, freshIds, open, onToggle }: { badge: string; freshIds: string[]; open: boolean; onToggle: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const last = useRef(freshIds);
+  useEffect(() => {
+    const arrived = freshIds.some(id => !last.current.includes(id));
+    last.current = freshIds;
+    if (arrived && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      button.current?.querySelector("svg")?.animate(
+        [0, -7, 5, -2, 0].map(angle => ({ transform: `rotate(${angle}deg)` })),
+        { duration: 360, easing: "ease-in-out" },
+      );
+    }
+  }, [freshIds]);
   return (
     <div className="browser-bar">
       <div className="lights" aria-hidden="true"><span /><span /><span /></div>
       <div className="nav" aria-hidden="true"><ArrowLeft size={14} /><ArrowRight size={14} /><ArrowClockwise size={14} /></div>
       <div className="omnibox" aria-hidden="true"><LockSimple size={11} /> example.com/quarterly-plan <Star size={12} className="star" /></div>
-      <button type="button" className={"ext-icon" + (open ? " is-open" : "")} aria-pressed={open} onClick={onToggle}
+      <button ref={button} type="button" className={"ext-icon" + (open ? " is-open" : "")} aria-pressed={open} onClick={onToggle}
         aria-label={`Letterglance${badge ? `, ${badge} unread` : ""}`}>
         <LogoMark size={18} />
         {badge && <span className="badge" key={badge}>{badge}</span>}
@@ -49,7 +61,7 @@ export function App() {
   return (
     <div className="stage">
       <div className="browser">
-        <Toolbar badge={prototypeBadge(mail)} open={open} onToggle={() => setOpen(!open)} />
+        <Toolbar freshIds={mail.freshIds} badge={prototypeBadge(mail)} open={open} onToggle={() => setOpen(!open)} />
         <div className="page" aria-hidden="true">
           <span className="line w60" /><span className="line w90" /><span className="line w80" />
           <span className="line w40" /><span className="block" /><span className="line w70" /><span className="line w85" />

@@ -71,7 +71,11 @@ export async function gmail<T>(path: string, options: RequestInit = {}, account 
       if (timeout.aborted) throw new Error("Gmail took too long to respond. Retry the inbox.");
       throw error;
     }
-    if (response.ok) return (await response.json()) as T;
+    // Some calls (batchModify) answer with an empty body.
+    if (response.ok) {
+      const text = await response.text();
+      return (text ? JSON.parse(text) : undefined) as T;
+    }
     if (response.status === UNAUTHORIZED && attempt === 0) {
       // A token can be revoked before it expires: drop it once and fetch a fresh one.
       if (account === PRIMARY) {

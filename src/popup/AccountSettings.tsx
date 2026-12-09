@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, RefObject } from "react";
-import { CaretDown, Check, DotsSixVertical, DotsThree, Plus, WarningCircle } from "@phosphor-icons/react";
+import { CaretDown, Check, DotsSixVertical, DotsThree, Plus, Users, WarningCircle } from "@phosphor-icons/react";
 import { IconButton, Menu } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
 import { PRIMARY_ID } from "../shared/store.ts";
@@ -255,7 +255,7 @@ export function AccountSettings({ accounts, capabilities, glance, onForgetSender
   const [open, setOpen] = useState<string | null>(null);
   return (
     <section className="settings-group">
-      <h3 className="settings-title">Accounts</h3>
+      <h3 className="settings-title"><Users aria-hidden="true" />Accounts</h3>
       <ul className="card">
         {accounts.map((account) => (
           <AccountRow key={account.id} account={account} count={accounts.length} expanded={open === account.id}

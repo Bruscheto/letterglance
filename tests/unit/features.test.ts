@@ -91,9 +91,9 @@ test("a list load fetches only unknown messages and reads unread state from the 
     requests.push(path + (search.getAll("labelIds").includes("UNREAD") ? "?unread" : ""));
     if (path === "messages") {
       const ids = search.getAll("labelIds").includes("UNREAD") ? ["b"] : ["a", "b"];
-      return { ok: true, json: async () => ({ messages: ids.map((id) => ({ id, threadId: id })) }) };
+      return { ok: true, text: async () => JSON.stringify({ messages: ids.map((id) => ({ id, threadId: id })) }) };
     }
-    return { ok: true, json: async () => ({ threadId: "b", internalDate: "5", labelIds: ["STARRED", "UNREAD"], payload: { headers: [{ name: "From", value: "Bo <bo@x.com>" }] } }) };
+    return { ok: true, text: async () => JSON.stringify({ threadId: "b", internalDate: "5", labelIds: ["STARRED", "UNREAD"], payload: { headers: [{ name: "From", value: "Bo <bo@x.com>" }] } }) };
   }) as typeof fetch;
 
   const cachedA: Message = { id: "a", accountId: "primary", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: true };
