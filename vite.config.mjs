@@ -47,7 +47,7 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === "demo" ? "dist/demo" : "dist/client",
     rollupOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.
-      input: mode === "demo" ? "index.html" : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
+      input: mode === "demo" ? { main: "index.html", privacy: "privacy.html" } : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
       output: {
         entryFileNames: (chunk) => (chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js"),
       },
