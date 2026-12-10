@@ -31,8 +31,8 @@ In this order:
    (`{ "clientId": "<Chrome Extension client ID>", "webClientId": "<Web client ID>", "key": "<public key>" }`), run
    `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
 9. **Chrome Web Store, Store listing:** the fields in "Store listing" below, plus at least one 1280×800 screenshot.
-10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL can
-    be any public page hosting `privacy.html` (for example GitHub Pages); verification isn't needed while in Testing.
+10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL is
+    https://bruscheto.github.io/letterglance/privacy.html (published with the demo on every push to `main`).
 11. **Chrome Web Store, Distribution:** Visibility **Private** and add the testers under **Account > Trusted testers**
     (or **Unlisted** to share a link: anyone can install, only test users can sign in). Regions: all.
 12. Submit for review (usually a few days). Tell testers about the unverified-app screen and the weekly sign-in.
@@ -109,8 +109,9 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 **Language:** English
 
-**Privacy policy URL:** **TODO** the hosted `privacy.html`, for example `https://<your-domain>/privacy.html`.
-It must be on a domain you verify in Google Search Console for the OAuth verification below.
+**Privacy policy URL:** https://bruscheto.github.io/letterglance/privacy.html (`privacy.html`, published with the
+demo by `.github/workflows/demo.yml`). For the OAuth verification below it must be on a domain you verify in Google
+Search Console; not needed while in Testing.
 
 **Homepage URL:** **TODO** (the same site works).
 
@@ -118,8 +119,8 @@ It must be on a domain you verify in Google Search Console for the OAuth verific
 
 | Asset | Size | Notes |
 | --- | --- | --- |
-| Icon | 128×128 | `public/icons/icon-128.png` |
-| Screenshots (1–5) | 1280×800 | **TODO** capture from `npm run dev`: inbox, message view, snooze menu, settings, sign-in |
+| Icon | 128×128 | `public/icons/icon-128.png`: the mark in the 96×96 safe area with 16px transparent padding (source `store/icon-128.svg`) |
+| Screenshots (1–5) | 1280×800 | `store/screenshots/1-glance.png` to `5-settings.png`, a caption on the left and the popup on the right |
 | Small promo tile | 440×280 | **TODO** optional |
 
 ## Privacy practices tab

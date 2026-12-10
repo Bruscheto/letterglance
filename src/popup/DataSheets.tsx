@@ -3,8 +3,8 @@ import { aboutSections } from "./about.ts";
 import type { AboutState } from "./about.ts";
 import { useI18n } from "../i18n/react.tsx";
 
-/** The hosted privacy policy; the sheet links to it once the store listing has one. */
-const PRIVACY_POLICY_URL: string | null = null;
+/** privacy.html, published with the demo on GitHub Pages. */
+const PRIVACY_POLICY_URL: string | null = "https://bruscheto.github.io/letterglance/privacy.html";
 
 interface ConsentSheetProps {
   title: string;

@@ -69,7 +69,7 @@ npm test
 
 ## Publishing to the Chrome Web Store
 
-`npm run package:store` builds `dist/letterglance-<version>.zip` with only the extension's files (no web prototype, no Sites worker) and refuses to package if anything else slips in. It needs `clientId` and `webClientId` in `oauth.local.json`, registered for the store's extension ID. Add the store's public key as `key` there too: the unpacked build (`npm run build`) then gets the same extension ID, so one set of OAuth clients works locally and in the store. `store/listing.md` has the listing copy, permission justifications, data disclosures and the Gmail scope justification for Google's OAuth verification. The privacy policy is `privacy.html`, served by the web build.
+`npm run package:store` builds `dist/letterglance-<version>.zip` with only the extension's files (no web prototype, no Sites worker) and refuses to package if anything else slips in. It needs `clientId` and `webClientId` in `oauth.local.json`, registered for the store's extension ID. Add the store's public key as `key` there too: the unpacked build (`npm run build`) then gets the same extension ID, so one set of OAuth clients works locally and in the store. `store/listing.md` has the listing copy, permission justifications, data disclosures and the Gmail scope justification for Google's OAuth verification. The privacy policy is `privacy.html`, served by the web build and published with the demo at https://bruscheto.github.io/letterglance/privacy.html.
 
 Letterglance keeps no message content on disk: summaries and tokens live in `chrome.storage.session` and are cleared when the browser closes.
 

@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // VITE_TARGET=extension (npm run package:store) builds only what the extension needs. The default build also
-// serves the web prototype and the privacy policy page for Sites.
+// serves the web prototype and the privacy policy page for Sites; the demo build (GitHub Pages) carries both too.
 const extensionOnly = process.env.VITE_TARGET === "extension";
 /** The popup's inbox code is a dynamic import; these chunks are preloaded from index.html so it all loads at once. */
 const POPUP_CHUNKS = /src\/(GmailInbox\.tsx|gmail\/startup\.ts)$/;
@@ -47,7 +47,7 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === "demo" ? "dist/demo" : "dist/client",
     rollupOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.
-      input: mode === "demo" ? "index.html" : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
+      input: mode === "demo" ? { main: "index.html", privacy: "privacy.html" } : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
       output: {
         entryFileNames: (chunk) => (chunk.name === "background" ? "background.js" : "assets/[name]-[hash].js"),
       },
