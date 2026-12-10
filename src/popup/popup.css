@@ -671,11 +671,15 @@
 .credits:hover .credits-more > p, .credits:focus-within .credits-more > p { transform: none; }
 .credits a { text-decoration-color: var(--line); text-underline-offset: 2px; }
 .credits a:hover { color: var(--ink-2); text-decoration-color: currentColor; }
+/* Matches the Advanced header above it: same inset, icon size, type and hover. */
 .about-row {
-  display: flex; align-items: center; gap: 8px; width: calc(100% - 8px); margin: 14px 4px 0; padding: 6px 4px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--ink-2); font-size: var(--text-sm); text-align: left;
+  display: flex; align-items: center; gap: 7px; width: 100%; margin: 6px 0 0; padding: 4px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); font-weight: var(--weight-strong); text-align: left;
 }
-.about-row:hover { background: var(--press); color: var(--ink); }
+.about-row svg { width: 15px; height: 15px; flex: none; }
+.about-row .about-caret { width: 12px; height: 12px; }
+.about-row:hover { color: var(--ink); }
+.about-row:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
 .about-row span { flex: 1; }
 .about-caret { color: var(--ink-3); }
 .assist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }

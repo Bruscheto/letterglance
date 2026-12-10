@@ -202,7 +202,7 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <button type="button" className="about-row" onClick={() => setAboutOpen(true)}>
           <ShieldCheck size={15} aria-hidden="true" />
           <span>{t("about.title")}</span>
-          <CaretRight size={12} aria-hidden="true" className="about-caret" />
+          <CaretRight size={12} weight="bold" aria-hidden="true" className="about-caret" />
         </button>
         {aboutOpen && <AboutSheet provider={assist.view?.provider ?? null} explainOn={assist.explainOn} onClose={() => setAboutOpen(false)} />}
         <Credits />
