@@ -19,7 +19,7 @@ import {
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SigninChoice } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
 /** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
@@ -39,7 +39,7 @@ function openPage(page: string): void {
 function mailStatus(configured: boolean, shared: SharedState, signedOut: boolean, hasData: boolean, refreshing: boolean): MailStatus {
   if (!configured) return "unconfigured";
   const pending = Date.now() - shared.signin.startedAt < SIGNIN_PENDING_MS;
-  if (signedOut && !hasData) return pending ? "connecting" : "onboarding";
+  if (!shared.accounts.length || (signedOut && !hasData)) return pending ? "connecting" : "onboarding";
   return !hasData && refreshing ? "loading" : "ready";
 }
 
@@ -131,9 +131,9 @@ export function useGmailMail(start: PopupStart): MailSource {
     markSeen,
     loadMore,
     receive: () => {},
-    connect(choice: SigninChoice = "profile") {
-      updateShared("signin", () => ({ startedAt: Date.now(), choice, error: null }));
-      openPage(choice === "other" ? "add-account.html" : "signin.html");
+    connect() {
+      updateShared("signin", () => ({ startedAt: Date.now(), error: null }));
+      openPage("add-account.html");
     },
     cancelConnect: () => {
       updateShared("signin", (s) => ({ ...s, startedAt: 0 }));
@@ -147,9 +147,8 @@ export function useGmailMail(start: PopupStart): MailSource {
       updateShared("accounts", (list) => withAccountMoved(list, id, delta));
     },
     async removeAccount(id: string) {
-      if (id === PRIMARY_ID) return;
       await updateShared("accounts", (list) => withoutAccount(list, id));
-      await Promise.all([removeInbox(id), removeGlanceCache(id), removeSignature(id), forgetAccountToken(id)]);
+      await Promise.all([removeInbox(id), removeGlanceCache(id), removeSignature(id), id === PRIMARY_ID ? undefined : forgetAccountToken(id)]);
       notify(t("status.accountRemoved"));
     },
     updateSettings: (patch: Partial<Settings>) => {
@@ -174,7 +173,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   return {
     source: "gmail",
     status: mailStatus(configured, shared, inbox.signedOut, hasData, inbox.refreshing),
-    auth: { choice: shared.signin.choice, error: shared.signin.error },
+    auth: { error: shared.signin.error },
     offline: inbox.offline,
     refreshing: inbox.refreshing && hasData,
     error: inbox.error === null ? null : describeError(inbox.error, i18n),
@@ -198,7 +197,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     settings: shared.settings,
     glance: glance.contexts,
     glanced: glance.glanced,
-    capabilities: { archive: true, snooze: true, body: true, removePrimary: false },
+    capabilities: { archive: true, snooze: true, body: true },
     actions,
   };
 }

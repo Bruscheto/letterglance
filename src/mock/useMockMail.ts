@@ -8,7 +8,7 @@ import { matchesQuery } from "../shared/model.ts";
 import { ReplyCancelledError } from "../shared/errors.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { createI18n } from "../i18n/index.ts";
-import type { GlanceContext, MailActions, MailSource, Message, SearchState, SigninChoice } from "../shared/types.ts";
+import type { GlanceContext, MailActions, MailSource, Message, SearchState } from "../shared/types.ts";
 
 const LATENCY_MS = 900;
 const LOADING_MS = 1800;
@@ -73,9 +73,9 @@ export function useMockMail(scenario: ScenarioId): MailSource {
       later(() => steps.forEach(send), PICKER_MS);
     };
     return {
-      connect(choice: SigninChoice = "profile") {
+      connect() {
         cancelPending();
-        send({ type: "connecting", choice });
+        send({ type: "connecting" });
         later(() => send({ type: "connected" }), SIGNIN_MS);
       },
       cancelConnect() {
@@ -168,7 +168,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
   return {
     source: "mock",
     status: state.status,
-    auth: { choice: state.authChoice, error: state.authError && createI18n(state.settings.interfaceLanguage).t(state.authError) },
+    auth: { error: state.authError && createI18n(state.settings.interfaceLanguage).t(state.authError) },
     offline: state.offline,
     refreshing: state.refreshing,
     error: null,
@@ -192,7 +192,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     settings: state.settings,
     glance,
     glanced: state.glanced,
-    capabilities: { archive: true, snooze: true, body: true, removePrimary: true },
+    capabilities: { archive: true, snooze: true, body: true },
     actions,
   };
 }

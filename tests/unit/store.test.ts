@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  dropStoredMailContent, legacyAccounts, migrateLegacyStorage, readShared, withAccountMoved, withAccountPatch, withAddedAccount, withPrimaryEmail, withoutAccount,
+  dropStoredMailContent, legacyAccounts, migrateLegacyStorage, readShared, saveShared, withChromeAccount, withAccountMoved, withAccountPatch, withAddedAccount, withPrimaryEmail, withoutAccount,
 } from "../../src/shared/store.ts";
 import type { Account } from "../../src/shared/types.ts";
 
@@ -15,9 +15,11 @@ test("adding an account picks an unused color and ignores duplicates, including 
   assert.equal(withAddedAccount(added, "me@gmail.com"), added);
 });
 
-test("the Chrome account can't be removed and ids or addresses can't be edited", () => {
+test("either account can be removed but ids and addresses cannot be edited", () => {
   const list = withAddedAccount([primary], "a@b.com");
-  assert.equal(withoutAccount(list, "primary"), list);
+  const remaining = withoutAccount(list, "primary");
+  assert.deepEqual(remaining, [list[1]]);
+  assert.equal(withPrimaryEmail(remaining, "a@b.com"), remaining);
   assert.deepEqual(withoutAccount(list, "a@b.com"), [primary]);
   const patched = withAccountPatch(list, "a@b.com", { id: "x", email: "x@y.com", label: "Side", color: "violet" });
   assert.deepEqual(patched[1], { ...list[1], label: "Side", color: "violet" });
@@ -82,6 +84,27 @@ function fakeLocalStorageArea(local: Record<string, unknown>): void {
   } as unknown as typeof chrome;
 }
 
+test("Chrome is added only after explicit sign-in and stays removed across reads", async () => {
+  fakeLocalStorageArea({});
+  const initial = (await readShared()).accounts;
+  assert.deepEqual(initial, []);
+  const email = "me@gmail.com";
+  await saveShared({ accounts: withChromeAccount(initial, email) });
+  const connected = (await readShared()).accounts;
+  assert.deepEqual(connected, [{ ...primary, email, label: "me" }]);
+  assert.equal(withChromeAccount(connected, email), connected);
+  await saveShared({ accounts: withoutAccount(connected, "primary") });
+  assert.deepEqual((await readShared()).accounts, []);
+});
+
+test("older settings and manually added accounts do not opt into Chrome", async () => {
+  assert.deepEqual(legacyAccounts(new MemoryStorage({ settings: "{}" })), []);
+  const manual = legacyAccounts(new MemoryStorage({ "account:work@nyu.edu": "work@nyu.edu" }));
+  assert.deepEqual(manual.map((a) => a.id), ["work@nyu.edu"]);
+  fakeLocalStorageArea({ "lg:accounts": [primary, ...manual] });
+  assert.deepEqual((await readShared()).accounts, manual);
+});
+
 test("migration moves legacy state into chrome.storage.local once and clears the old keys", async () => {
   const local: Record<string, unknown> = {};
   fakeLocalStorageArea(local);
@@ -93,9 +116,10 @@ test("migration moves legacy state into chrome.storage.local once and clears the
   assert.equal(shared.settings.size, "medium");
   assert.deepEqual(Object.keys(storage).filter((k) => !["data"].includes(k)), ["unrelated"]);
 
-  local["lg:accounts"] = [primary];
+  const connected = withChromeAccount([], "me@gmail.com");
+  local["lg:accounts"] = connected;
   await migrateLegacyStorage(legacy());
-  assert.deepEqual((await readShared()).accounts, [primary], "a second run changes nothing");
+  assert.deepEqual((await readShared()).accounts, connected, "a second run changes nothing");
 });
 
 test("message content older versions kept on disk is removed; snooze times move to one key each", async () => {

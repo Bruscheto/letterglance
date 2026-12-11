@@ -142,8 +142,6 @@ export interface SnoozeOption {
   until: number;
 }
 
-export type SigninChoice = "profile" | "other";
-
 export interface Toast {
   key: number;
   label: string;
@@ -156,7 +154,6 @@ export interface Toast {
 export type MailStatus = "unconfigured" | "onboarding" | "connecting" | "loading" | "ready";
 
 export interface AuthState {
-  choice: SigninChoice;
   error: string | null;
 }
 
@@ -164,11 +161,10 @@ export interface Capabilities {
   archive: boolean;
   snooze: boolean;
   body: boolean;
-  removePrimary: boolean;
 }
 
 export interface MailActions {
-  connect(choice?: SigninChoice): void;
+  connect(): void;
   cancelConnect(): void;
   refresh(): void;
   retry(): void;

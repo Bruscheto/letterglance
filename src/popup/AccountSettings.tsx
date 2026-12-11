@@ -5,7 +5,7 @@ import { InfoTip } from "./InfoTip.tsx";
 import { IconButton, Menu, navigateRadios } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
 import { PRIMARY_ID } from "../shared/store.ts";
-import type { Account, AccountView, Capabilities, GlanceContext, Sender } from "../shared/types.ts";
+import type { Account, AccountView, GlanceContext, Sender } from "../shared/types.ts";
 import { isComposing } from "./hooks.ts";
 import { useI18n } from "../i18n/react.tsx";
 
@@ -150,7 +150,6 @@ interface AccountRowProps {
   expanded: boolean;
   confirming: boolean;
   onConfirming: (show: boolean) => void;
-  canRemove: boolean;
   glance: GlanceContext | undefined;
   onForgetSender: (sender: Sender) => void;
   onToggle: () => void;
@@ -160,7 +159,7 @@ interface AccountRowProps {
   onReconnect: () => void;
 }
 
-function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming, onConfirming, canRemove, glance, onForgetSender, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
+function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming, onConfirming, glance, onForgetSender, onToggle, onUpdate, onMove, onRemove, onReconnect }: AccountRowProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [label, setLabel] = useState(account.label);
@@ -177,7 +176,6 @@ function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming,
     else if (next !== account.label) onUpdate({ label: next });
   };
   const signedOut = account.status === "reconnect";
-  const hasMenu = signedOut || canRemove;
   const unreadCount = fullCount(i18n, account.unread);
   const unreadLabel = t("tabs.unread", { count: account.unread, n: unreadCount });
 
@@ -203,7 +201,6 @@ function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming,
           )}
           <CaretDown size={13} className="caret" />
         </button>
-        {hasMenu && (
         <span className="menu-anchor account-more">
           <IconButton label={t("row.actions", { name: account.label })} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { onConfirming(false); setMenuOpen(!menuOpen); }}>
             <DotsThree size={18} weight="bold" />
@@ -215,15 +212,12 @@ function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming,
                   {t("accounts.signInAgain")}
                 </button>
               )}
-              {canRemove && (
-                <button type="button" role="menuitem" className="menu-danger" onClick={() => { setMenuOpen(false); onConfirming(true); }}>
-                  {t("accounts.removeAccount")}
-                </button>
-              )}
+              <button type="button" role="menuitem" className="menu-danger" onClick={() => { setMenuOpen(false); onConfirming(true); }}>
+                {t("accounts.removeAccount")}
+              </button>
             </Menu>
           )}
         </span>
-        )}
       </div>
       {confirming && <RemoveConfirm account={account} onConfirm={onRemove} onCancel={() => {
         onConfirming(false);
@@ -265,7 +259,7 @@ function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming,
 
             <AdjustedSenders context={glance} onForget={onForgetSender} />
 
-            {!hasMenu && <p className="setting-detail">{t("accounts.usesChrome")}</p>}
+            {account.id === PRIMARY_ID && <p className="setting-detail">{t("accounts.usesChrome")}</p>}
           </div>
         </div>
       </div>
@@ -277,7 +271,6 @@ interface AccountSettingsProps {
   badgeOff: boolean;
   notifyOff: boolean;
   accounts: AccountView[];
-  capabilities: Capabilities;
   glance: Record<string, GlanceContext>;
   onForgetSender: (accountId: string, sender: Sender) => void;
   onAdd: () => void;
@@ -287,7 +280,7 @@ interface AccountSettingsProps {
   onReconnect: (id: string) => void;
 }
 
-export function AccountSettings({ accounts, badgeOff, notifyOff, capabilities, glance, onForgetSender, onAdd, onUpdate, onMove, onRemove, onReconnect }: AccountSettingsProps) {
+export function AccountSettings({ accounts, badgeOff, notifyOff, glance, onForgetSender, onAdd, onUpdate, onMove, onRemove, onReconnect }: AccountSettingsProps) {
   const { t } = useI18n();
   const [removing, setRemoving] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -301,7 +294,6 @@ export function AccountSettings({ accounts, badgeOff, notifyOff, capabilities, g
         {accounts.map((account) => (
           <AccountRow key={account.id} account={account} badgeOff={badgeOff} notifyOff={notifyOff} count={accounts.length} expanded={open === account.id}
             confirming={removing === account.id} onConfirming={(show) => setRemoving(show ? account.id : null)}
-            canRemove={account.id !== PRIMARY_ID || capabilities.removePrimary}
             glance={glance[account.id]} onForgetSender={(sender) => onForgetSender(account.id, sender)}
             onToggle={() => { setRemoving(null); setOpen(open === account.id ? null : account.id); }}
             onUpdate={(patch) => onUpdate(account.id, patch)}

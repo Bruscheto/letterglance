@@ -10,7 +10,7 @@
  *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
  */
 import { ACCOUNT_COLORS, defaultLabel, withSettingsDefaults } from "./model.ts";
-import type { Account, AccountColor, Message, MessageBody, Settings, SigninChoice } from "./types.ts";
+import type { Account, AccountColor, Message, MessageBody, Settings } from "./types.ts";
 
 /** Only ids and the wake time: the reminder fetches the sender and subject from Gmail when it fires. */
 export interface SnoozeEntry {
@@ -26,7 +26,6 @@ export type NewestByAccount = Record<string, number>;
 
 export interface SigninState {
   startedAt: number;
-  choice: SigninChoice;
   error: string | null;
 }
 
@@ -73,16 +72,13 @@ export function touchesShared(changes: Record<string, unknown>, fields: (keyof S
 export const inboxKey = (accountId: string): string => "lg:inbox:" + accountId;
 
 export const PRIMARY_ID = "primary";
-const DEFAULT_SIGNIN: SigninState = { startedAt: 0, choice: "profile", error: null };
-
-function primaryAccount(): Account {
-  return { id: PRIMARY_ID, email: "", label: defaultLabel(""), color: ACCOUNT_COLORS[0], badge: true, notify: true };
-}
+const DEFAULT_SIGNIN: SigninState = { startedAt: 0, error: null };
 
 function withDefaults(field: StoredField, value: unknown): StoredState[StoredField] {
   switch (field) {
     case "accounts":
-      return Array.isArray(value) && value.length ? (value as Account[]) : [primaryAccount()];
+      // Older versions saved a Chrome placeholder even when only another account was connected.
+      return Array.isArray(value) ? (value as Account[]).filter((a) => a.id !== PRIMARY_ID || a.email) : [];
     case "settings":
       return withSettingsDefaults(value);
     case "signin":
@@ -150,8 +146,13 @@ export function withAddedAccount(accounts: Account[], email: string): Account[] 
   return [...accounts, { id: email, email, label: defaultLabel(email), color: nextColor(accounts), badge: true, notify: true }];
 }
 
+export function withChromeAccount(accounts: Account[], email: string): Account[] {
+  if (accounts.some((a) => a.id === PRIMARY_ID)) return accounts;
+  return [...accounts, { id: PRIMARY_ID, email, label: defaultLabel(email), color: nextColor(accounts), badge: true, notify: true }];
+}
+
 export function withoutAccount(accounts: Account[], id: string): Account[] {
-  return id === PRIMARY_ID ? accounts : accounts.filter((a) => a.id !== id);
+  return accounts.filter((a) => a.id !== id);
 }
 
 export function withAccountPatch(accounts: Account[], id: string, patch: Partial<Account>): Account[] {
@@ -169,6 +170,8 @@ export function withAccountMoved(accounts: Account[], id: string, delta: number)
 
 /** Records the Chrome account's address once known, and drops an added copy of the same account. */
 export function withPrimaryEmail(accounts: Account[], email: string): Account[] {
+  // A refresh can finish after the user removed the Chrome account.
+  if (!accounts.some((a) => a.id === PRIMARY_ID)) return accounts;
   return accounts
     .filter((a) => a.id === PRIMARY_ID || !sameEmail(a.email, email))
     .map((a) => {
@@ -319,7 +322,7 @@ export function legacyAccounts(storage: Storage): Account[] {
   const meta = parseLegacy<Record<string, LegacyMeta>>(storage, "accountMeta") ?? {};
   const added = keys.filter((k) => k.startsWith("account:")).map((k) => k.slice("account:".length))
     .filter((email) => !sameEmail(email, primaryEmail));
-  return [PRIMARY_ID, ...added]
+  return (primaryEmail ? [PRIMARY_ID, ...added] : added)
     .map((id, index) => {
       const m = meta[id] ?? {};
       const email = id === PRIMARY_ID ? primaryEmail : id;

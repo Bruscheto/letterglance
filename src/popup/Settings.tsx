@@ -10,7 +10,7 @@ import type { Assist } from "../ai/useAssist.ts";
 import { playMailSound } from "../shared/mailSound.ts";
 import { INTERFACE_LANGUAGES, SIZES } from "../shared/model.ts";
 import { hourLabel } from "../shared/time.ts";
-import type { Account, AccountView, Capabilities, GlanceContext, InterfaceLanguage, Sender, Settings as SettingsData } from "../shared/types.ts";
+import type { Account, AccountView, GlanceContext, InterfaceLanguage, Sender, Settings as SettingsData } from "../shared/types.ts";
 import { resolveLang } from "../i18n/index.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
@@ -92,7 +92,6 @@ function Credits() {
 interface SettingsProps {
   accounts: AccountView[];
   settings: SettingsData;
-  capabilities: Capabilities;
   glance: Record<string, GlanceContext>;
   assist: Assist;
   onBack: () => void;
@@ -167,7 +166,7 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
   );
 }
 
-export function Settings({ accounts, settings, capabilities, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
+export function Settings({ accounts, settings, glance, assist, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   const { t } = useI18n();
   const [aboutOpen, setAboutOpen] = useState(false);
   return (
@@ -177,7 +176,7 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <h2 className="bar-title">{t("settings.title")}</h2>
       </div>
       <div className="settings-scroll">
-        <AccountSettings badgeOff={settings.badge === "off"} notifyOff={settings.notify === "off"} accounts={accounts} capabilities={capabilities} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
+        <AccountSettings badgeOff={settings.badge === "off"} notifyOff={settings.notify === "off"} accounts={accounts} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
 
         <section className="settings-group">

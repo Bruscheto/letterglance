@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from "../shared/model.ts";
 import { withAccountMoved, withAccountPatch } from "../shared/store.ts";
 import { createI18n } from "../i18n/index.ts";
 import type { MessageKey, Translate } from "../i18n/index.ts";
-import type { Account, AccountStatus, MailStatus, SenderMark, Settings, SigninChoice, Toast } from "../shared/types.ts";
+import type { Account, AccountStatus, MailStatus, SenderMark, Settings, Toast } from "../shared/types.ts";
 
 export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "loading" | "caught-up" | "reconnect" | "offline";
 
@@ -47,7 +47,6 @@ export interface MockState {
   settings: Settings;
   arriving: SampleMessage[];
   freshIds: string[];
-  authChoice: SigninChoice;
   /** Shown in the interface language by the mail source. */
   authError: MessageKey | null;
   marks: MockMarks;
@@ -57,7 +56,7 @@ export interface MockState {
 export type MockAction =
   | { type: "reset"; scenario: ScenarioId }
   | { type: "status"; status: MailStatus }
-  | { type: "connecting"; choice: SigninChoice }
+  | { type: "connecting" }
   | { type: "cancel-connect" }
   | { type: "connected" }
   | { type: "refresh-start" }
@@ -82,7 +81,6 @@ export type MockAction =
   | { type: "glanced"; ids: string[] };
 
 const MINUTE = 60_000;
-const CONNECT_AS: Record<SigninChoice, string> = { profile: "personal", other: "work" };
 
 let toastKey = 0;
 const info = (label: string): Toast => ({ key: ++toastKey, label, info: true });
@@ -105,7 +103,6 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
     settings: { ...DEFAULT_SETTINGS, seenHint: true },
     arriving: ARRIVING_MESSAGES,
     freshIds: [],
-    authChoice: "profile",
     authError: null,
     marks: {},
     glanced: [],
@@ -164,11 +161,11 @@ export function reducer(state: MockState, action: MockAction): MockState {
     case "status":
       return { ...state, status: action.status };
     case "connecting":
-      return { ...state, status: "connecting", authChoice: action.choice, authError: null };
+      return { ...state, status: "connecting", authError: null };
     case "cancel-connect":
       return { ...state, status: "onboarding" };
     case "connected": {
-      const account = MOCK_ACCOUNTS.find((a) => a.id === CONNECT_AS[state.authChoice]) ?? MOCK_ACCOUNTS[0];
+      const account = MOCK_ACCOUNTS.find((a) => a.id === "personal") ?? MOCK_ACCOUNTS[0];
       return { ...state, status: "ready", accounts: [connectedAccount(account)], lastChecked: Date.now(), toast: info(textFor(state)("status.connected", { email: account.email })) };
     }
     case "refresh-start":

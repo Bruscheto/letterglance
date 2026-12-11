@@ -59,7 +59,7 @@ export function Popup({ mail }: { mail: MailSource }) {
 
         {nav.view.name === "settings" && (
           <div className="view view-settings" key="settings">
-            <Settings accounts={accounts} settings={settings} capabilities={capabilities} glance={mail.glance} assist={assist} onBack={nav.showInbox}
+            <Settings accounts={accounts} settings={settings} glance={mail.glance} assist={assist} onBack={nav.showInbox}
               onForgetSender={(accountId, sender) => actions.markSender(accountId, sender, null)}
               onAddAccount={actions.addAccount} onUpdateAccount={actions.updateAccount} onMoveAccount={actions.moveAccount}
               onRemoveAccount={actions.removeAccount} onReconnect={actions.reconnect} onChange={actions.updateSettings} />

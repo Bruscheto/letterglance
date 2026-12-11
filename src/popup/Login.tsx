@@ -1,35 +1,11 @@
-import { CaretRight, Check, Plus, UserCircle, WarningCircle } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { Check, WarningCircle } from "@phosphor-icons/react";
 import { LogoMark } from "./LogoMark.tsx";
 import { Spinner } from "./ui.tsx";
-import type { AuthState, SigninChoice } from "../shared/types.ts";
+import type { AuthState } from "../shared/types.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 import type { MessageKey } from "../i18n/index.ts";
 
 const CAN_DO: readonly MessageKey[] = ["login.canSee", "login.canMark"];
-
-interface ChoiceProps {
-  icon: ReactNode;
-  title: string;
-  detail?: string;
-  disabled: boolean;
-  onClick: () => void;
-}
-
-function Choice({ icon, title, detail, disabled, onClick }: ChoiceProps) {
-  return (
-    <li>
-      <button type="button" className="choice" disabled={disabled} onClick={onClick}>
-        <span className="choice-icon">{icon}</span>
-        <span className="choice-text">
-          <span className="choice-title">{title}</span>
-          {detail && <span className="choice-detail">{detail}</span>}
-        </span>
-        <CaretRight size={13} className="choice-caret" />
-      </button>
-    </li>
-  );
-}
 
 function Waiting({ onReopen, onCancel }: { onReopen: () => void; onCancel: () => void }) {
   const { t } = useI18n();
@@ -49,14 +25,14 @@ interface LoginProps {
   auth: AuthState;
   connecting: boolean;
   unconfigured: boolean;
-  onConnect: (choice: SigninChoice) => void;
+  onConnect: () => void;
   onCancel: () => void;
 }
 
 export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: LoginProps) {
   const i18n = useI18n();
   const { t } = i18n;
-  const { choice, error } = auth;
+  const { error } = auth;
   const footer = t(unconfigured ? "login.status.setup" : connecting ? "login.status.waiting" : error ? "login.status.failed" : "login.status.idle");
   return (
     <div className="login">
@@ -83,14 +59,11 @@ export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: L
         <p className="login-copy">{t("login.copy")}</p>
 
         {connecting ? (
-          <Waiting onReopen={() => onConnect(choice)} onCancel={onCancel} />
+          <Waiting onReopen={onConnect} onCancel={onCancel} />
         ) : (
-          <ul className="card choices">
-            <Choice icon={<UserCircle size={20} />} title={t("login.profile")}
-              detail={t("login.profileDetail")} disabled={unconfigured} onClick={() => onConnect("profile")} />
-            <Choice icon={<Plus size={16} />} title={t("login.other")} detail={t("login.otherDetail")}
-              disabled={unconfigured} onClick={() => onConnect("other")} />
-          </ul>
+          <button type="button" className="primary-btn wide login-connect" disabled={unconfigured} onClick={onConnect}>
+            {t("login.chooseAccount")}
+          </button>
         )}
 
         <p className="login-label">{t("login.canLabel")}</p>

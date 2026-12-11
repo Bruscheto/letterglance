@@ -28,6 +28,7 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { "gra
   env.googleSignedIn = googleSignedIn; // accounts Google can renew silently
   env.tokenOwner = tokenOwner; // force silent sign-in to return another account's token
   env.authFlows = 0;
+  env.chromeTokenRequests = 0;
   env.badge = null;
   env.notifications = [];
   env.alarms = {};
@@ -111,7 +112,7 @@ globalThis.fetch = async (url, options = {}) => {
 // Each account's token is its id, so the fake Gmail can tell accounts apart.
 globalThis.chrome = {
   identity: {
-    getAuthToken: async () => ({ token: "primary" }),
+    getAuthToken: async () => { env.chromeTokenRequests++; return { token: "primary" }; },
     removeCachedAuthToken: async () => {},
     getRedirectURL: () => "https://ext.chromiumapp.org/",
     launchWebAuthFlow: async ({ url, interactive }) => {
@@ -188,6 +189,20 @@ test("first check sets the badge without notifying about existing mail", async (
   await checkMail();
   assert.equal(env.badge, "3");
   assert.equal(env.notifications.length, 0);
+});
+
+test("a fresh install never requests the Chrome token during background checks", async () => {
+  reset({ mail: { primary: [jamie] } });
+  assert.deepEqual(await checkMail(), []);
+  assert.equal(env.chromeTokenRequests, 0);
+});
+
+test("removing the last account clears the badge and stops checking Chrome mail", async () => {
+  reset({ mail: { primary: [jamie] }, local: { "lg:accounts": [] } });
+  env.badge = "1";
+  assert.deepEqual(await checkMail(), []);
+  assert.equal(env.badge, "");
+  assert.equal(env.session["lg:inbox:primary"], undefined);
 });
 
 test("new mail from people notifies; automated mail stays quiet by default", async () => {

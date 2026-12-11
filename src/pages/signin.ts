@@ -1,6 +1,7 @@
 /** Connects the Google account signed in to Chrome. Opened from the popup's "Use the account signed in to Chrome". */
+import { profileEmail } from "../gmail/auth.ts";
 import { withDeadline } from "../gmail/client.ts";
-import { updateShared } from "../shared/store.ts";
+import { updateShared, withChromeAccount } from "../shared/store.ts";
 import { LocalizedError, describeError } from "../shared/errors.ts";
 import { ENGLISH } from "../i18n/index.ts";
 import { localizePage } from "./localize.ts";
@@ -29,6 +30,9 @@ connect.addEventListener("click", async () => {
   try {
     const { token } = await chrome.identity.getAuthToken({ interactive: true });
     if (!token) throw new LocalizedError("errors.noAuthorization");
+    const email = await profileEmail(token);
+    if (!email) throw new LocalizedError("errors.notVerified");
+    await updateShared("accounts", (accounts) => withChromeAccount(accounts, email));
     await updateShared("signin", (s) => ({ ...s, startedAt: 0, error: null }));
     status.textContent = t("pages.connected");
     connect.hidden = true;

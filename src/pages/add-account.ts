@@ -1,4 +1,4 @@
-/** Adds (or reconnects) a Gmail account other than the Chrome profile account. */
+/** Connects a Gmail account through the Google account picker. */
 import { authUrl, parseAuthRedirect, profileEmail, saveGrant, webClientId } from "../gmail/auth.ts";
 import { updateShared, withAddedAccount } from "../shared/store.ts";
 import { LocalizedError, describeError } from "../shared/errors.ts";

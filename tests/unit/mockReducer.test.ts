@@ -34,7 +34,7 @@ test("new mail arrives in order, and a manual check with nothing new says so", (
 });
 
 test("connecting adds the chosen account and confirms it", () => {
-  const state = run(build("first-run"), { type: "connecting", choice: "profile" }, { type: "connected" });
+  const state = run(build("first-run"), { type: "connecting" }, { type: "connected" });
   assert.equal(state.status, "ready");
   assert.deepEqual(state.accounts.map((a) => a.id), ["personal"]);
   assert.equal(state.toast?.label, "Connected alex.rivera@gmail.com");
