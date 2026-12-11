@@ -3,6 +3,12 @@
 Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification form. Fill in the items marked
 **TODO** before submitting. Everything here describes what the code does today; update it if behaviour changes.
 
+## Local release checks
+
+Follow the [verification steps](../README.md#verify-changes) before creating the store archive. The offline Chromium test uses synthetic mail. Separately check the Google account picker, permissions and reply flow with a designated test account before submitting.
+
+Run `npm run package:store` last and use the versioned zip in `dist/`. A subsequent `npm run build` clears that directory. Check the [privacy page](../privacy.html) in the demo build and confirm the published page matches the release before submitting.
+
 ## Testing release (up to 100 test users, no Google verification)
 
 Until the OAuth app passes restricted-scope verification, only test users listed in Google Cloud can sign in, and
@@ -31,7 +37,7 @@ In this order:
    `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
 9. **Chrome Web Store, Store listing:** the fields in "Store listing" below, plus at least one 1280×800 screenshot.
 10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL is
-    https://bruscheto.github.io/letterglance/privacy.html (published with the demo on every push to `main`).
+    https://bruscheto.github.io/letterglance/privacy.html (published with the demo after the checks and deployment succeed).
 11. **Chrome Web Store, Distribution:** Visibility **Private** and add the testers under **Account > Trusted testers**
     (or **Unlisted** to share a link: anyone can install, only test users can sign in). Regions: all.
 12. Submit for review (usually a few days). Tell testers about the unverified-app screen and the weekly sign-in.
@@ -175,21 +181,25 @@ below plainly in the submission.
 **Why this scope** (justification field):
 
 > Letterglance is a Chrome extension that shows the user's unread Gmail messages in the browser toolbar and lets
-> them clear them. It reads the sender, subject, preview and, when the user opens a message, the message text,
-> to display them. It changes labels only on the user's request: removing UNREAD to mark a message as read,
+> them manage mail. It reads the sender, recipients, subject and preview. Opening a message loads its text
+> and attachment metadata and can prefetch adjacent messages for navigation.
+> At the user's request it changes labels, removing UNREAD to mark a message as read,
 > removing INBOX to archive it and adding or removing STARRED, plus the reverse for Undo. It sends a message only
 > when the user writes a reply in the extension and sends it: the reply is saved as a draft in the user's Gmail
-> for its Undo window (5 seconds by default) and then sent, and Undo deletes that draft. gmail.readonly and
+> for its Undo window (5 seconds by default) and then sent. Undo cancels the send and attempts to restore the
+> text and delete the draft. The scopes gmail.readonly and
 > gmail.metadata cannot change labels, draft or send, so they cannot mark mail as read, archive it or reply,
 > which is the extension's core function. gmail.modify is the narrowest single scope that allows all of this.
 > Letterglance never deletes mail, apart from the draft of a reply the user undoes.
 
 **Data handling** (security questions):
 
-> All Gmail data is processed client-side in the user's browser. Requests go directly from the extension to
+> The extension reads and manages mail in the browser. Gmail requests go directly from the extension to
 > gmail.googleapis.com over HTTPS. The developer operates no servers and never receives or stores Gmail data.
-> Message summaries and tokens are kept in chrome.storage.session (memory) and cleared when the browser closes;
-> only account addresses, settings and message ids are stored on disk.
+> The extension keeps inbox and starred previews, cached message bodies, sender lookups, signatures,
+> pending reply metadata and account-picker tokens in browser session memory. Search results stay in the
+> open popup. Persistent data includes account configuration, settings, the popup frame, newest arrival
+> times and, for snoozed messages, account, message and thread IDs and the wake time.
 >
 > Optional Assist feature: off by default. To turn it on, the user chooses OpenAI or Anthropic, pastes their
 > own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks
@@ -204,7 +214,7 @@ below plainly in the submission.
 >
 > The glance (what needs the user) runs locally without AI. It searches Gmail for whether the user has written
 > to or starred a sender, and saves the user's "Doesn't need me" and "Always show" choices as two hidden labels
-> in the user's own Gmail, added only when the user chooses one. The key is
+> in the user's own Gmail, added only when the user chooses one. The Assist API key is
 > stored encrypted (AES-GCM, non-extractable key in the extension's IndexedDB) in chrome.storage.local on the
 > user's device and deleted when the user turns Assist off.
 

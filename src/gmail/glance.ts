@@ -4,6 +4,7 @@
  * Nothing here goes to disk. Correspondent lookups and sender choices are cached in chrome.storage.session;
  * the choices themselves live in Gmail as two hidden labels, so they follow the user to other computers.
  */
+import { connectedAccounts } from "../shared/store.ts";
 import { gmail, listIds, parseFrom } from "./client.ts";
 import { EMPTY_GLANCE, pendingLookups, senderKey } from "../shared/glance.ts";
 import type { GlanceContext, Message, Sender, SenderMark } from "../shared/types.ts";
@@ -152,7 +153,7 @@ export async function refreshGlance(accountId: string, email: string, messages: 
   const latest = await readGlanceCache(accountId);
   const edited = latest && (latest.marksEdited ?? 0) !== (cache.marksEdited ?? 0);
   const next = edited ? { ...looked, labels: latest.labels, marked: latest.marked, marksAt: latest.marksAt, marksEdited: latest.marksEdited } : looked;
-  await writeGlanceCache(accountId, next);
+  if ((await connectedAccounts()).some((a) => a.id === accountId)) await writeGlanceCache(accountId, next);
   return next;
 }
 
@@ -208,6 +209,6 @@ export async function setSenderMark(accountId: string, sender: Sender, mark: Sen
   const latest = (await readGlanceCache(accountId)) ?? cache;
   const found = Object.fromEntries(Object.entries(labels).filter(([, id]) => id));
   const next = withMark({ ...latest, labels: { ...latest.labels, ...found }, marksEdited: Date.now() }, sender, mark, messageId);
-  await writeGlanceCache(accountId, next);
+  if ((await connectedAccounts()).some((a) => a.id === accountId)) await writeGlanceCache(accountId, next);
   return next;
 }

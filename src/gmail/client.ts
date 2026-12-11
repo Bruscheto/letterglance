@@ -1,4 +1,5 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
+import { knownKey } from "../shared/messageKey.ts";
 import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { ChromeSigninError, LocalizedError, ReconnectError } from "../shared/errors.ts";
@@ -199,7 +200,7 @@ export const searchQuery = (query: string): ListQuery => ({
   params: "q=" + encodeURIComponent(query),
   unreadParams: "q=" + encodeURIComponent(`(${query}) is:unread`),
 });
-export const knownKey = (accountId: string, id: string): string => accountId + "\n" + id;
+export { knownKey };
 
 /**
  * Starred mail, or mail matching a Gmail search, read or not, newest first. Sender and subject never change, so

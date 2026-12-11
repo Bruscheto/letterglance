@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { messageKey } from "../shared/messageKey.ts";
 import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
 import { ChromeSigninError, ReconnectError } from "../shared/errors.ts";
 import { PRIMARY_ID, readInbox, readKnown, updateShared, withPrimaryEmail, writeInbox, writeKnown } from "../shared/store.ts";
@@ -45,52 +46,70 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
   const live = useRef({ accounts, inboxes });
   live.current = { accounts, inboxes };
 
+  // Refresh and pagination share one generation per account. Only the latest read can publish.
+  const reads = useRef(new Map<string, symbol>());
   const loadAccount = useCallback(async (accountId: string) => {
+    const token = Symbol();
+    reads.current.set(accountId, token);
+    const current = () => reads.current.get(accountId) === token && live.current.accounts.some((a) => a.id === accountId);
     const previous = live.current.inboxes[accountId] ?? null;
-    const data = await loadInbox(accountId, previous, limits.current[accountId]);
+    const data = await loadInbox(accountId, previous, limits.current[accountId]).catch((error: unknown) => {
+      if (current()) throw error;
+      return null;
+    });
+    if (!data || !current()) return null;
     // Older unread that comes into the list (more loaded, or newer mail read) is not new.
     const newestBefore = Math.max(-Infinity, ...(previous?.messages ?? []).map((m) => m.receivedAt));
-    const arrived = previous ? data.messages.filter((m) => !previous.messages.some((p) => p.id === m.id) && m.receivedAt > newestBefore) : [];
+    const previousIds = new Set(previous?.messages.map((m) => m.id));
+    const arrived = previous ? data.messages.filter((m) => m.receivedAt > newestBefore && !previousIds.has(m.id)) : [];
     const snapshot: InboxSnapshot = { ...data, updated: Date.now() };
     // Show the mail first; saving it only matters for the next time the popup opens.
     setInboxes((prev) => ({ ...prev, [accountId]: snapshot }));
-    if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map((m) => m.id)]);
+    if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map(messageKey)]);
     await writeInbox(accountId, snapshot);
+    if (!current()) return null;
     if (accountId === PRIMARY_ID && data.email) await updateShared("accounts", (list) => withPrimaryEmail(list, data.email));
-    return { accountId, snapshot, arrived };
+    return { accountId, snapshot, arrived, current };
   }, []);
 
+  const refreshes = useRef(0);
   const load = useCallback(async (ids?: string[]): Promise<LoadResult> => {
     const list = live.current.accounts.filter((a) => !ids || ids.includes(a.id));
     if (!list.length) return { arrived: [], failed: 0 };
+    refreshes.current++;
     setRefreshing(true);
     setError(null);
-    const results = await Promise.allSettled(list.map((a) => loadAccount(a.id)));
-    const failures = results.flatMap((r, i) => (r.status === "rejected" ? [{ account: list[i], reason: r.reason as unknown }] : []));
-    const loaded = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    try {
+      const results = await Promise.allSettled(list.map((a) => loadAccount(a.id)));
+      const failures = results.flatMap((r, i) => (r.status === "rejected" ? [{ account: list[i], reason: r.reason as unknown }] : []));
+      const loaded = results.flatMap((r) => (r.status === "fulfilled" && r.value?.current() ? [r.value] : []));
+      const completed = new Set([...loaded.map((r) => r.accountId), ...failures.map((f) => f.account.id)]);
 
-    setOffline(!navigator.onLine);
-    setReconnect((prev) => {
-      const retried = prev.filter((id) => !list.some((a) => a.id === id));
-      return [...retried, ...failures.filter((f) => f.account.id !== PRIMARY_ID && needsReconnect(f.reason)).map((f) => f.account.id)];
-    });
-    const primaryFailure = failures.find((f) => f.account.id === PRIMARY_ID);
-    if (primaryFailure || list.some((a) => a.id === PRIMARY_ID)) {
-      setSignedOut(Boolean(primaryFailure && needsChromeSignin(primaryFailure.reason) && !live.current.inboxes[PRIMARY_ID]));
-    }
-    const other = failures.find((f) => !(f.account.id !== PRIMARY_ID && needsReconnect(f.reason)));
-    if (other && navigator.onLine) setError(other.reason);
+      setOffline(!navigator.onLine);
+      setReconnect((prev) => {
+        const retried = prev.filter((id) => !completed.has(id));
+        return [...retried, ...failures.filter((f) => f.account.id !== PRIMARY_ID && needsReconnect(f.reason)).map((f) => f.account.id)];
+      });
+      const primaryFailure = failures.find((f) => f.account.id === PRIMARY_ID);
+      if (completed.has(PRIMARY_ID)) {
+        setSignedOut(Boolean(primaryFailure && needsChromeSignin(primaryFailure.reason) && !live.current.inboxes[PRIMARY_ID]));
+      }
+      const other = failures.find((f) => !(f.account.id !== PRIMARY_ID && needsReconnect(f.reason)));
+      if (other && navigator.onLine) setError(other.reason);
 
-    if (loaded.length) {
-      await updateShared("signin", (s) => ({ ...s, startedAt: 0, error: null }));
-      // Mail already seen here should not trigger a background notification later.
-      const seen = Object.fromEntries(loaded.map(({ accountId, snapshot }) => [
-        accountId, Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }])),
-      ]));
-      await writeKnown({ ...(await readKnown()), ...seen });
+      if (loaded.length) {
+        await updateShared("signin", (s) => ({ ...s, startedAt: 0, error: null }));
+        // Mail already seen here should not trigger a background notification later.
+        const known = await readKnown();
+        const seen = Object.fromEntries(loaded.filter((r) => r.current()).map(({ accountId, snapshot }) => [
+          accountId, Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }])),
+        ]));
+        await writeKnown({ ...known, ...seen });
+      }
+      return { arrived: loaded.flatMap((l) => l.current() ? l.arrived : []), failed: failures.length };
+    } finally {
+      if (--refreshes.current === 0) setRefreshing(false);
     }
-    setRefreshing(false);
-    return { arrived: loaded.flatMap((l) => l.arrived), failed: failures.length };
   }, [loadAccount]);
 
   /** Lists the next page of older unread for these accounts. Resolves with how many messages were added. */
@@ -102,20 +121,30 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
     setLoadingMore(false);
     const failure = results.find((r) => r.status === "rejected");
     if (failure && navigator.onLine && !needsReconnect(failure.reason)) setError(failure.reason);
-    return results.reduce((sum, r, i) => sum + (r.status === "fulfilled" ? Math.max(0, r.value.snapshot.messages.length - before[ids[i]]) : 0), 0);
+    return results.reduce((sum, r, i) => sum + (r.status === "fulfilled" && r.value ? Math.max(0, r.value.snapshot.messages.length - before[ids[i]]) : 0), 0);
   }, [loadAccount]);
 
   // Show cached mail immediately, then load everything once accounts are known.
   const idsKey = accounts.map((a) => a.id).join("\n");
   const loadedOnce = useRef(false);
   useEffect(() => {
-    if (!enabled || !idsKey) return;
+    const connected = new Set(idsKey.split("\n"));
+    for (const id of reads.current.keys()) {
+      if (!connected.has(id)) {
+        reads.current.delete(id);
+        delete limits.current[id];
+      }
+    }
+    if (!enabled || !idsKey) {
+      setInboxes({});
+      return;
+    }
     let active = true;
     const ids = idsKey.split("\n");
     Promise.all(ids.map(async (id) => [id, live.current.inboxes[id] ?? (await cachedInbox(id))] as const)).then((entries) => {
       if (!active) return;
       const cached = Object.fromEntries(entries);
-      setInboxes(cached);
+      setInboxes((prev) => Object.fromEntries(ids.map((id) => [id, prev[id] ?? cached[id]])));
       // On open skip accounts the worker just checked; on later account changes only load the accounts that are new.
       const stale = ids.filter((id) => (loadedOnce.current ? !live.current.inboxes[id] : !isFresh(cached[id])));
       if (stale.length) load(stale);

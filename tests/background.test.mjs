@@ -1,3 +1,4 @@
+import { knownKey } from "../src/shared/messageKey.ts";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 
@@ -279,12 +280,13 @@ test("badge follows the badge setting and per-account opt-out", async () => {
 test("snoozed mail is left out of the badge and comes back with a reminder", async () => {
   reset({ mail: { primary: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
   await addSnooze({ id: "1", accountId: "work@co.com", threadId: "t1", subject: "Design review", from: { name: "Priya" } }, Date.now() + 1000);
-  assert.ok(env.alarms["snooze:1"]);
+  const key = knownKey("work@co.com", "1");
+  assert.ok(env.alarms["snooze:" + key]);
   await checkMail();
   assert.equal(env.badge, "1");
 
-  await wakeSnoozed("1");
-  assert.equal(env.local["lg:snooze:1"], undefined);
+  await wakeSnoozed(key);
+  assert.equal(env.local["lg:snooze:" + key], undefined);
   assert.equal(env.notifications.at(-1).title, "Priya");
   assert.equal(env.notifications.at(-1).contextMessage, "Snoozed message in Work");
   assert.equal(env.badge, "2");
@@ -322,7 +324,7 @@ test("snoozes that wake at the same moment all come back", async () => {
   const until = Date.now() + 1000;
   await addSnooze({ id: "3", accountId: "primary", threadId: "t3" }, until);
   await addSnooze({ id: "1", accountId: "primary", threadId: "t1" }, until);
-  await Promise.all([wakeSnoozed("3"), wakeSnoozed("1")]);
+  await Promise.all([wakeSnoozed(knownKey("primary", "3")), wakeSnoozed(knownKey("primary", "1"))]);
   assert.deepEqual(Object.keys(env.local).filter((k) => k.startsWith("lg:snooze:")), []);
   assert.deepEqual(env.notifications.map((n) => n.title).sort(), ["Jamie", "Priya"]);
   assert.equal(env.badge, "2");
@@ -564,7 +566,7 @@ test("mail the open popup already chimed for notifies silently, and one check ch
   // Well past any chime an earlier test played.
   const realNow = Date.now;
   Date.now = () => realNow() + 60_000;
-  await chimeFor(["10"], "oxygen").finally(() => { Date.now = realNow; });
+  await chimeFor([knownKey("primary", "10")], "oxygen").finally(() => { Date.now = realNow; });
   assert.equal(env.chimes, 1);
   await checkMail();
   assert.equal(env.chimes, 1, "Ana was chimed for by the popup; Sam shares the chime just played");
@@ -628,4 +630,51 @@ test("a failed send leaves the draft and says so; a draft Undo already deleted s
   await settle();
   assert.deepEqual(env.notifications, []);
   assert.deepEqual(env.told, []);
+});
+
+test("same Gmail ID can be snoozed and woken independently in two accounts", async () => {
+  const home = message("1", "Home", "home@example.invalid", "Home note");
+  reset({ mail: { primary: [home], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
+  for (const account of ACCOUNTS) await addSnooze({ accountId: account.id, id: "1" }, Date.now() + 5000);
+  await checkMail();
+  assert.equal(env.badge, "");
+  await wakeSnoozed(knownKey("primary", "1"));
+  assert.equal(env.badge, "1");
+  assert.equal(env.notifications.at(-1).title, "Home");
+  await wakeSnoozed(knownKey("work@co.com", "1"));
+  assert.equal(env.badge, "2");
+  assert.equal(env.notifications.at(-1).title, "Priya");
+});
+
+test("legacy snooze alarms still wake only their original account", async () => {
+  reset({ mail: { primary: [priya], "work@co.com": [priya] }, local: {
+    "lg:accounts": ACCOUNTS, "lg:snooze:1": { accountId: "work@co.com", until: 10 },
+  } });
+  await checkMail();
+  assert.equal(env.badge, "1");
+  await wakeSnoozed("1");
+  assert.equal(env.badge, "2");
+  assert.equal(env.notifications.at(-1).contextMessage, "Snoozed message in Work");
+});
+
+test("seeing a message in one account keeps its same-ID counterpart in the badge", async () => {
+  reset({ mail: { primary: [priya], "work@co.com": [priya] }, sent: ["priya@co.com"],
+    local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } } });
+  await checkMail();
+  assert.equal(env.badge, "2");
+  env.session["lg:glanced"] = [knownKey("primary", "1")];
+  await checkMail();
+  assert.equal(env.badge, "1");
+  env.mail.primary = [];
+  await checkMail();
+  assert.deepEqual(env.session["lg:glanced"], []);
+});
+
+test("background reads cannot restore an account removed during the check", async () => {
+  reset({ mail: { primary: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  env.onList = () => { env.local["lg:accounts"] = []; };
+  await checkMail();
+  assert.equal(env.session["lg:inbox:primary"], undefined);
+  assert.equal(env.session["lg:known"]?.primary, undefined);
+  assert.equal(env.session["lg:glance:primary"], undefined);
 });

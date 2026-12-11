@@ -1,84 +1,135 @@
 # Letterglance
 
-[Install Letterglance from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp)
+Letterglance is a Chrome toolbar popup for Gmail. It puts unread mail from your accounts in one list and shows which messages may need a reply. Open a preview, reply, mark mail as read, archive it or snooze it without switching tabs.
 
-A quiet Gmail toolbar popup. Glance at unread mail from every account in one list, filter by account, peek at a message without opening Gmail, and clear it with Done, Archive or Snooze (all undoable, all keyboard-driven). Switch between Inbox, People (no automated mail) and Starred, search every account with `/`, select several messages with `X`, reply from the message view with a short undo window, and snooze to any date. Quiet hours hold back notifications, and Alt+Shift+G (Option+Shift+G on a Mac) opens the popup from any tab. The web preview wraps the popup in a mock browser with a state switcher (first run, loading, caught up, needs sign-in, offline) and uses local sample mail that resets on refresh.
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://bruscheto.github.io/letterglance/) · [Privacy policy](privacy.html)
 
-## Run locally
+## Using the popup
+
+Select **Choose a Google account** to connect Gmail. Use **+** to add another account. Switch between Inbox, People and Starred, or select an account tab to narrow the list. Settings lets you rename, reorder and remove accounts. Removing the last account returns you to sign-in.
+
+| Action | Shortcut |
+| --- | --- |
+| Open the popup | Alt+Shift+G, or Option+Shift+G on macOS |
+| Move through mail | J / K |
+| Open the selected message | Enter |
+| Select messages | X |
+| Switch lists | V |
+| Show all accounts or choose one | 0 / 1–9 |
+| Mark as read, archive or snooze | R / E / S |
+| Star or unstar | `*` |
+| Reply in an open message | Shift+R |
+| Undo | U |
+| Search across accounts | / |
+| Change popup size | + / − |
+| Show keyboard shortcuts | ? |
+
+The interface follows the browser language by default. English and Simplified Chinese are available. The summary language in Assist is independent of the interface language.
+
+### What needs you
+
+The verdict at the top of the inbox uses [local rules](src/shared/glance.ts). For direct mail from a person, any one of three signals qualifies the message. You’ve written to the sender, you’ve starred their mail, or Gmail marked the message important. The rule excludes automated and bulk mail. Expand the remaining messages to see what was set aside.
+
+Use a message’s **…** menu to choose **Always show** or **Doesn’t need me**. Letterglance records the choice in Gmail using hidden labels. Remove a choice under the account in Settings. The default **Needs you** badge counts qualifying messages you haven’t seen in the popup yet.
+
+### Notifications, snooze and replies
+
+The background worker schedules a mail check every minute. The first check establishes a baseline for each account. The badge and notification rules apply globally, with separate switches for each account. Quiet hours suppress notifications.
+
+Snoozing leaves mail unread in Gmail. Letterglance hides it until the selected time and checks whether it is still unread before reminding you.
+
+Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, check Gmail Drafts. The pending send schedule lives only in the browser session.
+
+### Optional Assist
+
+Assist starts off. In **Settings → Assist**, choose OpenAI or Claude, grant access to the provider and enter your own API key. Review the disclosure before confirming. Letterglance makes a small request to check the key. Model choice, summary detail and additional instructions are under **Advanced**.
+
+| Feature | What goes to the provider |
+| --- | --- |
+| Summarize or suggest replies | Sender, subject and message text with quoted history trimmed, plus any additional instructions |
+| Ask in search (Cmd/Ctrl+Enter) | The words you typed |
+| Explain what needs me | Sender, subject and preview of up to five qualifying messages when the popup opens, if you enable this separate switch |
+
+Requests go directly from the popup to the selected provider. The background worker never calls Assist. Summaries and reply suggestions last until the popup closes. One-line explanations can be reused during the browser session. **Remove key and turn off** deletes the stored key and releases the provider permission.
+
+## Run the demo locally
+
+Use Node.js 24, the version used in CI, and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite.
+Open the URL printed by Vite. The web preview uses sample mail, resets on refresh and includes a scenario picker for loading, offline and sign-in states. It uses a mock assistant. Use a dummy value if you want to try the key field. No Google project or provider key is needed.
 
-## Load the extension from source in Chrome
+## Load the extension in Chrome
 
-Run `npm run build`. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `dist`. Pin Letterglance and click its toolbar button. Copy the extension ID from Chrome. Enable the Gmail API for your Google Cloud project and register an OAuth client of type **Chrome Extension** using that extension ID as the Item ID. For an external app in testing, add your address as a test user. Configure the `https://www.googleapis.com/auth/gmail.modify` scope for mark-as-read and Undo.
-
-Create `oauth.local.json` in the repo root with your public client ID:
+1. Run `npm run build`. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select **`dist/`**. Copy the extension ID.
+2. Enable the Gmail API for your Google Cloud project and configure the `https://www.googleapis.com/auth/gmail.modify` scope. For an app in testing, add each Gmail address you plan to use as a test user.
+3. Create a **Chrome Extension** OAuth client for the extension ID and a **Web application** OAuth client for the account picker. Give the web client the redirect URI `https://<extension-id>.chromiumapp.org/`, including the trailing slash.
+4. Create the ignored file `oauth.local.json` at the repository root using the example below. Use public client IDs only. Keep OAuth client secrets and Assist keys out of this file.
+5. Rebuild, click **Reload** on the extension card, then open Letterglance and select **Choose a Google account**. Use **Reload** after subsequent builds to preserve accounts and settings.
 
 ```json
-{ "clientId": "YOUR-CLIENT-ID.apps.googleusercontent.com" }
+{
+  "clientId": "YOUR-EXTENSION-CLIENT-ID.apps.googleusercontent.com",
+  "webClientId": "YOUR-WEB-CLIENT-ID.apps.googleusercontent.com"
+}
 ```
 
-Rebuild, click **Reload** on the extension card, and choose **Connect Gmail** in the toolbar popup. In the Letterglance sign-in tab, click **Continue with Google**. Reopen the popup after sign-in completes. The toolbar reads the active Chrome identity's inbox, displays the latest ten unread messages, and writes read/undo changes to Gmail. The web preview still uses sample mail. Chrome manages the OAuth token.
+The extension client enables the configured popup. The web client powers the account picker, including the first connection. If you use the store’s public key, set the optional `key` field before registering the clients and verify the resulting ID in Chrome. The build also accepts `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` and `EXTENSION_KEY`. See [build configuration](scripts/extension-config.mjs).
 
-## Background checks
+If sign-in fails, check the installed extension ID, the matching redirect URI, both client IDs and the test-user list. Rebuild and reload after configuration changes. If the picker still stalls, fully quit and reopen Chrome.
 
-A background service worker (`src/extension/background.ts`) checks every connected account once a minute, keeps the toolbar badge current and sends notifications for new mail, following the popup's Notifications setting and each account's **Notify me** switch. Nothing counts as new on an account's first check, so installing does not flood notifications. Snoozed mail stays unread in Gmail; Letterglance hides it and an alarm brings it back with a reminder. Counts come from the `INBOX` label, so the badge keeps working even if only the `gmail.labels` scope is granted. The popup, the worker and the sign-in pages share accounts, settings, snoozes and sign-in progress through `chrome.storage.local` (`src/shared/store.ts`), the single source of truth; nothing is kept in the popup's `localStorage`, and older installs are migrated the first time the popup opens.
+## Verify changes
 
-## What needs you
-
-The inbox opens with a verdict ("Nothing needs you." or "2 need you."), the messages that need the user first and everything else folded into one "N others can wait" row. The rule is in `src/shared/glance.ts` and uses no AI: unread mail from a person (not automated, no `List-Id` or `List-Unsubscribe`, no Gmail promotions, social, updates or forums category), with one of the account's addresses in `To`, from someone the user has written to or starred before, or marked important by Gmail. `src/gmail/glance.ts` answers "written to" and "starred" with one id-only Gmail search per new sender, cached in `chrome.storage.session`.
-
-Per-sender choices ("Doesn't need me" and "Always show <name>", in each row's "…" menu) are saved as two hidden Gmail labels, `Letterglance/Doesn't need me` and `Letterglance/Always show`, never on disk. Settings lists them per account with Remove; to drop them entirely, delete the labels in Gmail. The default badge mode, "Needs you", counts needs-you mail not yet seen in the popup. Notifications default to "Needs you" too: the worker and the open popup's chime use the same rule (`shouldNotify`), and when a sender lookup fails, direct mail from a person still notifies rather than being dropped.
-
-## Assist (optional AI)
-
-Assist is off by default. In **Settings > Assist**, choose OpenAI or Claude and allow access to that provider in Chrome. If the popup closes, reopen Assist and select the same provider to continue. Pick a model and paste your own API key. Letterglance shows what is sent and checks the key with one tiny request after you agree. After that:
-
-- **Summarize** (`Shift+S` in a message) shows a short summary above the message.
-- **Suggest replies** in the reply box offers up to three short replies to start from. Nothing is sent until you send it.
-- **Ask** in search (`Cmd/Ctrl+Enter`) turns a sentence into a Gmail query you can edit. Only the typed words are sent.
-- **Explain what needs me** (its own switch, off by default) sends the sender, subject and Gmail preview of up to five needs-you messages when the popup opens, and shows one line about what each asks in place of its preview. Lines are cached in `chrome.storage.session` (`lg:asks`), so reopening sends nothing again. `src/ai/explain.ts` also keeps it from repeating itself: unusable answers are not retried this browser session, a rejected key pauses it until the setup changes, and a busy provider pauses it for 10 minutes.
-
-Requests go straight from the popup to `api.openai.com` or `api.anthropic.com` with the user's key; the SDKs load with `import()` only when Assist is used. Nothing is sent in the background. Results stay in popup memory. The key lives in `chrome.storage.local` under `lg:assist` (`src/ai/store.ts`), apart from settings, encrypted with a non-extractable AES-GCM key kept in the extension's IndexedDB (`src/ai/vault.ts`). That keeps it out of plain view in profile files and backups but not away from malware that can read the whole profile, so setup recommends a dedicated key with a spend limit. **Remove key and turn off** deletes it and drops the host permission. The web preview uses a mock assistant (`src/ai/mock.ts`) that accepts any key and makes no requests. Prompts, output checks and the consent text are in `src/ai/prompts.ts`; raising `CONSENT_VERSION` asks every user to agree again.
-
-## Project layout
-
-The code is TypeScript (`npm run typecheck`, strict). Both data sources produce the same `MailSource` (`src/shared/types.ts`), so the popup cannot tell sample mail from Gmail.
-
-| Folder | What lives there |
-| --- | --- |
-| `src/popup/` | The popup UI. `Popup.tsx` renders; `useInboxNavigation.ts` and `useInboxShortcuts.ts` hold view state and keys. |
-| `src/gmail/` | Gmail for the extension: REST client, sign-in and token renewal, email body parsing, and the `useGmailMail` hook. |
-| `src/extension/` | The background worker: checks, badge, notifications, snooze wake-ups. |
-| `src/ai/` | Assist: prompts and output checks, the OpenAI and Claude providers, the mock, key storage and the `useAssist` hook. |
-| `src/shared/` | Types, settings and snooze rules, time formatting, badge math and the shared store. Used everywhere. |
-| `src/pages/` | The sign-in and add-account pages Chrome opens in a tab. |
-| `src/mock/` | Sample mail and the prototype's reducer. Loaded only by the web preview. |
-
-## Verify
-
-`npm run lint` checks JavaScript and TypeScript with Biome without reformatting files. It runs as part of `npm test`. Hook dependency checks are included. Run `npm run lint:hooks` to check just those dependencies.
+Build first because the Sites tests inspect generated files. The browser test also uses the production build.
 
 ```sh
 npm run build
 npm test
+npx playwright install --no-shell chromium
+npm run test:browser
 ```
 
-`npm test` runs the type check and every test suite. `npm run test:unit` covers the pure logic (account list rules and migration, snooze times, popup sizes, email body parsing, the prototype reducer). `npm run test:extension` runs the background worker against a fake Chrome and Gmail (badge, notifications, snooze, labels-only access, token renewal). `npm run test:sites` covers static asset serving, routing and build packaging.
+Install Chromium once per Playwright browser version. The browser test runs separately from `npm test`. Both run in the [demo workflow](.github/workflows/demo.yml) before the Pages build.
 
-## Publishing to the Chrome Web Store
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Biome lint, strict TypeScript and the unit, extension and Sites suites |
+| `npm run lint` | JavaScript and TypeScript, including React Hook dependencies, without reformatting |
+| `npm run lint:hooks` | Hook dependency checks only |
+| `npm run test:unit` | Mail parsing, cache lifetime, overlapping loads, settings, translations and other application logic |
+| `npm run test:extension` | Worker behavior against simulated Chrome and Gmail APIs |
+| `npm run test:sites` | Static assets, routing and Sites build outputs |
+| `npm run test:browser` | Offline Chromium extension with two synthetic accounts, overlapping message IDs, menus and account removal |
 
-`npm run package:store` builds `dist/letterglance-<version>.zip` with only the extension's files (no web prototype, no Sites worker) and refuses to package if anything else slips in. It needs `clientId` and `webClientId` in `oauth.local.json`, registered for the store's extension ID. Add the store's public key as `key` there too: the unpacked build (`npm run build`) then gets the same extension ID, so one set of OAuth clients works locally and in the store. `store/listing.md` has the listing copy, permission justifications, data disclosures and the Gmail scope justification for Google's OAuth verification. The privacy policy is `privacy.html`, served by the web build and published with the demo at https://bruscheto.github.io/letterglance/privacy.html.
+The [browser test](tests/popup.browser.mjs) reports time from page navigation to the React popup appearing in the DOM, first on a fresh open and then as the median of five reopens. It uses ten cached messages. It excludes live Gmail latency and does not measure a full browser restart. Timings are diagnostic and have no pass threshold.
 
-Letterglance keeps no message content on disk: summaries and tokens live in `chrome.storage.session` and are cleared when the browser closes.
+## Code and data
 
-## Additional Gmail accounts
+The extension and demo both provide a [MailSource](src/shared/types.ts) to the [popup](src/popup/Popup.tsx). The [entry point](src/main.tsx) loads the appropriate source. The store build excludes the demo.
 
-Use **+** to open Google's account chooser. The developer configures one Web application OAuth client for all additional accounts. Register `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` for the store build (for an unpacked build with a different ID, use the ID shown in `chrome://extensions`) and set `webClientId` in `oauth.local.json` alongside `clientId`, then rebuild. End users only select and authorize their account.
+| Location | Responsibility |
+| --- | --- |
+| [src/popup](src/popup/) | Views, keyboard navigation, settings and interaction styles |
+| [src/gmail](src/gmail/) | Gmail requests, authentication, inbox refresh and message actions |
+| [src/extension](src/extension/) | Worker, badge, notifications, alarms and delayed sends |
+| [src/shared](src/shared/) | Message identity, storage, settings and mail rules |
+| [src/ai](src/ai/) | Consent, provider adapters, prompts and key storage |
+| [src/i18n](src/i18n/) | Interface dictionaries and language selection |
+| [src/pages](src/pages/) | Sign-in and account picker pages |
+| [src/mock](src/mock/) | Sample mail and demo state |
 
-The popup caches up to ten message summaries per account locally and uses snapshots less than 24 hours old while refreshing. Tokens for additional accounts last about an hour and are kept only in `chrome.storage.session`, which Chrome clears when the extension reloads or the browser restarts. Letterglance renews them silently (`prompt=none` with the account as `login_hint`) as long as that account is still signed in to Google in this browser, and checks that the renewed token belongs to the same address. Only if Google needs the user (signed out, access revoked) does the account show **Signed out** with a **Sign in again** button. Update the extension with **Reload** on its card: removing and re-adding it erases its saved accounts and settings.
+See [mail identity and caching](docs/mail-cache.md) for the account boundary, refresh ordering, cache limits and regression tests.
+
+## Build outputs
+
+| Command | Output |
+| --- | --- |
+| `npm run build` | Unpacked extension in `dist/` and Sites files in `dist/client/`, `dist/server/` and `dist/.openai/` |
+| `npm run build:demo` | Standalone sample-mail demo and privacy page in `dist/demo/` |
+| `npm run package:store` | Extension-only archive at `dist/letterglance-<version>.zip`, using the manifest version |
+
+Run the store packaging command last. The default build clears previous outputs under `dist/`. Store packaging requires both OAuth client IDs and checks the files before creating the archive. See the [store submission notes](store/listing.md) for configuration and review materials.

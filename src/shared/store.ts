@@ -9,6 +9,7 @@
  *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
  *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
  */
+import { knownKey, messageKey } from "./messageKey.ts";
 import { ACCOUNT_COLORS, defaultLabel, withSettingsDefaults } from "./model.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings } from "./types.ts";
 
@@ -93,6 +94,12 @@ const FIELDS = Object.keys(FIELD_KEYS) as StoredField[];
 function snoozedFrom(data: Record<string, unknown>): Record<string, SnoozeEntry> {
   return Object.fromEntries(Object.entries(data).filter(([key]) => isSnoozeKey(key))
     .map(([key, entry]) => [key.slice(SNOOZE_PREFIX.length), entry as SnoozeEntry]));
+}
+
+/** Recheck after slow background reads, which can outlive an account removal. */
+export async function connectedAccounts(): Promise<Account[]> {
+  const key = FIELD_KEYS.accounts;
+  return withDefaults("accounts", (await chrome.storage.local.get(key))[key]) as Account[];
 }
 
 export async function readShared(): Promise<SharedState> {
@@ -213,8 +220,14 @@ export async function clearMailCache(): Promise<void> {
   if (keys.length) await chrome.storage.session.remove(keys);
 }
 
-export function removeInbox(accountId: string): Promise<void> {
-  return chrome.storage.session.remove([inboxKey(accountId), PAINT_KEY]);
+export async function removeInbox(accountId: string): Promise<void> {
+  const [known, starred] = await Promise.all([readKnown(), readStarred()]);
+  delete known[accountId];
+  await Promise.all([
+    chrome.storage.session.remove([inboxKey(accountId), PAINT_KEY]),
+    writeKnown(known),
+    starred && writeStarred({ ...starred, messages: starred.messages.filter((m) => m.accountId !== accountId) }),
+  ]);
 }
 
 export function writePaint(html: string | null): Promise<void> {
@@ -278,13 +291,19 @@ export async function dropStoredMailContent(): Promise<void> {
 
 // ---- Snooze: mail stays unread in Gmail; Letterglance hides it until an alarm brings it back. ----
 
+/** Older alarms use the bare Gmail ID. Check their owner before hiding mail. */
+export function isSnoozed(entries: SharedState["snoozed"], accountId: string, id: string): boolean {
+  return Boolean(entries[knownKey(accountId, id)]) || entries[id]?.accountId === accountId;
+}
+
 const snoozeAlarm = (messageId: string): string => "snooze:" + messageId;
 export const snoozedIdFromAlarm = (name: string): string | null => (name.startsWith("snooze:") ? name.slice("snooze:".length) : null);
 
 export async function addSnooze(message: Pick<Message, "id" | "accountId" | "threadId">, until: number): Promise<void> {
   const entry: SnoozeEntry = { accountId: message.accountId, threadId: message.threadId, until };
-  await chrome.storage.local.set({ [snoozeKey(message.id)]: entry });
-  await chrome.alarms.create(snoozeAlarm(message.id), { when: until });
+  const key = messageKey(message);
+  await chrome.storage.local.set({ [snoozeKey(key)]: entry });
+  await chrome.alarms.create(snoozeAlarm(key), { when: until });
 }
 
 export async function removeSnooze(messageId: string): Promise<SnoozeEntry | undefined> {

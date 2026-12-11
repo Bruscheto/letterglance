@@ -1,0 +1,117 @@
+// Run against an isolated copy of the production popup. No personal profile, OAuth client or live mail.
+import assert from "node:assert/strict";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { knownKey } from "../src/shared/messageKey.ts";
+
+const accounts = ["home", "work"].map((name, i) => ({
+  id: name + "@example.invalid", email: name + "@example.invalid", label: name,
+  color: i ? "green" : "blue", badge: false, notify: false,
+}));
+
+function fixture() {
+  const bodies = {};
+  const session = {};
+  const updated = Date.now();
+  for (const { id: accountId, label } of accounts) {
+    const messages = Array.from({ length: 5 }, (_, i) => {
+      const id = String(i + 1);
+      bodies[knownKey(accountId, id)] = { paragraphs: [label + " body " + id], attachments: [] };
+      return {
+        id, accountId, from: { name: "Example", email: "sender@example.invalid" },
+        subject: label + " mail " + id, snippet: "Preview", receivedAt: updated - i * 60000,
+        important: true, to: [accountId],
+      };
+    });
+    session["lg:inbox:" + accountId] = { version: 3, updated, email: accountId, total: messages.length, messages };
+  }
+  session["lg:bodies"] = { version: 3, bodies };
+  session["lg:starred"] = { version: 3, updated, messages: accounts.map((a) => session["lg:inbox:" + a.id].messages[0]) };
+  return { session, local: { "lg:accounts": accounts, "lg:settings": { interfaceLanguage: "en" } } };
+}
+
+test("popup startup, account isolation and menu interactions", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "letterglance-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await cp(new URL("../dist/client/", import.meta.url), folder, { recursive: true });
+  const path = join(folder, "manifest.json");
+  const manifest = JSON.parse(await readFile(path, "utf8"));
+  manifest.oauth2 = { client_id: "1234-test.apps.googleusercontent.com", scopes: [] };
+  await writeFile(path, JSON.stringify(manifest));
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium", headless: true, offline: true,
+    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder],
+  });
+  try {
+    context.setDefaultTimeout(8000);
+    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+    const url = new URL("/index.html", worker.url()).href;
+    await worker.evaluate(async ({ local, session }) => {
+      await chrome.storage.session.set(session);
+      await chrome.storage.local.set(local);
+    }, fixture());
+    await context.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector("#root .lg")) return;
+        performance.mark("popup-mounted");
+        observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    });
+    const errors = [];
+    const open = async () => {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url);
+      await page.locator("#root .row-main").nth(9).waitFor();
+      const ms = await page.evaluate(() => performance.getEntriesByName("popup-mounted")[0].startTime);
+      return { page, ms };
+    };
+    const first = await open();
+    await first.page.waitForFunction(async () => Boolean((await chrome.storage.session.get("lg:paint"))["lg:paint"]));
+    await first.page.close();
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      const { page, ms } = await open();
+      samples.push(ms);
+      await page.close();
+    }
+    const median = samples.sort((a, b) => a - b)[2];
+    t.diagnostic(`Mount with 10 cached messages: first ${first.ms.toFixed(1)} ms, repeat median ${median.toFixed(1)} ms`);
+    const { page } = await open();
+    const popup = page.locator("#root .lg");
+    for (const { label } of accounts) {
+      await popup.getByText(label + " mail 1", { exact: true }).click();
+      await popup.getByText(label + " body 1", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+    }
+    const row = popup.locator(".row").filter({ hasText: "work mail 1" });
+    await row.hover();
+    const snooze = row.getByRole("button", { name: "Snooze" });
+    await snooze.click();
+    await popup.getByRole("menu").waitFor();
+    await snooze.click();
+    await popup.getByRole("menu").waitFor({ state: "detached" });
+    await popup.getByRole("button", { name: "Settings" }).click();
+    await popup.locator(".account-more button").last().click();
+    await popup.locator(".language-trigger").click();
+    assert.equal(await popup.getByRole("menu").count(), 1);
+    await page.keyboard.press("Escape");
+    await popup.locator(".account-more button").last().click();
+    await popup.locator(".menu-danger").click();
+    await popup.locator(".confirm .danger-btn").click();
+    await page.waitForFunction(async (id) => {
+      const data = await chrome.storage.session.get(null);
+      return !data["lg:inbox:" + id] && data["lg:starred"].messages.length === 1 &&
+        Object.keys(data["lg:bodies"].bodies).length === 5;
+    }, accounts[1].id);
+    const retained = await page.evaluate(async () => (await chrome.storage.session.get("lg:bodies"))["lg:bodies"].bodies);
+    assert.deepEqual(Object.keys(retained).sort(), [1, 2, 3, 4, 5].map((id) => knownKey(accounts[0].id, String(id))));
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

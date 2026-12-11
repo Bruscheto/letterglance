@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ReconnectError } from "../shared/errors.ts";
 import { knownKey, loadList } from "./client.ts";
 import type { ListQuery, LoadedMessage } from "./client.ts";
 import type { ListSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
+
+const MAX_ANSWERS = 12;
 
 export interface RemoteList {
   /** What was asked for (a search query, or "starred"); null when nothing is loaded. */
@@ -34,19 +36,34 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
   const answers = useRef(new Map<string, { messages: LoadedMessage[]; updated: number }>(
     initial ? [[initial.key, { messages: initial.snapshot.messages as LoadedMessage[], updated: initial.snapshot.updated }]] : [],
   ));
-  /** Every message this list has fetched, so a later load only asks Gmail for details it has never seen. */
-  const seen = useRef(new Map<string, Message>(initial?.snapshot.messages.map((m) => [knownKey(m.accountId, m.id), m]) ?? []));
   const running = useRef<AbortController | null>(null);
   const live = useRef({ accounts, inbox, onError, options });
   live.current = { accounts, inbox, onError, options };
+
+  // An answer covers the accounts that were connected when the query ran.
+  const scope = accounts.map((a) => a.id).sort().join("\n");
+  const previousScope = useRef(scope);
+  useEffect(() => {
+    if (previousScope.current !== scope) {
+      previousScope.current = scope;
+      answers.current.clear();
+      setMessages(null);
+      setLoading(false);
+    }
+    return () => running.current?.abort();
+  }, [scope]);
 
   const load = useCallback((next: string | null, query?: ListQuery, force = false) => {
     running.current?.abort();
     running.current = null;
     setKey(next);
     const cached = next === null ? undefined : answers.current.get(next);
+    if (cached && next !== null) {
+      answers.current.delete(next);
+      answers.current.set(next, cached);
+    }
     setMessages(cached?.messages ?? null);
-    if (next === null || !query || (cached && !force && Date.now() - cached.updated < live.current.options.freshMs)) {
+    if (!scope || next === null || !query || (cached && !force && Date.now() - cached.updated < live.current.options.freshMs)) {
       setLoading(false);
       return;
     }
@@ -54,14 +71,18 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
     running.current = controller;
     setLoading(true);
     const { accounts: list, inbox: inboxMessages } = live.current;
-    const known = new Map([...seen.current, ...inboxMessages.map((m) => [knownKey(m.accountId, m.id), m] as const)]);
+    // Reuse metadata only from retained answers, so eviction releases the messages too.
+    const known = new Map<string, Message>();
+    for (const answer of answers.current.values()) {
+      for (const m of answer.messages) known.set(knownKey(m.accountId, m.id), m);
+    }
+    for (const m of inboxMessages) known.set(knownKey(m.accountId, m.id), m);
     Promise.allSettled(list.map((a) => loadList(query, a.id, known, undefined, controller.signal))).then((results) => {
       if (controller.signal.aborted) return;
       running.current = null;
       const failure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (failure && navigator.onLine && !(failure.reason instanceof ReconnectError)) live.current.onError(failure.reason);
       const loaded = results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).sort((a, b) => b.receivedAt - a.receivedAt);
-      loaded.forEach((m) => seen.current.set(knownKey(m.accountId, m.id), m));
       const snapshot = { messages: loaded, updated: Date.now() };
       // A load where every account failed keeps the last answer on screen instead of an empty list.
       if (failure && !loaded.length && cached) {
@@ -69,11 +90,13 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
         return;
       }
       answers.current.set(next, snapshot);
+      const oldest = answers.current.keys().next().value;
+      if (answers.current.size > MAX_ANSWERS && oldest !== undefined) answers.current.delete(oldest);
       setMessages(loaded);
       setLoading(false);
       live.current.options.onLoaded?.(next, snapshot);
     });
-  }, []);
+  }, [scope]);
 
   return { key, messages, loading, load };
 }

@@ -98,13 +98,13 @@ export async function cachedSignature(accountId: string, email: string): Promise
 }
 
 /** The account's signature as plain text ("" for none), from the session cache while fresh, otherwise from Gmail. */
-export async function loadSignature(accountId: string, email: string, now = Date.now()): Promise<string> {
+export async function loadSignature(accountId: string, email: string, now = Date.now(), current = () => true): Promise<string> {
   const cached = await cachedSignature(accountId, email);
   if (cached && now - cached.fetchedAt < FRESH_MS) return cached.text;
   const { sendAs = [] } = await gmail<{ sendAs?: SendAs[] }>("settings/sendAs", {}, accountId);
   const text = signatureText(pickSendAs(sendAs, email)?.signature ?? "");
   const entry: CachedSignature = { email: email.toLowerCase(), text, fetchedAt: now };
-  await chrome.storage.session.set({ [keyFor(accountId)]: entry });
+  if (current()) await chrome.storage.session.set({ [keyFor(accountId)]: entry });
   return text;
 }
 

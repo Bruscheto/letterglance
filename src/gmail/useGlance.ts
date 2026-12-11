@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { knownKey } from "../shared/messageKey.ts";
 import { contextFrom, emptyCache, markOf, refreshGlance, setSenderMark, withMark, writeGlanced } from "./glance.ts";
 import type { GlanceCache } from "./glance.ts";
 import type { Inboxes } from "./useInboxes.ts";
@@ -29,7 +30,9 @@ export function useGlance(accounts: Account[], inboxes: Inboxes, initial: Glance
       const previous = running.current.get(account.id) ?? Promise.resolve();
       const next = previous
         .then(() => refreshGlance(account.id, snapshot.email || account.email, snapshot.messages))
-        .then((cache) => setCaches((prev) => ({ ...prev, [account.id]: cache })))
+        .then((cache) => {
+          if (running.current.get(account.id) === next) setCaches((prev) => ({ ...prev, [account.id]: cache }));
+        })
         .catch((error: unknown) => console.warn("Letterglance could not check what needs you", error));
       running.current.set(account.id, next);
     }
@@ -64,5 +67,18 @@ export function useGlance(accounts: Account[], inboxes: Inboxes, initial: Glance
     writeGlanced(next).catch((error: unknown) => console.warn("Letterglance could not keep seen mail", error));
   }, []);
 
-  return { contexts, glanced, mark, currentMark, markGlanced };
+  const forgetGlance = useCallback((accountId: string) => {
+    running.current.delete(accountId);
+    setCaches((prev) => {
+      const next = { ...prev };
+      delete next[accountId];
+      return next;
+    });
+    const remaining = live.current.glanced.filter((id) => !id.startsWith(knownKey(accountId, "")));
+    live.current.glanced = remaining;
+    setGlanced(remaining);
+    return writeGlanced(remaining);
+  }, []);
+
+  return { contexts, glanced, mark, currentMark, markGlanced, forgetGlance };
 }

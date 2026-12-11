@@ -31,29 +31,29 @@
 <main>
   <p class="brand"><img src="icon.svg" alt="" width="20" height="20"> <a href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">Letterglance</a></p>
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated December 9, 2026</p>
+  <p class="updated">Last updated December 11, 2026</p>
 
   <p>Letterglance is a Chrome extension that shows unread mail from the Gmail accounts you connect, so you can read and clear it from the toolbar. This policy explains what it reads, where that data stays, and how to remove it.</p>
 
   <h2>What Letterglance reads from Gmail</h2>
-  <p>Only for the Google accounts you connect, and only to show your unread mail:</p>
+  <p>Letterglance reads the following information from the Google accounts you connect.</p>
   <ul>
     <li>The account's email address and its number of unread messages in the inbox.</li>
-    <li>For the ten newest unread inbox messages: the sender, who it was addressed to, the subject, a short preview, the time it arrived and its labels.</li>
-    <li>The full text of a message and the names of its attachments, only when you open it in Letterglance.</li>
+    <li>The sender, recipients, subject, preview, arrival time and labels of unread messages. The inbox starts with the ten newest unread messages per account and loads older messages as you scroll.</li>
+    <li>When you open a message, Letterglance loads its text and attachment names and sizes. It can also load the messages on either side so you can move between them quickly.</li>
     <li>Your starred messages, when you open the Starred list, and messages matching a search, when you search.</li>
     <li>Your send-as addresses and Gmail signature, to recognize mail you sent and to add your signature to replies.</li>
   </ul>
 
   <h2>What needs you</h2>
-  <p>The inbox opens with a short answer to "does anything need me?". Letterglance decides this in your browser, without AI: a message needs you when a person sent it to you directly and you have written to them or starred their mail before, or Gmail marked it important. To know whether you have written to or starred someone, Letterglance asks Gmail one yes-or-no search per sender; the answers stay between your browser and Google and are kept in memory only.</p>
-  <p>If you choose <strong>Doesn't need me</strong> or <strong>Always show</strong> for a sender, Letterglance remembers it by adding a hidden label, "Letterglance/Doesn't need me" or "Letterglance/Always show", to that message in your own Gmail. Letterglance keeps no list of senders on your device. You can remove a choice in Letterglance <strong>Settings</strong>, or delete the labels in Gmail.</p>
+  <p>The inbox opens with a short answer to "does anything need me?". Letterglance decides this in your browser, without AI: a message needs you when a person sent it to you directly and you have written to them or starred their mail before, or Gmail marked it important. To know whether you have written to or starred someone, Letterglance checks your sent mail and, if needed, your starred mail for that sender. The answers stay between your browser and Google and are kept in memory only.</p>
+  <p>If you choose <strong>Doesn't need me</strong> or <strong>Always show</strong> for a sender, Letterglance remembers it by adding a hidden label, "Letterglance/Doesn't need me" or "Letterglance/Always show", to that message in your own Gmail. A temporary copy of these choices stays in browser memory for the session. You can remove a choice in Letterglance <strong>Settings</strong>, or delete the labels in Gmail.</p>
 
   <h2>Notifications</h2>
   <p>When new mail arrives, Letterglance can show a Chrome notification with the sender's name and the subject. You choose which mail notifies (what needs you, mail from people, all mail, or none) in <strong>Settings</strong>, and can turn notifications off per account. The notification is shown by Chrome and your operating system on this computer; nothing is sent anywhere else.</p>
 
   <h2>What Letterglance changes in Gmail</h2>
-  <p>Only when you ask it to: marking a message as read or unread, archiving or un-archiving it, starring or unstarring it, adding or removing the two hidden Letterglance labels when you choose <strong>Doesn't need me</strong> or <strong>Always show</strong>, and sending a reply you wrote and chose to send. While a reply waits out its Undo window (5 seconds unless you change it in <strong>Settings</strong>), it is kept as a draft in your own Gmail, so it is still sent if you close Letterglance; choosing <strong>Undo</strong> deletes that draft. Letterglance never deletes or forwards any other mail, and never sends anything you did not write.</p>
+  <p>Only when you ask it to: marking a message as read or unread, archiving or un-archiving it, starring or unstarring it, adding or removing the two hidden Letterglance labels when you choose <strong>Doesn't need me</strong> or <strong>Always show</strong>, and sending a reply you wrote and chose to send. While a reply waits out its Undo window (5 seconds unless you change it in <strong>Settings</strong>), it is kept as a draft in your own Gmail, so the extension can send it after you close the popup. Choosing <strong>Undo</strong> cancels the scheduled send. Letterglance tries to restore your text and delete the draft. If Chrome closes before the timer runs, check Gmail Drafts. Letterglance never deletes or forwards any other mail, and never sends anything you did not write.</p>
 
   <h2>Where your data goes</h2>
   <p>Letterglance talks directly to Google (<code>gmail.googleapis.com</code> and <code>accounts.google.com</code>) over HTTPS. There are no Letterglance servers and no analytics, and the developer never receives your mail. Your data is not sold, not used for advertising, and not read by people. The only other place mail can go is the AI provider you choose for Assist, described below, and only when you ask.</p>
@@ -66,7 +66,7 @@
     <li><strong>When:</strong> only after one of those actions, or when you open the popup with <strong>Explain what needs me</strong> on. Nothing is sent in the background, and the background checks, notifications and badge never use Assist.</li>
     <li><strong>Where:</strong> directly to <code>api.openai.com</code> or <code>api.anthropic.com</code>, using your key. Chrome asks you to allow that site when you turn Assist on, and the permission is removed when you turn it off.</li>
     <li><strong>What the provider does with it</strong> is set by your agreement with that provider: see the <a href="https://openai.com/policies/privacy-policy/">OpenAI privacy policy</a> and the <a href="https://www.anthropic.com/legal/privacy">Anthropic privacy policy</a>. Letterglance asks OpenAI not to store responses.</li>
-    <li><strong>Results</strong> (summaries and suggested replies) are kept only while the popup is open. The one-line explanations are kept in memory until the browser closes, so opening the popup again sends nothing new.</li>
+    <li><strong>Results</strong> (summaries and suggested replies) are kept only while the popup is open. Letterglance keeps one-line explanations in memory during the browser session and reuses them when available.</li>
   </ul>
 
   <h2>What is stored, and where</h2>
@@ -74,13 +74,13 @@
     <li><strong>In your browser's extension storage:</strong> the addresses, names and colors of connected accounts, your settings, and the arrival time of the newest message in each account, so mail that arrives while Chrome is closed still notifies. For each snoozed message, only its id, its conversation id, its account and when it should come back, so a snooze outlasts a browser restart. Never a sender, subject or any other message content.</li>
     <li><strong>In the popup's own storage:</strong> only the popup's size and background color, so it opens at the right size.</li>
     <li><strong>If you turn Assist on:</strong> your provider, model and API key are also kept in the extension storage on this device. The key is stored encrypted, with an encryption key that cannot be exported from this extension. That keeps it out of plain view in your browser's files and backups, but it cannot protect against malicious software that can read your whole browser profile, so we recommend a key made just for Letterglance with a spending limit. Nothing is synced to other devices, and <strong>Remove key and turn off</strong> deletes it.</li>
-    <li><strong>In memory only, cleared when the browser closes:</strong> the sender, subject and preview of unread and starred messages, the text of messages you opened, your Gmail signature, the ids of messages Letterglance has already told you about, which senders you have written to or starred, a reply waiting out its Undo window, Assist's one-line explanations, and Google sign-in tokens.</li>
-    <li><strong>While the popup is open:</strong> the full text of the message you are reading.</li>
+    <li><strong>In memory only, cleared when the browser closes:</strong> the sender, subject and preview of unread and starred messages, the text and attachment details of opened and prefetched messages, the last inbox view, your Gmail signature, the ids of messages Letterglance has already told you about, which senders you have written to or starred, the IDs, recipient name, signature length and send time for a pending reply, Assist's one-line explanations, and Google sign-in tokens.</li>
+    <li><strong>While the popup is open:</strong> recent search results, Assist summaries and suggested replies.</li>
   </ul>
 
   <h2>Your choices</h2>
   <ul>
-    <li>Remove an account in Letterglance <strong>Settings</strong> to delete its data from the extension.</li>
+    <li>Removing an account in <strong>Settings</strong> disconnects it and clears its cached inbox, starred messages, message bodies, signature and sender lookups. Gmail labels and drafts remain in Gmail. Use <strong>Undo</strong> to cancel a scheduled reply before disconnecting. Snooze records can remain until their wake time, and Assist explanations can remain in memory until you close the browser.</li>
     <li>Turn Assist off in <strong>Settings</strong> to delete your API key and stop sending anything to an AI provider.</li>
     <li>Uninstall Letterglance to delete everything it stored.</li>
     <li>Revoke Letterglance's access to Gmail at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</li>

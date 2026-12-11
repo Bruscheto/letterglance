@@ -1,4 +1,5 @@
 /** Background mail checks: badge, notifications and snooze wake-ups. Runs in the service worker (no DOM). */
+import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
 import { GmailError, changeRead, isAutomated, loadCounts, loadInbox, loadMessage } from "../gmail/client.ts";
 import type { Inbox, LoadedMessage } from "../gmail/client.ts";
 import { contextFrom, readGlanceCache, readGlanced, refreshGlance, writeGlanced } from "../gmail/glance.ts";
@@ -6,7 +7,7 @@ import { shouldNotify, unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { displayLabel, gmailUrl, inQuietHours } from "../shared/model.ts";
-import { readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
+import { connectedAccounts, isSnoozed, readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
@@ -38,8 +39,6 @@ function parseNotificationId(id: string) {
 
 interface AccountCheck extends BadgeRow {
   account: Account;
-  /** Unread ids listed in this check, so seen state can drop mail that is gone. */
-  ids: string[];
   known: KnownByAccount[string];
   newest: number | undefined;
   arrived: LoadedMessage[];
@@ -50,6 +49,7 @@ interface AccountCheck extends BadgeRow {
 async function loadAndCache(accountId: string): Promise<Inbox> {
   try {
     const inbox = await loadInbox(accountId, await readInbox(accountId));
+    if (!(await connectedAccounts()).some((a) => a.id === accountId)) throw new Error("Account removed during check");
     await writeInbox(accountId, { ...inbox, updated: Date.now() });
     return inbox;
   } catch (error) {
@@ -74,17 +74,17 @@ async function checkAccount(account: Account, known: KnownByAccount[string] | un
   const inbox = await loadAndCache(account.id);
   const context = await glanceFor(account, inbox);
   const nextKnown = Object.fromEntries(inbox.messages.map((m) => [m.id, known?.[m.id] ?? { automated: isAutomated(m.from.email) }]));
-  const isSnoozed = (id: string) => snoozed[id]?.accountId === account.id;
+  const asleep = (id: string) => isSnoozed(snoozed, account.id, id);
+  const seen = glanced.filter((key) => !key.includes(":") || key.startsWith(knownKey(account.id, ""))).map(gmailId);
   // Only the newest unread are listed, so reading them brings older unread into the list: those are not new.
-  const isNew = (m: LoadedMessage) => !known?.[m.id] && !isSnoozed(m.id) && (newest === undefined || m.receivedAt > newest);
+  const isNew = (m: LoadedMessage) => !known?.[m.id] && !asleep(m.id) && (newest === undefined || m.receivedAt > newest);
   const received = inbox.messages.map((m) => m.receivedAt);
   const ids = inbox.messages.map((m) => m.id);
   return {
     account,
-    unread: Math.max(0, inbox.total - ids.filter(isSnoozed).length),
-    people: ids.filter((id) => !isSnoozed(id) && !nextKnown[id].automated).length,
-    needs: unseenNeeds(inbox.messages.filter((m) => !isSnoozed(m.id)), context, glanced).length,
-    ids,
+    unread: Math.max(0, inbox.total - ids.filter(asleep).length),
+    people: ids.filter((id) => !asleep(id) && !nextKnown[id].automated).length,
+    needs: unseenNeeds(inbox.messages.filter((m) => !asleep(m.id)), context, seen).length,
     known: nextKnown,
     newest: received.length ? Math.max(newest ?? 0, ...received) : newest,
     // Nothing counts as new on an account's first check, so installing never floods notifications. Seen ids are
@@ -127,7 +127,7 @@ async function notifyArrivals(result: AccountCheck, settings: Settings): Promise
   if (settings.notify === "off" || !result.account.notify || inQuietHours(settings)) return;
   const list = result.arrived.filter((m) => shouldNotify(m, settings.notify, result.context));
   if (!list.length) return;
-  const silent = await chimeFor(list.map((m) => m.id), settings.mailSound);
+  const silent = await chimeFor(list.map(messageKey), settings.mailSound);
   // Built for each batch, so the next notification after a language change uses the new language.
   const i18n = createI18n(settings.interfaceLanguage);
   const label = displayLabel(i18n, result.account.label);
@@ -151,6 +151,9 @@ async function runCheck(): Promise<AccountCheck[]> {
   const known = await readKnown();
   const glanced = await readGlanced();
   const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed, glanced)));
+  // A storage change schedules a new check. Never publish the old account set over it.
+  const connected = await connectedAccounts();
+  if (accounts.some((a) => !connected.some((active) => active.id === a.id))) return [];
   const checked = results.flatMap((r, i) => {
     if (r.status === "fulfilled") return [r.value];
     console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
@@ -169,8 +172,13 @@ async function runCheck(): Promise<AccountCheck[]> {
   }));
   await Promise.all([writeKnown(nextKnown), saveShared({ newest: nextNewest })]);
   // Seen state only matters for mail still unread; accounts that failed this check keep theirs.
-  const failedIds = accounts.filter((a) => !resultFor(a.id)).flatMap((a) => Object.keys(known[a.id] ?? {}));
-  const listed = new Set([...checked.flatMap((r) => r.ids), ...failedIds]);
+  const listed = new Set<string>();
+  for (const [accountId, messages] of Object.entries(nextKnown)) {
+    for (const id of Object.keys(messages)) {
+      listed.add(knownKey(accountId, id));
+      listed.add(id); // Legacy session entries.
+    }
+  }
   if (glanced.some((id) => !listed.has(id))) await writeGlanced(glanced.filter((id) => listed.has(id)));
   await chrome.action.setBadgeText({ text: badgeText(badgeCount(settings, checked)) });
   await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
@@ -207,8 +215,9 @@ export function checkMail(): Promise<AccountCheck[]> {
 }
 
 /** Brings a snoozed message back and reminds the user, unless it was read elsewhere meanwhile. */
-export async function wakeSnoozed(messageId: string): Promise<void> {
-  const entry = await removeSnooze(messageId);
+export async function wakeSnoozed(key: string): Promise<void> {
+  const entry = await removeSnooze(key);
+  const messageId = gmailId(key);
   if (!entry) return;
   const { accounts, settings } = await readShared();
   const account = accounts.find((a) => a.id === entry.accountId);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
 import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
@@ -32,7 +33,7 @@ interface HistoryEntry extends Toast {
 const REVERT: Record<ChangeKind, (target: Target) => Promise<unknown>> = {
   read: (t) => changeRead(t.id, false, t.accountId),
   archived: (t) => changeArchived(t.id, false, t.accountId),
-  snoozed: (t) => removeSnooze(t.id),
+  snoozed: (t) => removeSnooze(messageKey(t)),
   starred: (t) => changeStarred(t.id, false, t.accountId),
   unstarred: (t) => changeStarred(t.id, true, t.accountId),
 };
@@ -78,7 +79,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
 
   // Once Gmail no longer lists a cleared message, it no longer needs hiding.
   useEffect(() => {
-    setHidden((prev) => Object.fromEntries(Object.entries(prev).filter(([id, accountId]) => inboxes[accountId]?.messages.some((m) => m.id === id))));
+    setHidden((prev) => Object.fromEntries(Object.entries(prev).filter(([id, accountId]) => inboxes[accountId]?.messages.some((m) => messageKey(m) === id))));
   }, [inboxes]);
 
   const actions = useMemo(() => {
@@ -86,13 +87,13 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
 
     function find(id: string): Message | undefined {
       const inbox = Object.values(live.current.inboxes).flatMap((snapshot) => snapshot?.messages ?? []);
-      return [...inbox, ...live.current.others].find((m) => m.id === id);
+      return [...inbox, ...live.current.others].find((m) => messageKey(m) === id);
     }
 
     /** Shows the change at once: hidden mail leaves the list, starred mail changes its star. */
     function show(kind: ChangeKind, targets: Target[]) {
-      if (HIDES.has(kind)) setHidden((prev) => ({ ...prev, ...Object.fromEntries(targets.map((t) => [t.id, t.accountId])) }));
-      else setStars((prev) => ({ ...prev, ...Object.fromEntries(targets.map((t) => [t.id, kind === "starred"])) }));
+      if (HIDES.has(kind)) setHidden((prev) => ({ ...prev, ...Object.fromEntries(targets.map((t) => [messageKey(t), t.accountId])) }));
+      else setStars((prev) => ({ ...prev, ...Object.fromEntries(targets.map((t) => [messageKey(t), kind === "starred"])) }));
     }
 
     function unshow(kind: ChangeKind, ids: string[]) {
@@ -111,6 +112,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
 
     async function apply(ids: string[], kind: ChangeKind, label: string, change: (message: Message) => Promise<unknown>) {
       const messages = ids.map(find).filter((m): m is Message => Boolean(m));
+      if (!messages.length) return;
       const targets = messages.map((m) => ({ id: m.id, accountId: m.accountId }));
       show(kind, targets);
       const entry: HistoryEntry = { key: ++toastKey, label, kind, targets };
@@ -167,15 +169,31 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
 
     /** Keeps the body for the next time the popup opens, alongside bodies of mail still listed (inbox, Starred, search). */
     function saveBody(id: string, body: MessageBody) {
-      const inbox = Object.values(live.current.inboxes).flatMap((snapshot) => snapshot?.messages.map((m) => m.id) ?? []);
-      const listed = new Set([...inbox, ...live.current.others.map((m) => m.id)]);
+      const inbox = Object.values(live.current.inboxes).flatMap((snapshot) => snapshot?.messages.map(messageKey) ?? []);
+      const listed = new Set([...inbox, ...live.current.others.map(messageKey)]);
       const kept = Object.entries(savedBodies.current).filter(([key]) => listed.has(key));
       savedBodies.current = { ...Object.fromEntries(kept), [id]: body };
       setBodies(savedBodies.current);
       writeBodies(savedBodies.current).catch((error: unknown) => console.warn("Letterglance could not keep a message body", error));
     }
 
+    async function forgetAccount(accountId: string) {
+      const prefix = knownKey(accountId, "");
+      for (const key of requests.current.keys()) {
+        if (key.startsWith(prefix)) requests.current.delete(key);
+      }
+      const keep = <T,>(record: Record<string, T>) =>
+        Object.fromEntries(Object.entries(record).filter(([key]) => !key.startsWith(prefix)));
+      savedBodies.current = keep(savedBodies.current);
+      setBodies(savedBodies.current);
+      setStars(keep);
+      setHidden(keep);
+      history.current = history.current.filter((entry) => !entry.targets.some((target) => target.accountId === accountId));
+      await writeBodies(savedBodies.current);
+    }
+
     return {
+      forgetAccount,
       markRead: (ids: string[]) => apply(ids, "read", t("status.markedRead", { count: ids.length }), (m) => changeRead(m.id, true, m.accountId)),
       archive: (ids: string[]) => apply(ids, "archived", t("status.archived", { count: ids.length }), (m) => changeArchived(m.id, true, m.accountId)),
       snooze: (ids: string[], until: number) => apply(ids, "snoozed", t("status.snoozedUntil", { time: snoozeTime(live.current.i18n, until) }),
@@ -201,7 +219,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         try {
           draftId = await createReplyDraft(message, text, from, signature);
           const signatureChars = withSignature(text, signature).length - text.trimEnd().length;
-          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name, messageId: message.id,
+          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name, messageId: gmailId(message.id),
             signatureChars: signature.trim() ? signatureChars : 0, dueAt: Date.now() + delaySeconds * SECOND });
         } catch (error) {
           live.current.onError(error);
@@ -231,7 +249,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         }
         try {
           await Promise.all(last.targets.map(REVERT[last.kind]));
-          unshow(last.kind, last.targets.map((t) => t.id));
+          unshow(last.kind, last.targets.map(messageKey));
           requestCheck();
         } catch (error) {
           live.current.onError(error);
@@ -248,7 +266,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
             if (!messageId) throw new Error("No message to restore to");
             const text = await readDraftText(pending.draftId, pending.accountId, pending.signatureChars);
             await deleteDraft(pending.draftId, pending.accountId);
-            setRestored({ key: ++toastKey, messageId, text });
+            setRestored({ key: ++toastKey, messageId: knownKey(pending.accountId, messageId), text });
             setToast({ key: ++toastKey, label: t("status.replyRestored"), info: true });
           };
           restore().catch(() => setToast({ key: ++toastKey, label: t("status.replyInDrafts"), info: true }));
@@ -263,12 +281,11 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         if (saved) return Promise.resolve(saved);
         let request = requests.current.get(message.id);
         if (!request) {
-          request = loadBody(message.id, message.accountId).then((body) => {
-            saveBody(message.id, body);
+          request = loadBody(gmailId(message.id), message.accountId).then((body) => {
+            if (requests.current.get(message.id) === request) saveBody(message.id, body);
             return body;
-          }, (error: unknown) => {
-            requests.current.delete(message.id);
-            throw error;
+          }).finally(() => {
+            if (requests.current.get(message.id) === request) requests.current.delete(message.id);
           });
           requests.current.set(message.id, request);
         }

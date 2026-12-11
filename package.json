@@ -15,7 +15,8 @@
     "lint:hooks": "biome lint --only=correctness/useExhaustiveDependencies --max-diagnostics=none src",
     "typecheck": "tsc -p tsconfig.json",
     "test:unit": "node --test tests/unit/*.test.ts",
-    "package:store": "node scripts/package-store.mjs"
+    "package:store": "node scripts/package-store.mjs",
+    "test:browser": "node --test tests/popup.browser.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
@@ -33,6 +34,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
+    "playwright": "1.66.0",
     "typescript": "^7.0.2"
   }
 }

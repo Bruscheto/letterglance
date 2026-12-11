@@ -9,13 +9,14 @@ export function useSignatures(accounts: Account[]): Record<string, string> {
   const stamp = accounts.map((a) => `${a.id}:${a.email}`).join("\n");
   const refresh = useEffectEvent(() => {
     let current = true;
+    setSignatures((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => accounts.some((a) => a.id === id))));
     for (const account of accounts) {
       const show = (text: string) => {
         if (current) setSignatures((prev) => (prev[account.id] === text ? prev : { ...prev, [account.id]: text }));
       };
       cachedSignature(account.id, account.email)
         .then((cached) => cached && show(cached.text))
-        .then(() => loadSignature(account.id, account.email))
+        .then(() => loadSignature(account.id, account.email, Date.now(), () => current))
         .then(show)
         .catch((error: unknown) => console.warn("Letterglance could not read a Gmail signature", error));
     }
@@ -24,7 +25,9 @@ export function useSignatures(accounts: Account[]): Record<string, string> {
     };
   });
   useEffect(() => {
-    return stamp ? refresh() : undefined;
+    if (stamp) return refresh();
+    setSignatures({});
+    return undefined;
   }, [stamp]);
 
   return signatures;

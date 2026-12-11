@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
 import { forgetAccountToken } from "./auth.ts";
 import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
 import { firstName, unseenNeeds } from "../shared/glance.ts";
@@ -15,7 +16,7 @@ import { LocalizedError, describeError } from "../shared/errors.ts";
 import { displayLabel } from "../shared/model.ts";
 import { useI18nFor } from "../i18n/react.tsx";
 import {
-  PRIMARY_ID, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
+  PRIMARY_ID, isSnoozed, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
@@ -69,23 +70,28 @@ export function useGmailMail(start: PopupStart): MailSource {
   liveSignatures.current = signatures;
 
   const accountIds = new Set(accounts.map((a) => a.id));
-  const decorate = (m: Message): Message => ({
-    ...m,
-    automated: isAutomated(m.from.email),
-    body: mail.bodies[m.id]?.paragraphs,
-    attachments: mail.bodies[m.id]?.attachments,
-    starred: mail.stars[m.id] ?? m.starred,
-    unread: m.unread !== false && !mail.hidden[m.id],
-  });
-  const messages = inboxMessages.map(decorate).filter((m) => !mail.hidden[m.id] && !snoozed?.[m.id] && accountIds.has(m.accountId));
+  const decorate = (m: Message): Message => {
+    const id = messageKey(m);
+    const body = mail.bodies[id];
+    return {
+      ...m, id,
+      automated: isAutomated(m.from.email),
+      body: body?.paragraphs,
+      attachments: body?.attachments,
+      starred: mail.stars[id] ?? m.starred,
+      unread: m.unread !== false && !mail.hidden[id],
+    };
+  };
+  const messages = inboxMessages.filter((m) => !isSnoozed(snoozed, m.accountId, m.id) && !mail.hidden[messageKey(m)]).map(decorate);
   // Mail starred here since Starred last loaded joins the list without waiting for Gmail.
-  const starredExtra = messages.filter((m) => m.starred && !starredList.messages?.some((s) => s.id === m.id));
+  const starredIds = new Set(starredList.messages?.map(messageKey));
+  const starredExtra = messages.filter((m) => m.starred && !starredIds.has(m.id));
   const starred = starredList.messages
     ? [...starredList.messages.map(decorate), ...starredExtra].filter((m) => accountIds.has(m.accountId)).sort((a, b) => b.receivedAt - a.receivedAt)
     : null;
   // Cleared and snoozed mail leaves the count; the same id can be both, so count each message once.
   const unreadFor = (id: string): number => {
-    const removed = (inbox.inboxes[id]?.messages ?? []).filter((m) => mail.hidden[m.id] === id || snoozed?.[m.id]?.accountId === id).length;
+    const removed = (inbox.inboxes[id]?.messages ?? []).filter((m) => mail.hidden[knownKey(id, m.id)] || isSnoozed(snoozed, id, m.id)).length;
     return Math.max(0, (inbox.inboxes[id]?.total ?? 0) - removed);
   };
   const rows = accounts.map((account) => ({
@@ -104,7 +110,7 @@ export function useGmailMail(start: PopupStart): MailSource {
 
   const { load, loadMore, markSeen } = inbox;
   const { notify, remember } = mail.actions;
-  const { mark, currentMark, markGlanced } = glance;
+  const { mark, currentMark, markGlanced, forgetGlance } = glance;
   const onError = inbox.setError;
   const loadStarred = starredList.load;
   const loadSearch = searchList.load;
@@ -148,13 +154,17 @@ export function useGmailMail(start: PopupStart): MailSource {
     },
     async removeAccount(id: string) {
       await updateShared("accounts", (list) => withoutAccount(list, id));
-      await Promise.all([removeInbox(id), removeGlanceCache(id), removeSignature(id), id === PRIMARY_ID ? undefined : forgetAccountToken(id)]);
+      await Promise.all([
+        mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
+        id === PRIMARY_ID ? undefined : forgetAccountToken(id),
+      ]);
       notify(t("status.accountRemoved"));
     },
     updateSettings: (patch: Partial<Settings>) => {
       updateShared("settings", (settings) => ({ ...settings, ...patch }));
     },
     markSender(accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) {
+      if (messageId) messageId = gmailId(messageId);
       const previous = currentMark(accountId, sender);
       const name = firstName(sender);
       const fail = (error: unknown) => onError(error instanceof Error ? error : new LocalizedError("errors.choiceNotSaved"));
@@ -167,7 +177,7 @@ export function useGmailMail(start: PopupStart): MailSource {
         () => mark(accountId, sender, previous, messageId));
     },
     markGlanced,
-  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, onError, t]);
+  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, onError, t]);
 
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
