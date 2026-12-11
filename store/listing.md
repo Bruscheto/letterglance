@@ -132,7 +132,8 @@ Search Console; not needed while in Testing.
 | --- | --- | --- |
 | Icon | 128×128 | `public/icons/icon-128.png`: the mark in the 96×96 safe area with 16px transparent padding (source `store/icon-128.svg`) |
 | Screenshots (1–5) | 1280×800 | `store/screenshots/1-glance.png` to `5-settings.png`, a caption on the left and the popup on the right |
-| Small promo tile | 440×280 | **TODO** optional |
+| Small promo tile | 440×280 | `store/promo/small-440x280.png`: icon, name and "Does anything need you?", with the inbox popup on the right (24-bit PNG, no alpha) |
+| Marquee promo tile | 1400×560 | `store/promo/marquee-1400x560.png`: the 1-glance headline with the inbox popup (24-bit PNG, no alpha) |
 
 ## Privacy practices tab
 
