@@ -75,6 +75,8 @@ In this order:
 > deletes mail and sends only the replies you write. Assist is off by default; when you turn it on, a message
 > goes to the AI provider you chose only when you ask for a summary or suggestions, or, if you also turn on
 > Explain what needs me, the previews of up to five messages that need you when you open the popup.
+>
+> Letterglance is open source under the MIT License: https://github.com/Bruscheto/letterglance
 
 ### Simplified Chinese listing (zh_CN)
 
@@ -104,6 +106,8 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 > - 界面语言：跟随浏览器，或在设置中选择 English 或简体中文
 >
 > 邮件直接从 Google 传到你的浏览器。Letterglance 没有服务器，不做数据分析，从不删除邮件，只发送你写的回复。Assist 默认关闭；开启后，只有在你要求总结或建议回复时，才会把那封邮件发送给你选择的 AI 服务商；如果你同时开启了“说明哪些需要我处理”，打开弹出窗口时还会发送最多五封需要你处理的邮件的预览。
+>
+> Letterglance 以 MIT 许可证开源：https://github.com/Bruscheto/letterglance
 
 ### Release note
 
@@ -124,7 +128,8 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 demo by `.github/workflows/demo.yml`). For the OAuth verification below it must be on a domain you verify in Google
 Search Console; not needed while in Testing.
 
-**Homepage URL:** **TODO** (the same site works).
+**Homepage URL:** https://github.com/Bruscheto/letterglance (the source repository). The OAuth verification below
+still needs a homepage on a verified domain.
 
 ### Images
 

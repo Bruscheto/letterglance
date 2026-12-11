@@ -2,7 +2,7 @@
 
 Letterglance is a Chrome toolbar popup for Gmail. It puts unread mail from your accounts in one list and shows which messages may need a reply. Open a preview, reply, mark mail as read, archive it or snooze it without switching tabs.
 
-[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://bruscheto.github.io/letterglance/) · [Privacy policy](privacy.html)
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://bruscheto.github.io/letterglance/) · [Privacy policy](privacy.html) · [MIT License](LICENSE)
 
 ## Using the popup
 
@@ -133,3 +133,16 @@ See [mail identity and caching](docs/mail-cache.md) for the account boundary, re
 | `npm run package:store` | Extension-only archive at `dist/letterglance-<version>.zip`, using the manifest version |
 
 Run the store packaging command last. The default build clears previous outputs under `dist/`. Store packaging requires both OAuth client IDs and checks the files before creating the archive. See the [store submission notes](store/listing.md) for configuration and review materials.
+
+## Open source
+
+Letterglance is open source under the [MIT License](LICENSE). Each store release is built from this repository with `npm run package:store` and tagged with its version, such as `v0.2.0`, so you can check the code behind the claims in the [privacy policy](privacy.html). The store zip adds only the OAuth client IDs, which are public in any installed extension. A fork needs its own Google Cloud project and OAuth clients: see [Load the extension in Chrome](#load-the-extension-in-chrome).
+
+Bundled third-party files keep their own licenses:
+
+| Files | License |
+| --- | --- |
+| Atkinson Hyperlegible Next font | [SIL Open Font License 1.1](https://github.com/googlefonts/atkinson-hyperlegible-next) |
+| Yaru and Ocean new-mail sounds | CC BY-SA 4.0, see [sound credits](public/sounds/CREDITS.txt) |
+| Oxygen new-mail sound | LGPL-3.0-or-later, see [sound credits](public/sounds/CREDITS.txt) |
+| npm dependencies, such as React and Phosphor Icons | Each package's own license in `node_modules` |
