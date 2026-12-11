@@ -37,7 +37,7 @@ In this order:
    `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
 9. **Chrome Web Store, Store listing:** the fields in "Store listing" below, plus at least one 1280×800 screenshot.
 10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL is
-    https://bruscheto.github.io/letterglance/privacy.html (published with the demo after the checks and deployment succeed).
+    https://letterglance.diegozhou.com/privacy.html (published with the demo after the checks and deployment succeed).
 11. **Chrome Web Store, Distribution:** Visibility **Private** and add the testers under **Account > Trusted testers**
     (or **Unlisted** to share a link: anyone can install, only test users can sign in). Regions: all.
 12. Submit for review (usually a few days). Tell testers about the unverified-app screen and the weekly sign-in.
@@ -124,12 +124,11 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 **Language:** English
 
-**Privacy policy URL:** https://bruscheto.github.io/letterglance/privacy.html (`privacy.html`, published with the
-demo by `.github/workflows/demo.yml`). For the OAuth verification below it must be on a domain you verify in Google
-Search Console; not needed while in Testing.
+**Privacy policy URL:** https://letterglance.diegozhou.com/privacy.html (`privacy.html`, published with the demo by
+`.github/workflows/demo.yml` to GitHub Pages under the custom domain; the old `bruscheto.github.io/letterglance`
+address redirects there).
 
-**Homepage URL:** https://github.com/Bruscheto/letterglance (the source repository). The OAuth verification below
-still needs a homepage on a verified domain.
+**Homepage URL:** https://letterglance.diegozhou.com/ (the demo, which links to the store, the privacy policy and the source code).
 
 ### Images
 
@@ -246,7 +245,7 @@ below plainly in the submission.
    previews.
 9. Show Settings > Remove key and turn off, and Settings > remove account.
 
-**Other requirements:** app homepage and privacy policy on a verified domain, the app name and logo on the
+**Other requirements:** app homepage and privacy policy on a verified domain (`diegozhou.com`, see "Custom domain" below), the app name and logo on the
 consent screen matching the store listing, and the support email diego.zq.chou@gmail.com (the same contact as the privacy policy).
 
 ## OAuth clients for the store build
@@ -263,3 +262,18 @@ consent screen matching the store listing, and the support email diego.zq.chou@g
    With the key, `npm run build` produces an unpacked extension with the same ID as the store item, so the same
    OAuth clients work while you test locally. The store package never includes the key.
 4. Run `npm run package:store` and upload the new zip.
+
+## Custom domain
+
+The demo and privacy policy are served at https://letterglance.diegozhou.com from GitHub Pages. `diegozhou.com` itself stays on Vercel.
+
+1. **Namecheap, Advanced DNS** for `diegozhou.com`: add a CNAME record, host `letterglance`, value `bruscheto.github.io.`
+2. **GitHub, repository Settings > Pages:** Custom domain `letterglance.diegozhou.com`, save, wait for the DNS check,
+   then turn on **Enforce HTTPS**. The site deploys from Actions, so no `CNAME` file is needed.
+3. **GitHub, profile Settings > Pages:** add and verify `diegozhou.com` (a TXT record) so no other account can claim
+   the subdomain.
+4. **Google Search Console:** add a Domain property for `diegozhou.com` and verify it with the TXT record it gives.
+   Use the same Google account as the Cloud project.
+5. **Google Auth Platform > Branding:** Authorized domain `diegozhou.com`; Application home page
+   https://letterglance.diegozhou.com/; Privacy policy link https://letterglance.diegozhou.com/privacy.html.
+

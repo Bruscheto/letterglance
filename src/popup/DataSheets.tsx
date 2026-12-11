@@ -4,7 +4,7 @@ import type { AboutState } from "./about.ts";
 import { useI18n } from "../i18n/react.tsx";
 
 /** privacy.html, published with the demo on GitHub Pages. */
-const PRIVACY_POLICY_URL: string | null = "https://bruscheto.github.io/letterglance/privacy.html";
+const PRIVACY_POLICY_URL: string | null = "https://letterglance.diegozhou.com/privacy.html";
 
 interface ConsentSheetProps {
   title: string;

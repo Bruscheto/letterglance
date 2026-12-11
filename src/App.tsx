@@ -78,7 +78,11 @@ export function App() {
       <aside className="proto" aria-label="Prototype controls">
         <h2 className="proto-title">Letterglance prototype</h2>
         <p className="proto-copy">A toolbar popup for checking and clearing unread Gmail across accounts. The mail here is sample data and resets when you reload.</p>
-        <a className="proto-install" href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
+        <p className="proto-links">
+          <a href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
+          <a href="privacy.html">{t("demo.privacy")}</a>
+          <a href="https://github.com/Bruscheto/letterglance">{t("demo.source")}</a>
+        </p>
         <h3 className="proto-label">Show a state</h3>
         <div className="proto-states" role="radiogroup" aria-label="Prototype state">
           {SCENARIOS.map((s) => (

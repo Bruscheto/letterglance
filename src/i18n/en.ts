@@ -7,6 +7,8 @@
 export const en = {
   // Time and dates
   "demo.install": "Install from the Chrome Web Store",
+  "demo.privacy": "Privacy policy",
+  "demo.source": "Source code",
   "time.today": "Today",
   "time.yesterday": "Yesterday",
   "time.earlier": "Earlier",

@@ -2,7 +2,7 @@
 
 Letterglance is a Chrome toolbar popup for Gmail. It puts unread mail from your accounts in one list and shows which messages may need a reply. Open a preview, reply, mark mail as read, archive it or snooze it without switching tabs.
 
-[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://bruscheto.github.io/letterglance/) · [Privacy policy](privacy.html) · [MIT License](LICENSE)
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://letterglance.diegozhou.com/) · [Privacy policy](privacy.html) · [MIT License](LICENSE)
 
 ## Using the popup
 

@@ -14,6 +14,8 @@ import type { Dictionary } from "./index.ts";
 export const zhHans: Dictionary = {
   // Time and dates
   "demo.install": "从 Chrome 应用商店安装",
+  "demo.privacy": "隐私政策",
+  "demo.source": "源代码",
   "time.today": "今天",
   "time.yesterday": "昨天",
   "time.earlier": "更早",
