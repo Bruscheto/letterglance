@@ -107,8 +107,14 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 ### Release note
 
-> Letterglance now speaks Simplified Chinese. It follows your browser's language by default; choose English or
-> 简体中文 under Settings, Language.
+0.2.0 (enter the English text; under Chinese (China), the Chinese one):
+
+> Simpler sign-in and clearer Settings. Connect any Google account from one button, and remove any account,
+> including the last. Settings now has one rule for the toolbar badge and one for new mail notifications, and each
+> account chooses whether to join in. Turning on Assist is clearer when Chrome asks for access. The popup opens
+> faster, and a rare case where an action on one account's message could reach another account is fixed.
+
+> 登录更简单，设置更清楚。用一个按钮连接任意 Google 账号，任何账号都可以移除，包括最后一个。设置里工具栏徽章和新邮件通知各用一条规则，每个账号自己选择是否参与。开启 Assist 时，Chrome 请求访问权限的步骤更清楚。弹出窗口打开得更快，并修复了一个罕见问题：对某个账号邮件的操作可能影响到另一个账号。
 
 **Category:** Productivity (Workflow & Planning)
 
@@ -140,7 +146,7 @@ Search Console; not needed while in Testing.
 
 | Permission | Justification |
 | --- | --- |
-| `identity` | Signs the user in to Gmail with Google OAuth, for the Chrome account and for any other Google accounts the user adds. |
+| `identity` | Signs the user in to Gmail with Google OAuth, for each Google account the user chooses in Google's account picker. |
 | `storage` | Saves the user's connected accounts, settings and snooze times, and keeps unread-mail summaries in memory so the popup opens instantly. |
 | `alarms` | Checks for new mail once a minute in the background and brings snoozed messages back at the time the user picked. |
 | `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
