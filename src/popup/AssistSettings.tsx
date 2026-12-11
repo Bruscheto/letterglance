@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sparkle } from "@phosphor-icons/react";
-import { FieldLabel, Segmented, SwitchRow } from "./ui.tsx";
+import { SelectField, FieldLabel, Segmented, SwitchRow } from "./ui.tsx";
 import { AboutSheet, ConsentSheet } from "./DataSheets.tsx";
 import { MAX_ASKS, MODELS, PROVIDER_NAMES, defaultModel } from "../ai/prompts.ts";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
@@ -40,10 +40,10 @@ export function ModelSelect({ provider, value, onChange }: ModelSelectProps) {
   const { t } = useI18n();
   const known = MODELS[provider].some((m) => m.id === value);
   return (
-    <select className="field select" aria-label={t("assist.model")} value={value} onChange={(e) => onChange(e.target.value)}>
+    <SelectField aria-label={t("assist.model")} value={value} onChange={(e) => onChange(e.target.value)}>
       {!known && <option value={value}>{value}</option>}
       {MODELS[provider].map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-    </select>
+    </SelectField>
   );
 }
 
@@ -53,17 +53,35 @@ function SetupCard({ assist }: { assist: Assist }) {
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [consenting, setConsenting] = useState(false);
+  const [access, setAccess] = useState<"checking" | "needed" | "waiting" | "allowed">("checking");
   /** An error belongs to an attempt made in the open sheet, not to an earlier one. */
   const [tried, setTried] = useState(false);
   const provider = choice === "off" ? null : choice;
 
+  const { accessGranted } = assist;
+  useEffect(() => {
+    if (!provider) return;
+    let active = true;
+    accessGranted(provider).catch(() => false).then((ok) => {
+      if (active) setAccess(ok ? "allowed" : "needed");
+    });
+    return () => { active = false; };
+  }, [provider, accessGranted]);
+
+  async function allow(provider: AssistProvider) {
+    setAccess("waiting");
+    const ok = await assist.requestAccess(provider).catch(() => false);
+    setAccess(ok ? "allowed" : "needed");
+  }
+
   function agree(next: AssistProvider) {
     setTried(true);
-    // Called from the click, so Chrome's permission request still counts as a user gesture.
     void assist.setup({ provider: next, model, apiKey }).then((on) => on && setConsenting(false));
   }
 
   function choose(next: Choice) {
+    if (next === choice || access === "waiting") return;
+    setAccess("checking");
     setChoice(next);
     setModel(next === "off" ? "" : defaultModel(next));
     setApiKey("");
@@ -74,7 +92,15 @@ function SetupCard({ assist }: { assist: Assist }) {
       <FieldLabel label={t("assist.provider")} info={t("assist.intro")} />
       <Segmented label={t("assist.title")} value={choice} onChange={choose}
         options={[{ value: "off", label: t("settings.off") }, { value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Claude" }]} />
-      {provider ? (
+      {provider && (access === "needed" || access === "waiting") && (
+        <>
+          <p className="assist-access-help">{t("assist.accessHelp", { provider: PROVIDER_NAMES[provider] })}</p>
+          <button type="button" className="primary-btn wide" disabled={access === "waiting"} onClick={() => void allow(provider)}>
+            {t(access === "waiting" ? "assist.waitingAccess" : "assist.allowAccess")}
+          </button>
+        </>
+      )}
+      {provider && access === "allowed" ? (
         <>
           <p className="field-label">{t("assist.model")}</p>
           <ModelSelect provider={provider} value={model} onChange={setModel} />
@@ -121,10 +147,10 @@ function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
       </div>
       {assist.keyRejected && <p className="setting-detail">{t("assist.keyRejectedDetail", { provider })}</p>}
       <FieldLabel label={t("assist.summaryLanguage")} info={t("assist.summaryLanguageDetail")} />
-      <select className="field select" aria-label={t("assist.summaryLanguage")} value={language}
+      <SelectField aria-label={t("assist.summaryLanguage")} value={language}
         onChange={(e) => onLanguage(e.target.value as SummaryLanguage)}>
         {SUMMARY_LANGUAGES.map((id) => <option key={id} value={id}>{t(`summaryLanguage.${id}`)}</option>)}
-      </select>
+      </SelectField>
       {!assist.needsConsent && (
         <SwitchRow className="assist-explain" label={t("assist.explain")} info={t("assist.explainShort")} checked={assist.explainOn}
           onChange={(on) => (on ? setSheet("explain") : assist.setExplain(false))} />

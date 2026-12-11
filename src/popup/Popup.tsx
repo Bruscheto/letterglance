@@ -66,7 +66,7 @@ export function Popup({ mail }: { mail: MailSource }) {
           </div>
         )}
 
-        <StatusBar toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
+        <StatusBar feedbackOnly={nav.view.name === "settings"} toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
           gmailHref={gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message)}
           status={statusText(i18n, { loading: status === "loading", refreshing: mail.refreshing, offline: mail.offline, lastChecked: mail.lastChecked, now })} />
         {nav.keysOpen && <Shortcuts capabilities={capabilities} assist={assist.enabled} onClose={() => nav.setKeysOpen(false)} />}

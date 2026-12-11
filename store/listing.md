@@ -13,8 +13,7 @@ is needed for this.
 In this order:
 
 1. **Chrome Web Store:** register a developer account (one-time US$5, 2-step verification on).
-2. **Chrome Web Store:** Add new item, upload `dist/letterglance-<version>.zip` from `npm run package:store`, and
-   don't submit. Note the item ID and copy the public key from **Package > View public key**.
+2. Open the existing [Letterglance listing](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) in the developer dashboard using item ID `eoobaofkejchldbiglegniejoolabdjp`. Copy the public key from **Package > View public key**.
 3. **Google Cloud:** create a project (or reuse one), then **APIs & Services > Library > Gmail API > Enable**.
 4. **Google Cloud, Google Auth Platform > Branding:** App name `Letterglance`; User support email: yours;
    Developer contact email: yours. Leave the logo, homepage, privacy and terms links and authorized domains empty
@@ -26,7 +25,7 @@ In this order:
 7. **Google Auth Platform > Clients:**
    - Create client, type **Chrome Extension**, name `Letterglance extension`, Item ID: the ID from step 2.
    - Create client, type **Web application**, name `Letterglance account picker`, Authorized redirect URIs:
-     `https://<item-id>.chromiumapp.org/` (with the trailing slash).
+     `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` (with the trailing slash).
 8. **Locally:** put both client IDs and the key in `oauth.local.json`
    (`{ "clientId": "<Chrome Extension client ID>", "webClientId": "<Web client ID>", "key": "<public key>" }`), run
    `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
@@ -230,9 +229,9 @@ consent screen matching the store listing, and the support email diego.zq.chou@g
 
 ## OAuth clients for the store build
 
-1. Upload `dist/letterglance-<version>.zip` once (it can stay unpublished) to get the store item ID.
+1. Use the existing Letterglance store item ID `eoobaofkejchldbiglegniejoolabdjp`.
 2. In Google Cloud, create a **Chrome Extension** OAuth client with that item ID, and add
-   `https://<item-id>.chromiumapp.org/` as a redirect URI on the **Web application** client.
+   `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` as a redirect URI on the **Web application** client.
 3. Put both client IDs in `oauth.local.json`, and the public key from **Package > View public key** as `key`:
 
    ```json

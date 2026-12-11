@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, CSSProperties, FormEvent, ReactNode } from "react";
-import { CalendarBlank } from "@phosphor-icons/react";
+import type { ButtonHTMLAttributes, CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
+import { CalendarBlank, CaretDown } from "@phosphor-icons/react";
 import { InfoTip } from "./InfoTip.tsx";
 import { snoozeOptions } from "../shared/model.ts";
 import { snoozeTime } from "../shared/time.ts";
@@ -8,6 +8,15 @@ import type { AccountColor } from "../shared/types.ts";
 import { useI18n } from "../i18n/react.tsx";
 
 const MENU_EDGE_PX = 4;
+
+export function SelectField(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="select-field">
+      <select {...props} className="field" />
+      <CaretDown aria-hidden="true" size="1em" />
+    </div>
+  );
+}
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
@@ -51,13 +60,14 @@ export function Menu({ label, onClose, up = false, children }: MenuProps) {
   // Open upward when the menu would run past the bottom of the scrolling area.
   useLayoutEffect(() => {
     const menu = ref.current;
-    const bounds = menu?.closest(".scroll, .peek")?.getBoundingClientRect();
+    const bounds = menu?.closest(".scroll, .peek, .settings-scroll")?.getBoundingClientRect();
     if (menu && bounds && menu.getBoundingClientRect().bottom > bounds.bottom - MENU_EDGE_PX) setFlipped(true);
   }, []);
 
   // Focus once on open; read onClose through a ref so parent re-renders don't steal focus back.
   useEffect(() => {
-    ref.current?.querySelector("button")?.focus();
+    const menu = ref.current;
+    (menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? menu?.querySelector("button"))?.focus();
     function onPointer(event: PointerEvent) {
       if (!ref.current?.contains(event.target as Node)) close.current();
     }
@@ -173,13 +183,27 @@ export function SwitchRow({ label, info, checked, onChange, className = "" }: Sw
         <span className="setting-label">{label}</span>
         {info && <InfoTip label={label} text={info} />}
       </span>
-      <input id={id} type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input id={id} aria-label={label} type="checkbox" role="switch" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }
 
 export function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
+}
+
+/** Give a radio group one Tab stop and keep arrow navigation inside it. */
+export function navigateRadios(event: ReactKeyboardEvent<HTMLDivElement>) {
+  const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
+    : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const index = buttons.findIndex((button) => button === event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  const next = buttons[(index + step + buttons.length) % buttons.length];
+  next.focus();
+  next.click();
 }
 
 interface SegmentedProps<T extends string> {
@@ -191,11 +215,11 @@ interface SegmentedProps<T extends string> {
 
 export function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}
+    <div className="segmented" role="radiogroup" onKeyDown={navigateRadios} aria-label={label}
       style={{ "--count": options.length, "--index": Math.max(0, options.findIndex((o) => o.value === value)) } as CSSProperties}>
       <span className="segmented-thumb" aria-hidden="true" />
       {options.map((option) => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} title={option.label}
+        <button key={option.value} type="button" role="radio" tabIndex={value === option.value ? 0 : -1} aria-checked={value === option.value} title={option.label}
           onClick={() => onChange(option.value)}>
           {option.label}
         </button>

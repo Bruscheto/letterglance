@@ -197,6 +197,7 @@ export function Skeleton() {
 }
 
 interface StatusBarProps {
+  feedbackOnly?: boolean;
   toast: Toast | null;
   /** Assist progress and errors; an Undo toast takes precedence. */
   notice: AssistNotice | null;
@@ -207,8 +208,9 @@ interface StatusBarProps {
 }
 
 /** The footer doubles as the status line: last check, confirmations and Undo all appear here. */
-export function StatusBar({ toast, notice, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
+export function StatusBar({ toast, notice, feedbackOnly, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
   const { t } = useI18n();
+  if (feedbackOnly && !toast && !notice) return null;
   return (
     <footer className="status" role="status" aria-live="polite">
       {toast ? (
@@ -223,8 +225,10 @@ export function StatusBar({ toast, notice, status, gmailHref, onUndo, onShortcut
       ) : (
         <p className="status-text">{status}</p>
       )}
+      {!feedbackOnly && <>
       <a href={gmailHref} target="_blank" rel="noreferrer" className="status-link">{t("status.openGmail")}</a>
       <IconButton label={t("shortcuts.title")} shortcut="?" className="status-btn" onClick={onShortcuts}><Question size={15} /></IconButton>
+      </>}
       {toast && !toast.info && <span className="status-timer" key={"t" + toast.key} />}
     </footer>
   );

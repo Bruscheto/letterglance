@@ -48,7 +48,8 @@ export interface Assist {
   /** Why the last setup failed, in full, for the Settings card. */
   setupError: string | null;
   notice: AssistNotice | null;
-  /** Call straight from a click: Chrome only shows its permission prompt during a user gesture. */
+  accessGranted(provider: AssistProvider): Promise<boolean>;
+  requestAccess(provider: AssistProvider): Promise<boolean>;
   setup(input: AssistSetup): Promise<boolean>;
   agree(): void;
   remove(): void;
@@ -106,6 +107,8 @@ const hostAllowed = (provider: AssistProvider): Promise<boolean> =>
 
 const dropHost = (provider: AssistProvider): Promise<boolean> =>
   chrome.permissions.remove({ origins: [PROVIDER_HOSTS[provider]] });
+
+const mockAccessGranted = async () => true;
 
 export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t }: I18n): Assist {
   const live = source === "gmail";
@@ -225,11 +228,9 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     const key = apiKey.trim();
     if (!key) return false;
     setSetupError(null);
-    // Requested before any await, so Chrome still sees the click.
-    const granted = live ? chrome.permissions.request({ origins: [PROVIDER_HOSTS[provider]] }) : Promise.resolve(true);
     setSaving(true);
     try {
-      if (!(await granted)) {
+      if (live && !(await hostAllowed(provider))) {
         setSetupError(t("assist.needsAccessAllow", { host: hostName(provider) }));
         return false;
       }
@@ -244,7 +245,6 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
       return true;
     } catch (error) {
       console.warn("Letterglance Assist setup failed", error);
-      if (live) await dropHost(provider).catch(() => false);
       const generic = !(error instanceof AssistError) || ["refused", "invalid", "failed"].includes(error.kind);
       const reason = !generic ? errorText(t, error, "query", provider, model)
         : error instanceof Error && error.message
@@ -357,6 +357,8 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     saving,
     setupError,
     notice,
+    accessGranted: live ? hostAllowed : mockAccessGranted,
+    requestAccess: (provider) => live ? chrome.permissions.request({ origins: [PROVIDER_HOSTS[provider]] }) : Promise.resolve(true),
     setup,
     agree,
     remove,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowClockwise, ArrowLeft, ArrowRight, LockSimple, Star } from "@phosphor-icons/react";
+import { useI18nFor } from "./i18n/react.tsx";
 import { LogoMark } from "./popup/LogoMark.tsx";
 import { Popup } from "./popup/Popup.tsx";
 import { SCENARIOS } from "./mock/reducer.ts";
@@ -52,6 +53,7 @@ export function App() {
   const [scenario, setScenario] = useState<ScenarioId>("inbox");
   const [open, setOpen] = useState(true);
   const mail = useMockMail(scenario);
+  const { t } = useI18nFor(mail.settings.interfaceLanguage);
 
   function choose(id: ScenarioId) {
     setScenario(id);
@@ -76,6 +78,7 @@ export function App() {
       <aside className="proto" aria-label="Prototype controls">
         <h2 className="proto-title">Letterglance prototype</h2>
         <p className="proto-copy">A toolbar popup for checking and clearing unread Gmail across accounts. The mail here is sample data and resets when you reload.</p>
+        <a className="proto-install" href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
         <h3 className="proto-label">Show a state</h3>
         <div className="proto-states" role="radiogroup" aria-label="Prototype state">
           {SCENARIOS.map((s) => (

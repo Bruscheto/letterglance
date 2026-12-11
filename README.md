@@ -1,5 +1,7 @@
 # Letterglance
 
+[Install Letterglance from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp)
+
 A quiet Gmail toolbar popup. Glance at unread mail from every account in one list, filter by account, peek at a message without opening Gmail, and clear it with Done, Archive or Snooze (all undoable, all keyboard-driven). Switch between Inbox, People (no automated mail) and Starred, search every account with `/`, select several messages with `X`, reply from the message view with a short undo window, and snooze to any date. Quiet hours hold back notifications, and Alt+Shift+G (Option+Shift+G on a Mac) opens the popup from any tab. The web preview wraps the popup in a mock browser with a state switcher (first run, loading, caught up, needs sign-in, offline) and uses local sample mail that resets on refresh.
 
 ## Run locally
@@ -11,7 +13,7 @@ npm run dev
 
 Open the local URL printed by Vite.
 
-## Try the toolbar popup in Chrome
+## Load the extension from source in Chrome
 
 Run `npm run build`. Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose `dist`. Pin Letterglance and click its toolbar button. Copy the extension ID from Chrome. Enable the Gmail API for your Google Cloud project and register an OAuth client of type **Chrome Extension** using that extension ID as the Item ID. For an external app in testing, add your address as a test user. Configure the `https://www.googleapis.com/auth/gmail.modify` scope for mark-as-read and Undo.
 
@@ -35,7 +37,7 @@ Per-sender choices ("Doesn't need me" and "Always show <name>", in each row's "â
 
 ## Assist (optional AI)
 
-Assist is off by default. In **Settings > Assist**, choose OpenAI or Claude, pick a model and paste your own API key. Saving shows what is sent, asks Chrome for access to that provider's API host only (`optional_host_permissions`) and checks the key with one tiny request. After that:
+Assist is off by default. In **Settings > Assist**, choose OpenAI or Claude and allow access to that provider in Chrome. If the popup closes, reopen Assist and select the same provider to continue. Pick a model and paste your own API key. Letterglance shows what is sent and checks the key with one tiny request after you agree. After that:
 
 - **Summarize** (`Shift+S` in a message) shows a short summary above the message.
 - **Suggest replies** in the reply box offers up to three short replies to start from. Nothing is sent until you send it.
@@ -75,6 +77,6 @@ Letterglance keeps no message content on disk: summaries and tokens live in `chr
 
 ## Additional Gmail accounts
 
-Use **+** to open Google's account chooser. The developer configures one Web application OAuth client for all additional accounts. Register `https://bhbcllkeojfnamijjalhhlnbjckdeiji.chromiumapp.org/` for this local build and set `webClientId` in `oauth.local.json` alongside `clientId`, then rebuild. End users only select and authorize their account.
+Use **+** to open Google's account chooser. The developer configures one Web application OAuth client for all additional accounts. Register `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` for the store build (for an unpacked build with a different ID, use the ID shown in `chrome://extensions`) and set `webClientId` in `oauth.local.json` alongside `clientId`, then rebuild. End users only select and authorize their account.
 
 The popup caches up to ten message summaries per account locally and uses snapshots less than 24 hours old while refreshing. Tokens for additional accounts last about an hour and are kept only in `chrome.storage.session`, which Chrome clears when the extension reloads or the browser restarts. Letterglance renews them silently (`prompt=none` with the account as `login_hint`) as long as that account is still signed in to Google in this browser, and checks that the renewed token belongs to the same address. Only if Google needs the user (signed out, access revoked) does the account show **Signed out** with a **Sign in again** button. Update the extension with **Reload** on its card: removing and re-adding it erases its saved accounts and settings.

@@ -81,6 +81,7 @@ body.toolbar .lg { width: 400px; }
 /* ---------- Prototype panel ---------- */
 .proto { position: sticky; top: 48px; color: #5d636c; font-size: 13px; line-height: 1.5; }
 .proto-title { margin: 0 0 6px; color: #24272c; font-size: 17px; font-weight: 650; }
+.proto-install { color: inherit; text-underline-offset: 2px; }
 .proto-copy { margin: 0 0 24px; }
 .proto-label { margin: 0 0 6px; color: #24272c; font-size: 13px; font-weight: 650; }
 .proto-states { display: grid; gap: 2px; margin: 0 -10px 24px; }

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, CircleHalf, Globe, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
-import { FieldLabel, IconButton, Segmented, SwitchRow } from "./ui.tsx";
+import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, Check, CircleHalf, Globe, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
+import { SelectField, FieldLabel, IconButton, Menu, Segmented, SwitchRow } from "./ui.tsx";
+import { InfoTip } from "./InfoTip.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
@@ -19,9 +20,9 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 function HourSelect({ label, value, onChange }: { label: string; value: number; onChange: (hour: number) => void }) {
   const i18n = useI18n();
   return (
-    <select className="field select" aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+    <SelectField aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>
       {HOURS.map((hour) => <option key={hour} value={hour}>{hourLabel(i18n, hour)}</option>)}
-    </select>
+    </SelectField>
   );
 }
 
@@ -116,16 +117,52 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
   const { t } = useI18n();
   const browser = resolveLang("browser");
   const browserName = INTERFACE_LANGUAGES.find((l) => l.id === browser)?.name ?? "English";
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const options = [
+    { id: "browser" as const, name: t("settings.followBrowser", { language: browserName }) },
+    ...INTERFACE_LANGUAGES,
+  ];
+  const current = options.find((option) => option.id === value) ?? options[0];
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
   return (
-    <section className="settings-group">
-      <h3 className="settings-title"><Globe aria-hidden="true" />{t("settings.language")}</h3>
-      <div className="card card-pad">
-        <select className="field select" aria-label={t("settings.language")} value={value}
-          onChange={(e) => onChange(e.target.value as InterfaceLanguage)}>
-          <option value="browser">{t("settings.followBrowser", { language: browserName })}</option>
-          {INTERFACE_LANGUAGES.map((l) => <option key={l.id} value={l.id} lang={l.id === "pseudo" ? undefined : l.id}>{l.name}</option>)}
-        </select>
-      </div>
+    <section className="settings-group language-setting"
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+        event.preventDefault();
+        if (!open) return setOpen(true);
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+        const index = items.findIndex((item) => item === event.target);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+          : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+      }}>
+      <h3>
+        <button type="button" ref={trigger} className="language-trigger" aria-haspopup="menu" aria-expanded={open}
+          onPointerDown={(event) => event.stopPropagation()} onClick={() => setOpen(!open)}>
+          <Globe size={15} aria-hidden="true" />{t("settings.language")}
+          <span>{current.name}</span>
+          <CaretDown size={13} aria-hidden="true" />
+        </button>
+      </h3>
+      {open && (
+        <Menu label={t("settings.language")} onClose={close}>
+          {options.map(({ id, name }) => (
+            <button type="button" key={id} role="menuitemradio" aria-checked={id === current.id} tabIndex={-1}
+              lang={id === "browser" || id === "pseudo" ? undefined : id}
+              onClick={() => { close(); onChange(id); }}>
+              {name}
+              {id === current.id && <Check size={14} weight="bold" aria-hidden="true" />}
+            </button>
+          ))}
+        </Menu>
+      )}
     </section>
   );
 }
@@ -140,24 +177,24 @@ export function Settings({ accounts, settings, capabilities, glance, assist, onB
         <h2 className="bar-title">{t("settings.title")}</h2>
       </div>
       <div className="settings-scroll">
-        <AccountSettings accounts={accounts} capabilities={capabilities} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
+        <AccountSettings badgeOff={settings.badge === "off"} notifyOff={settings.notify === "off"} accounts={accounts} capabilities={capabilities} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
 
         <section className="settings-group">
-          <h3 className="settings-title"><Hash aria-hidden="true" />{t("settings.badge")}</h3>
-          <div className="card card-pad">
-            <FieldLabel label={t("settings.badgeLabel")} info={t("settings.badgeDetail")} />
-            <Segmented label={t("settings.badgeCount")} value={settings.badge} onChange={(badge) => onChange({ badge })}
+          <div className="settings-heading">
+            <h3 className="settings-title"><Hash aria-hidden="true" />{t("settings.badge")}</h3>
+            <InfoTip label={t("settings.badgeLabel")} text={t("settings.badgeDetail") + " " + t("settings.needsRule")} />
+          </div>
+            <Segmented label={t("settings.badgeLabel")} value={settings.badge} onChange={(badge) => onChange({ badge })}
               options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allUnread") },
                 { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />
-          </div>
         </section>
 
         <section className="settings-group">
           <h3 className="settings-title"><Bell aria-hidden="true" />{t("settings.notifications")}</h3>
           <div className="card notification-settings">
             <div className="card-pad">
-              <FieldLabel label={t("settings.notifyLabel")} info={t(NOTIFY_DETAIL[settings.notify])} />
+              <FieldLabel label={t("settings.notifyLabel")} info={[t("settings.notifyScope"), t(NOTIFY_DETAIL[settings.notify]), settings.notify === "needs" && t("settings.needsRule")].filter(Boolean).join(" ")} />
               <Segmented label={t("settings.notifyMe")} value={settings.notify} onChange={(notify) => onChange({ notify })}
                 options={[{ value: "needs", label: t("settings.needsYou") }, { value: "all", label: t("settings.allMail") },
                   { value: "people", label: t("settings.fromPeople") }, { value: "off", label: t("settings.off") }]} />

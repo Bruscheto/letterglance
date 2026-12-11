@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
-import { FieldLabel, Segmented } from "./ui.tsx";
+import { SelectField, FieldLabel, Segmented } from "./ui.tsx";
 import { ModelSelect } from "./AssistSettings.tsx";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
 import { MAX_INSTRUCTIONS_CHARS, SEND_DELAYS, cleanInstructions } from "../shared/model.ts";
@@ -96,12 +96,12 @@ export function AdvancedSettings({ settings, assist, onChange }: AdvancedSetting
         <div id="advanced-settings">
           <div className="card card-pad">
             <FieldLabel label={t("advanced.undoSend")} info={t("advanced.undoSendDetail")} />
-            <select className="field select" aria-label={t("advanced.undoSend")} value={settings.sendDelay}
+            <SelectField aria-label={t("advanced.undoSend")} value={settings.sendDelay}
               onChange={(e) => onChange({ sendDelay: Number(e.target.value) as SendDelay })}>
               {SEND_DELAYS.map((seconds) => (
                 <option key={seconds} value={seconds}>{seconds ? t("advanced.seconds", { count: seconds }) : t("settings.off")}</option>
               ))}
-            </select>
+            </SelectField>
           </div>
           {assist.view && <AssistOptions assist={assist} view={assist.view} settings={settings} onChange={onChange} />}
         </div>
