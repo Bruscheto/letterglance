@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { cachedSignature, loadSignature } from "./signature.ts";
 import type { Account } from "../shared/types.ts";
 
@@ -7,7 +7,7 @@ export function useSignatures(accounts: Account[]): Record<string, string> {
   const [signatures, setSignatures] = useState<Record<string, string>>({});
 
   const stamp = accounts.map((a) => `${a.id}:${a.email}`).join("\n");
-  useEffect(() => {
+  const refresh = useEffectEvent(() => {
     let current = true;
     for (const account of accounts) {
       const show = (text: string) => {
@@ -22,7 +22,9 @@ export function useSignatures(accounts: Account[]): Record<string, string> {
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when an account or its address changes
+  });
+  useEffect(() => {
+    return stamp ? refresh() : undefined;
   }, [stamp]);
 
   return signatures;

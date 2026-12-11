@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "src/**/*.{ts,tsx}",
+      "tests/**/*.{ts,mjs}",
+      "scripts/**/*.mjs",
+      "worker/**/*.js",
+      "public/*.js",
+      "vite.config.mjs"
+    ]
+  },
+  "formatter": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": { "preset": "recommended" },
+      "performance": { "noAccumulatingSpread": "error" },
+      "suspicious": {
+        "noAssignInExpressions": "error",
+        "noAsyncPromiseExecutor": "error",
+        "noDoubleEquals": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateObjectKeys": "error",
+        "noExplicitAny": "error",
+        "noFallthroughSwitchClause": "error",
+        "noMisleadingCharacterClass": "error"
+      }
+    }
+  }
+}

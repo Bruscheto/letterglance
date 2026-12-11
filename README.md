@@ -62,6 +62,8 @@ The code is TypeScript (`npm run typecheck`, strict). Both data sources produce 
 
 ## Verify
 
+`npm run lint` checks JavaScript and TypeScript with Biome without reformatting files. It runs as part of `npm test`. Hook dependency checks are included. Run `npm run lint:hooks` to check just those dependencies.
+
 ```sh
 npm run build
 npm test

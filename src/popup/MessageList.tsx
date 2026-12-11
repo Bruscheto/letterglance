@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { Archive, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
@@ -26,12 +26,14 @@ function revealInList(element: HTMLElement | null) {
 }
 
 function groupMessages(messages: Message[], now: number): { group: Group; items: Message[] }[] {
-  return messages.reduce<{ group: Group; items: Message[] }[]>((groups, message) => {
+  const groups: { group: Group; items: Message[] }[] = [];
+  for (const message of messages) {
     const group = groupOf(message.receivedAt, now);
     const last = groups.at(-1);
-    if (last?.group === group) return [...groups.slice(0, -1), { group, items: [...last.items, message] }];
-    return [...groups, { group, items: [message] }];
-  }, []);
+    if (last?.group === group) last.items.push(message);
+    else groups.push({ group, items: [message] });
+  }
+  return groups;
 }
 
 type OnAct = (kind: RowAction, id: string, until?: number) => void;
@@ -174,6 +176,10 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
   const [auto, setAuto] = useState(true);
   const load = () => onLoad().then((added) => setAuto(added > 0));
 
+  const loadVisible = useEffectEvent((observedCount: number) => {
+    // Ignore a queued intersection from the previous page of results.
+    if (auto && !loading && observedCount === count) load();
+  });
   useEffect(() => {
     const element = ref.current;
     if (!auto || loading || !element) return;
@@ -181,11 +187,10 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      load();
+      loadVisible(count);
     }, { root: element.closest(".scroll"), rootMargin: LOAD_AHEAD });
     observer.observe(element);
     return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load only reads props of this render
   }, [auto, loading, count]);
 
   return (

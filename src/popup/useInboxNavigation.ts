@@ -131,13 +131,11 @@ export function useInboxNavigation(mail: MailSource) {
     }
     const timer = setTimeout(() => actions.search(term), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions are stable
-  }, [term]);
+  }, [term, actions.search]);
 
   useEffect(() => {
     if (mode === "starred") actions.loadStarred();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload each time Starred opens
-  }, [mode]);
+  }, [mode, actions.loadStarred]);
 
   /** Whether the action takes the message out of the current list. */
   function removes(kind: RowAction, message: Message): boolean {

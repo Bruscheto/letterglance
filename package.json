@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "test:extension": "node --test tests/background.test.mjs",
-    "test": "npm run typecheck && npm run test:unit && npm run test:extension && npm run test:sites",
+    "test": "npm run lint && npm run typecheck && npm run test:unit && npm run test:extension && npm run test:sites",
+    "lint": "biome lint --error-on-warnings",
+    "lint:hooks": "biome lint --only=correctness/useExhaustiveDependencies --max-diagnostics=none src",
     "typecheck": "tsc -p tsconfig.json",
     "test:unit": "node --test tests/unit/*.test.ts",
     "package:store": "node scripts/package-store.mjs"
@@ -26,6 +28,7 @@
     "vite": "6.4.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/chrome": "^0.3.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

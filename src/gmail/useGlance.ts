@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { contextFrom, emptyCache, markOf, refreshGlance, setSenderMark, withMark, writeGlanced } from "./glance.ts";
 import type { GlanceCache } from "./glance.ts";
 import type { Inboxes } from "./useInboxes.ts";
@@ -22,7 +22,7 @@ export function useGlance(accounts: Account[], inboxes: Inboxes, initial: Glance
   const running = useRef(new Map<string, Promise<void>>());
 
   const stamps = accounts.map((a) => `${a.id}:${a.email}:${inboxes[a.id]?.updated ?? 0}`).join("\n");
-  useEffect(() => {
+  const refresh = useEffectEvent(() => {
     for (const account of accounts) {
       const snapshot = inboxes[account.id];
       if (!snapshot) continue;
@@ -33,7 +33,9 @@ export function useGlance(accounts: Account[], inboxes: Inboxes, initial: Glance
         .catch((error: unknown) => console.warn("Letterglance could not check what needs you", error));
       running.current.set(account.id, next);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when an inbox or address changes
+  });
+  useEffect(() => {
+    if (stamps) refresh();
   }, [stamps]);
 
   const contexts: Record<string, GlanceContext> = Object.fromEntries(accounts.map((a) => [a.id, contextFrom(caches[a.id])]));

@@ -3,7 +3,8 @@
  * localStorage so it applies synchronously) and the paint (the inbox's last markup, kept in session memory with
  * the rest of the cached mail). Both are dropped from the page once React has rendered the real popup.
  */
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { MailStatus, SizeId, Theme } from "../shared/types.ts";
 import { writePaint } from "../shared/store.ts";
 
 const FRAME_KEY = "lg:frame";
@@ -37,14 +38,17 @@ export function useDropBootPaint(): void {
 }
 
 /** Keeps the frame and the inbox paint up to date for the next opening. */
-export function useSaveBootPaint(...deps: unknown[]): void {
+export function useSaveBootPaint(status: MailStatus, size: SizeId, theme: Theme): void {
+  const lastFrame = useRef<string | null>(null);
+  const frameKey = `${status}:${size}:${theme}`;
   useLayoutEffect(() => {
+    if (lastFrame.current === frameKey) return;
     const popup = popupElement();
     if (!popup) return;
+    lastFrame.current = frameKey;
     const { width, height } = document.body.getBoundingClientRect();
     localStorage.setItem(FRAME_KEY, JSON.stringify({ width, height, background: getComputedStyle(popup).backgroundColor }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the frame changes only with these
-  }, deps);
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {

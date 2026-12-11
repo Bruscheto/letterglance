@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CaretDown, SlidersHorizontal } from "@phosphor-icons/react";
 import { SelectField, FieldLabel, Segmented } from "./ui.tsx";
 import { ModelSelect } from "./AssistSettings.tsx";
@@ -30,8 +30,9 @@ function Instructions({ value, onSave }: InstructionsProps) {
     saved.current = text;
     onSave(text);
   };
+  const saveDraft = useEffectEvent(save);
   useEffect(() => {
-    const timer = setTimeout(() => save(draft), SAVE_AFTER_MS);
+    const timer = setTimeout(() => saveDraft(draft), SAVE_AFTER_MS);
     return () => clearTimeout(timer);
   }, [draft]);
   const tidy = () => {

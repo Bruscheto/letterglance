@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ButtonHTMLAttributes, CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, CSSProperties, FormEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, SelectHTMLAttributes } from "react";
 import { CalendarBlank, CaretDown } from "@phosphor-icons/react";
 import { InfoTip } from "./InfoTip.tsx";
 import { snoozeOptions } from "../shared/model.ts";
@@ -24,10 +24,16 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
 }
 
+// An open trigger closes its menu on click. A closed trigger must still dismiss other menus on pointerdown.
+export function onMenuTriggerPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+  if (event.currentTarget.ariaExpanded === "true") event.stopPropagation();
+}
+
 export function IconButton({ label, shortcut, className = "", children, ...props }: IconButtonProps) {
   const { t } = useI18n();
   return (
     <button type="button" className={"icon-btn " + className} aria-label={label} title={shortcut ? t("common.withShortcut", { label, shortcut }) : label}
+      onPointerDown={props["aria-expanded"] === undefined ? undefined : onMenuTriggerPointerDown}
       {...props}>
       {children}
     </button>

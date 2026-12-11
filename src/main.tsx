@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy } from "react";
+import { StrictMode, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";
 import "./styles.css";
@@ -28,12 +28,12 @@ async function resetCache(): Promise<void> {
 const container = document.getElementById("root");
 if (!container) throw new Error("Letterglance: #root is missing from index.html");
 
+// Keep the boot paint visible until the lazy root is ready. Committing an empty
+// Suspense fallback here can delay the first interactive render by about 300ms.
 createRoot(container).render(
   <StrictMode>
     <ErrorBoundary onReset={resetCache}>
-      <Suspense fallback={null}>
-        <Root />
-      </Suspense>
+      <Root />
     </ErrorBoundary>
   </StrictMode>,
 );

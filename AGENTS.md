@@ -11,6 +11,7 @@ Sample mail in the prototype stays English; it is mail, not interface. Interface
 Keep the popup minimal, modern, gentle, and quiet, with restrained account colors and lightweight typography.
 
 ## Design decisions
+- Keep interaction feedback subtle and lightweight. Prefer short opacity and transform animations, respect reduced motion, and avoid extra layout work or idle animation.
 - Start with no accounts. Offer one sign-in button that opens the Google account picker. Never offer a separate Chrome profile option. All connected accounts can be removed, and removing the last returns to sign-in.
 - Settings uses one global badge rule and one global new-mail notification rule. Each account chooses whether to participate. Keep single-control sections flat. Settings segmented controls use a gray track and a white selected segment (lighter gray in dark mode) with a fine outline, subtle shadow and semibold text. Show the Settings footer only while an action needs feedback or Undo.
 - Keep the interface language selector compact, with its label and current value in a single clickable row. Its menu opens next to the value, with left-aligned options, a neutral tint and a check for the current language. Avoid a full-width native blue selection.

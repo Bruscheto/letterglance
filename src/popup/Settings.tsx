@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, Check, CircleHalf, Globe, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
-import { SelectField, FieldLabel, IconButton, Menu, Segmented, SwitchRow } from "./ui.tsx";
+import { SelectField, FieldLabel, IconButton, Menu, onMenuTriggerPointerDown, Segmented, SwitchRow } from "./ui.tsx";
 import { InfoTip } from "./InfoTip.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
@@ -144,7 +144,7 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
       }}>
       <h3>
         <button type="button" ref={trigger} className="language-trigger" aria-haspopup="menu" aria-expanded={open}
-          onPointerDown={(event) => event.stopPropagation()} onClick={() => setOpen(!open)}>
+          onPointerDown={onMenuTriggerPointerDown} onClick={() => setOpen(!open)}>
           <Globe size={15} aria-hidden="true" />{t("settings.language")}
           <span>{current.name}</span>
           <CaretDown size={13} aria-hidden="true" />

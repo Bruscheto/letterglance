@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { build, nextToastKey, reducer } from "./reducer.ts";
 import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
 import { MOCK_CORRESPONDENTS, MOCK_SIGNATURES } from "./data.ts";
@@ -45,13 +45,13 @@ export function useMockMail(scenario: ScenarioId): MailSource {
   const live = useRef<MockState>(state);
   live.current = state;
 
-  const later = (step: () => void, ms = LATENCY_MS) => {
-    timers.current = [...timers.current, setTimeout(step, ms)];
-  };
-  const cancelPending = () => {
+  const later = useCallback((step: () => void, ms = LATENCY_MS) => {
+    timers.current.push(setTimeout(step, ms));
+  }, []);
+  const cancelPending = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-  };
+  }, []);
 
   const shown = useRef(scenario);
   useEffect(() => {
@@ -61,8 +61,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     setSearch(null);
     if (scenario === "loading") later(() => dispatch({ type: "status", status: "ready" }), LOADING_MS);
     return cancelPending;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- timers live in a ref
-  }, [scenario]);
+  }, [scenario, later, cancelPending]);
 
   const actions = useMemo<MailActions>(() => {
     const send = (action: MockAction) => dispatch(action);
@@ -156,8 +155,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
         if (ids.some((id) => !live.current.glanced.includes(id))) send({ type: "glanced", ids });
       },
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dispatch and the timer ref are stable
-  }, []);
+  }, [later, cancelPending]);
 
   const accountIds = new Set(state.accounts.map((a) => a.id));
   const listed = state.messages.filter((m) => accountIds.has(m.accountId));

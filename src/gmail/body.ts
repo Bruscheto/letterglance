@@ -46,11 +46,12 @@ export function linkify(text: string): Segment[] {
 }
 
 function tidy(segments: Segment[]): Segment[] {
-  const merged = segments.reduce<Segment[]>((out, segment) => {
-    const prev = out.at(-1);
-    if (prev && prev.href === segment.href) return [...out.slice(0, -1), { ...prev, text: prev.text + segment.text }];
-    return [...out, segment];
-  }, []);
+  const merged: Segment[] = [];
+  for (const segment of segments) {
+    const prev = merged.at(-1);
+    if (prev && prev.href === segment.href) prev.text += segment.text;
+    else merged.push({ ...segment });
+  }
   const cleaned = merged.map((s) => ({ ...s, text: s.text.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n") }));
   const last = cleaned.length - 1;
   return cleaned

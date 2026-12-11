@@ -6,13 +6,13 @@
   if (location.protocol !== "chrome-extension:") return;
   var root = document.documentElement;
   try {
-    var frame = JSON.parse(localStorage.getItem("lg:frame") || "null");
+    const frame = JSON.parse(localStorage.getItem("lg:frame") || "null");
     if (frame) {
       root.style.minWidth = frame.width + "px";
       root.style.minHeight = frame.height + "px";
       root.style.background = frame.background;
     }
-  } catch (error) {
+  } catch {
     localStorage.removeItem("lg:frame");
   }
 

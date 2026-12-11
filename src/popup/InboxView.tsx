@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowUp } from "@phosphor-icons/react";
 import { AccountTabs, Banners, CaughtUp, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
@@ -39,9 +39,11 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
 
   // With "Explain what needs me" on, opening the popup asks Assist about needs-you mail it hasn't explained yet.
   const explainIds = glance?.settled && assist.explainReady ? glance.needs.map((m) => m.id).join("\n") : "";
+  const explainNeeds = useEffectEvent(() => {
+    if (glance) assist.explainAsks(glance.needs);
+  });
   useEffect(() => {
-    if (explainIds && glance) assist.explainAsks(glance.needs);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the needs-you list changes
+    if (explainIds) explainNeeds();
   }, [explainIds]);
   const asks = Object.fromEntries((glance?.needs ?? []).flatMap((m) => {
     const line = assist.explainOn ? assist.ask(m.id) : undefined;
@@ -51,8 +53,7 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
   // Needs-you mail on screen counts as seen, so the badge stops counting it.
   useEffect(() => {
     if (unseenIds) actions.markGlanced(unseenIds.split("\n"));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- actions are stable
-  }, [unseenIds]);
+  }, [unseenIds, actions.markGlanced]);
 
   const markAll = () => {
     nav.setCursor(null);

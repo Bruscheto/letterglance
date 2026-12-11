@@ -398,7 +398,8 @@
 .menu .menu-form .primary-btn { justify-content: center; padding: 0 12px; border-radius: 7px; background: var(--ink); color: var(--surface); }
 .menu .menu-form .primary-btn:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 86%, var(--surface)); }
 .menu .menu-form button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.menu-anchor .menu { top: 34px; right: 0; }
+.menu-anchor .menu { right: 0; }
+.menu-anchor .menu:not(.menu-up) { top: 34px; }
 
 .load-older { display: grid; justify-items: center; min-height: 40px; align-content: center; padding-top: 8px; }
 .list-end { display: grid; justify-items: center; gap: 2px; padding: 16px 16px 18px; text-align: center; }
@@ -746,6 +747,23 @@
 /* Opening: the frame is already there (see public/boot.js), so only the content settles in. */
 .lg > :not(.sheet-scrim, .info-pop) { animation: lg-open 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .lg > .view-peek, .lg > .view-settings { animation: lg-slide 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: no-preference) {
+  .icon-btn, .primary-btn, .secondary-btn, .text-btn, .tab, .mode {
+    transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :is(.icon-btn, .primary-btn, .secondary-btn, .text-btn, .tab, .mode):active:not(:disabled) {
+    transform: translateY(1px);
+    transition-duration: 60ms;
+  }
+  .language-trigger[aria-expanded] svg:last-child { transition: transform 160ms ease; }
+
+  /* Hide immediately on exit so actions never overlap the returning timestamp. */
+  .row:is(:hover, .is-active, .has-menu, :focus-within) .row-actions { transition: opacity 100ms ease-out; }
+  .row-check svg { animation: lg-check 150ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* Menu placement measures its bounds on mount. Keep those bounds stable. */
+  .menu, #advanced-settings { animation: lg-fade 120ms ease-out; }
+}
+@keyframes lg-check { from { opacity: 0; transform: scale(0.65); } }
 @keyframes lg-spin { to { transform: rotate(360deg); } }
 @keyframes lg-pulse { 50% { opacity: 0.5; } }
 @keyframes lg-fade { from { opacity: 0; } }
@@ -762,5 +780,6 @@
 }
 @keyframes lg-leave-up { to { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) {
-  .lg *, .lg *::before, .lg *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+  .lg *, .lg *::before, .lg *::after { animation: none !important; transition: none !important; }
+  .status-timer { display: none; }
 }

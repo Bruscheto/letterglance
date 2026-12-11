@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { forgetAccountToken } from "./auth.ts";
 import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
 import { firstName, unseenNeeds } from "../shared/glance.ts";
@@ -108,7 +108,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   const onError = inbox.setError;
   const loadStarred = starredList.load;
   const loadSearch = searchList.load;
-  const t = (...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args);
+  const t = useCallback((...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args), []);
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
     reply: (message: Message, text: string) =>
@@ -167,7 +167,7 @@ export function useGmailMail(start: PopupStart): MailSource {
         () => mark(accountId, sender, previous, messageId));
     },
     markGlanced,
-  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, onError]);
+  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, onError, t]);
 
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Archive, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
@@ -44,18 +44,18 @@ type BodyLoader = (message: Message) => Promise<MessageBody>;
 
 function useBody(message: Message, loadBody: BodyLoader | undefined): Body {
   const [loaded, setLoaded] = useState<{ id: string; body: MessageBody | null } | null>(null);
+  const { id, body: inlineBody } = message;
+  const request = useEffectEvent((loader: BodyLoader) => loader(message));
   useEffect(() => {
-    if (message.body || !loadBody) return undefined;
+    if (inlineBody || !loadBody) return undefined;
     let active = true;
-    loadBody(message)
-      .then((body) => active && setLoaded({ id: message.id, body }))
-      .catch(() => active && setLoaded({ id: message.id, body: null }));
+    request(loadBody)
+      .then((body) => active && setLoaded({ id, body }))
+      .catch(() => active && setLoaded({ id, body: null }));
     return () => {
       active = false;
     };
-    // Keyed on the id: the Gmail source rebuilds message objects on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message.id, loadBody]);
+  }, [id, inlineBody, loadBody]);
 
   const attachments = message.attachments ?? [];
   if (message.body) return { state: "ready", paragraphs: message.body, attachments };
@@ -68,11 +68,12 @@ function useBody(message: Message, loadBody: BodyLoader | undefined): Body {
 
 /** Loads the messages either side in the background, so J and K land on a body that is already there. */
 function usePrefetch(current: Message, neighbors: Message[], loadBody: BodyLoader | undefined) {
-  useEffect(() => {
-    if (!loadBody) return;
+  const prefetch = useEffectEvent((id: string, load: BodyLoader) => {
     // A failed prefetch is retried, and reported, when the message is opened.
-    neighbors.filter((m) => !m.body).forEach((m) => loadBody(m).catch(() => {}));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    neighbors.filter((m) => m.id !== id && !m.body).forEach((m) => load(m).catch(() => {}));
+  });
+  useEffect(() => {
+    if (loadBody) prefetch(current.id, loadBody);
   }, [current.id, loadBody]);
 }
 

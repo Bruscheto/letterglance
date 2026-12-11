@@ -1,9 +1,19 @@
+import { cp } from "node:fs/promises";
+import { basename } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // VITE_TARGET=extension (npm run package:store) builds only what the extension needs. The default build also
 // serves the web prototype and the privacy policy page for Sites; the demo build (GitHub Pages) carries both too.
 const extensionOnly = process.env.VITE_TARGET === "extension";
+
+// Keep local editor metadata out of the extension, Sites and Pages builds.
+const publicAssets = {
+  name: "letterglance-public-assets",
+  async writeBundle({ dir }) {
+    await cp("public", dir, { recursive: true, filter: (path) => !basename(path).startsWith(".") });
+  },
+};
 /** The popup's inbox code is a dynamic import; these chunks are preloaded from index.html so it all loads at once. */
 const POPUP_CHUNKS = /src\/(GmailInbox\.tsx|gmail\/startup\.ts)$/;
 const POPUP_FONT = /atkinson-hyperlegible-next-latin-wght/;
@@ -44,6 +54,7 @@ const extensionPages = { main: "index.html", signin: "signin.html", addAccount: 
 export default defineConfig(({ mode }) => ({
   ...(mode === "demo" && { base: "./" }),
   build: {
+    copyPublicDir: false,
     outDir: mode === "demo" ? "dist/demo" : "dist/client",
     rollupOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.
@@ -64,5 +75,5 @@ export default defineConfig(({ mode }) => ({
     },
   },
   // The demo is the web prototype at a relative base: it has no extension popup to preload.
-  plugins: mode === "demo" ? [react()] : [react(), preloadPopup()],
+  plugins: [react(), publicAssets, mode !== "demo" && preloadPopup()],
 }));
