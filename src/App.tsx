@@ -62,6 +62,17 @@ export function App() {
 
   return (
     <div className="stage">
+      <header className="proto proto-intro">
+        <h1 className="proto-title">Letterglance</h1>
+        <p className="proto-copy">{t("demo.about")}</p>
+        <a className="proto-install" href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
+        <p className="proto-links">
+          <a href="https://github.com/Bruscheto/letterglance">{t("demo.source")}</a>
+          <a href="privacy.html">{t("demo.privacy")}</a>
+        </p>
+        <p className="proto-sample">{t("demo.sample")}</p>
+      </header>
+
       <div className="browser">
         <Toolbar freshIds={mail.freshIds} badge={prototypeBadge(mail)} open={open} onToggle={() => setOpen(!open)} />
         <div className="page" aria-hidden="true">
@@ -75,16 +86,9 @@ export function App() {
         )}
       </div>
 
-      <aside className="proto" aria-label="Prototype controls">
-        <h2 className="proto-title">Letterglance prototype</h2>
-        <p className="proto-copy">A toolbar popup for checking and clearing unread Gmail across accounts. The mail here is sample data and resets when you reload.</p>
-        <p className="proto-links">
-          <a href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
-          <a href="privacy.html">{t("demo.privacy")}</a>
-          <a href="https://github.com/Bruscheto/letterglance">{t("demo.source")}</a>
-        </p>
-        <h3 className="proto-label">Show a state</h3>
-        <div className="proto-states" role="radiogroup" aria-label="Prototype state">
+      <aside className="proto proto-controls" aria-label="Demo controls">
+        <h2 className="proto-label">Show a state</h2>
+        <div className="proto-states" role="radiogroup" aria-label="Demo state">
           {SCENARIOS.map((s) => (
             <button key={s.id} type="button" role="radio" aria-checked={scenario === s.id} onClick={() => choose(s.id)}>
               <span>{s.label}</span>
@@ -92,11 +96,11 @@ export function App() {
             </button>
           ))}
         </div>
-        <h3 className="proto-label">Simulate</h3>
+        <h2 className="proto-label">Simulate</h2>
         <button type="button" className="proto-action" disabled={!mail.canReceive} onClick={mail.actions.receive}>
           {mail.canReceive ? "Receive a new email" : "No more test emails"}
         </button>
-        <h3 className="proto-label">Try this</h3>
+        <h2 className="proto-label">Try this</h2>
         <ul className="proto-tips">
           <li>Point at a message and mark it as read. Watch the bar under the tabs shrink.</li>
           <li>Press <kbd>J</kbd> and <kbd>K</kbd> to move, <kbd>Enter</kbd> to open, <kbd>R</kbd> to mark as read and go to the next message.</li>

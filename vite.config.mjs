@@ -1,4 +1,4 @@
-import { cp } from "node:fs/promises";
+import { cp, readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -12,6 +12,32 @@ const publicAssets = {
   name: "letterglance-public-assets",
   async writeBundle({ dir }) {
     await cp("public", dir, { recursive: true, filter: (path) => !basename(path).startsWith(".") });
+  },
+};
+const DEMO_URL = "https://letterglance.diegozhou.com/";
+const DEMO_TITLE = "Letterglance: does anything need you?";
+const DEMO_DESCRIPTION = "A Chrome toolbar popup that puts unread mail from all your Gmail accounts in one quiet list, with the messages that need you first. Try it with sample mail.";
+
+// index.html is also the extension popup, so only the public demo gets search and link-preview tags.
+const demoMeta = {
+  name: "letterglance-demo-meta",
+  async buildStart() {
+    this.emitFile({ type: "asset", fileName: "og.png", source: await readFile("store/screenshots/1-glance.png") });
+  },
+  transformIndexHtml(html, { filename }) {
+    if (!filename.endsWith("/index.html")) return html;
+    const og = { type: "website", url: DEMO_URL, title: DEMO_TITLE, description: DEMO_DESCRIPTION, image: DEMO_URL + "og.png", "image:width": "1280", "image:height": "800" };
+    return {
+      html: html.replace(/<title>.*<\/title>/, `<title>${DEMO_TITLE}</title>`),
+      tags: [
+        { tag: "meta", attrs: { name: "description", content: DEMO_DESCRIPTION }, injectTo: "head" },
+        { tag: "link", attrs: { rel: "canonical", href: DEMO_URL }, injectTo: "head" },
+        ...Object.entries(og).map(([key, content]) => ({ tag: "meta", attrs: { property: "og:" + key, content }, injectTo: "head" })),
+        { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" }, injectTo: "head" },
+        // Google's brand review looks for the app's description and privacy policy on the home page.
+        { tag: "noscript", children: `<h1>Letterglance</h1><p>${DEMO_DESCRIPTION}</p><p><a href="privacy.html">Privacy policy</a></p>`, injectTo: "body" },
+      ],
+    };
   },
 };
 /** The popup's inbox code is a dynamic import; these chunks are preloaded from index.html so it all loads at once. */
@@ -75,5 +101,5 @@ export default defineConfig(({ mode }) => ({
     },
   },
   // The demo is the web prototype at a relative base: it has no extension popup to preload.
-  plugins: [react(), publicAssets, mode !== "demo" && preloadPopup()],
+  plugins: [react(), publicAssets, mode === "demo" ? demoMeta : preloadPopup()],
 }));

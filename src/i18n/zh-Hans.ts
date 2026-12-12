@@ -13,6 +13,8 @@ import type { Dictionary } from "./index.ts";
 
 export const zhHans: Dictionary = {
   // Time and dates
+  "demo.about": "把你所有 Gmail 账号的未读邮件放进工具栏里一个安静的列表，需要你处理的排在最前。",
+  "demo.sample": "演示使用示例邮件，刷新后重置，不会连接 Gmail。",
   "demo.install": "从 Chrome 应用商店安装",
   "demo.privacy": "隐私政策",
   "demo.source": "源代码",

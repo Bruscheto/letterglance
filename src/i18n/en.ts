@@ -6,6 +6,8 @@
  */
 export const en = {
   // Time and dates
+  "demo.about": "Unread mail from all your Gmail accounts in one quiet list in your toolbar, with the messages that need you first.",
+  "demo.sample": "This demo uses sample mail and resets when you reload. It never connects to Gmail.",
   "demo.install": "Install from the Chrome Web Store",
   "demo.privacy": "Privacy policy",
   "demo.source": "Source code",
