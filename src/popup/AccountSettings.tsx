@@ -4,7 +4,6 @@ import { CaretDown, Check, DotsSixVertical, DotsThree, Plus, Users, WarningCircl
 import { InfoTip } from "./InfoTip.tsx";
 import { IconButton, Menu, navigateRadios } from "./ui.tsx";
 import { ACCOUNT_COLORS, fullCount } from "../shared/model.ts";
-import { PRIMARY_ID } from "../shared/store.ts";
 import type { Account, AccountView, GlanceContext, Sender } from "../shared/types.ts";
 import { isComposing } from "./hooks.ts";
 import { useI18n } from "../i18n/react.tsx";
@@ -259,7 +258,6 @@ function AccountRow({ account, count, badgeOff, notifyOff, expanded, confirming,
 
             <AdjustedSenders context={glance} onForget={onForgetSender} />
 
-            {account.id === PRIMARY_ID && <p className="setting-detail">{t("accounts.usesChrome")}</p>}
           </div>
         </div>
       </div>

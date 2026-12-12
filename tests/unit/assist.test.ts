@@ -12,7 +12,7 @@ import type { Message } from "../../src/shared/types.ts";
 
 const message: Message = {
   id: "m1",
-  accountId: "primary",
+  accountId: "me@gmail.com",
   from: { name: "Priya Natarajan", email: "priya@lumen.studio" },
   subject: "Design review moved",
   snippet: "Thursday at 2",

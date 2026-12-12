@@ -8,7 +8,7 @@ import type { GlanceContext, Message } from "../../src/shared/types.ts";
 
 globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
-  identity: { getRedirectURL: () => "", getAuthToken: async () => ({ token: "t" }) },
+  identity: { getRedirectURL: () => "" },
 } as unknown as typeof chrome;
 const { parseAddresses } = await import("../../src/gmail/client.ts");
 const { contextFrom, emptyCache, markOf, withMark } = await import("../../src/gmail/glance.ts");

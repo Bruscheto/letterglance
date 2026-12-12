@@ -8,7 +8,9 @@ import type { Message } from "../../src/shared/types.ts";
 
 globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
-  identity: { getRedirectURL: () => "", getAuthToken: async () => ({ token: "t" }) },
+  identity: { getRedirectURL: () => "" },
+  // Every account is signed in.
+  storage: { session: { get: async (key: string) => ({ [key]: { token: "t", expires: Date.now() + 3_600_000 } }) } },
 } as unknown as typeof chrome;
 const { STARRED_QUERY, knownKey, loadList, parseUnsubscribe, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
 const { withSignature } = await import("../../src/shared/signature.ts");
@@ -43,7 +45,7 @@ test("unsubscribe prefers a web page, falls back to mail, and ignores unsafe lin
 
 test("a reply is threaded, addressed to Reply-To, and encodes non-ASCII safely", () => {
   const original: Message = {
-    id: "1", threadId: "t1", accountId: "primary", receivedAt: 0, snippet: "",
+    id: "1", threadId: "t1", accountId: "me@gmail.com", receivedAt: 0, snippet: "",
     from: { name: "Zoë Brandt", email: "zoe@example.com" }, subject: "Café plans",
     rfcId: "<abc@mail>", references: "<root@mail>",
   };
@@ -100,8 +102,8 @@ test("a list load fetches only unknown messages and reads unread state from the 
     return { ok: true, text: async () => JSON.stringify({ threadId: "b", internalDate: "5", labelIds: ["STARRED", "UNREAD"], payload: { headers: [{ name: "From", value: "Bo <bo@x.com>" }] } }) };
   }) as typeof fetch;
 
-  const cachedA: Message = { id: "a", accountId: "primary", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: true };
-  const list = await loadList(STARRED_QUERY, "primary", new Map([[knownKey("primary", "a"), cachedA]]));
+  const cachedA: Message = { id: "a", accountId: "me@gmail.com", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: true };
+  const list = await loadList(STARRED_QUERY, "me@gmail.com", new Map([[knownKey("me@gmail.com", "a"), cachedA]]));
   assert.deepEqual(requests.sort(), ["messages", "messages/b", "messages?unread"]);
   assert.equal(list.find((m) => m.id === "a")?.unread, false);
   assert.equal(list.find((m) => m.id === "b")?.unread, true);
@@ -114,14 +116,14 @@ test("a list load fetches only unknown messages and reads unread state from the 
     if (init.signal?.aborted) abort();
     init.signal?.addEventListener("abort", abort);
   })) as typeof fetch;
-  const pending = loadList(STARRED_QUERY, "primary", new Map(), 10, controller.signal);
+  const pending = loadList(STARRED_QUERY, "me@gmail.com", new Map(), 10, controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(fetched, 0);
 });
 
 test("an undone reply's text reads back from its draft without the signature", () => {
-  const original: Message = { id: "m1", accountId: "primary", from: { name: "Dana", email: "dana@example.com" }, subject: "Plans", snippet: "", receivedAt: 0 };
+  const original: Message = { id: "m1", accountId: "me@gmail.com", from: { name: "Dana", email: "dana@example.com" }, subject: "Plans", snippet: "", receivedAt: 0 };
   const text = "Thursday works —\nsee you there. Ünïcode ok.";
   assert.equal(replyTextFromMime(replyMime(original, text, "me@example.com")), text);
   const signature = "Alex\nLetterglance";
@@ -129,7 +131,7 @@ test("an undone reply's text reads back from its draft without the signature", (
   assert.equal(replyTextFromMime(replyMime(original, text, "me@example.com", signature), signatureChars), text);
   assert.throws(() => replyTextFromMime("no body here"));
 
-  const pending = parsePending({ draftId: "d", accountId: "primary", dueAt: 1, messageId: "m1", signatureChars: 12 });
+  const pending = parsePending({ draftId: "d", accountId: "me@gmail.com", dueAt: 1, messageId: "m1", signatureChars: 12 });
   assert.deepEqual([pending?.messageId, pending?.signatureChars], ["m1", 12]);
-  assert.equal(parsePending({ draftId: "d", accountId: "primary", dueAt: 1, signatureChars: -4 })?.signatureChars, 0);
+  assert.equal(parsePending({ draftId: "d", accountId: "me@gmail.com", dueAt: 1, signatureChars: -4 })?.signatureChars, 0);
 });

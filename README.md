@@ -69,20 +69,19 @@ Open the URL printed by Vite. The web preview uses sample mail, resets on refres
 
 1. Run `npm run build`. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select **`dist/`**. Copy the extension ID.
 2. Enable the Gmail API for your Google Cloud project and configure the `https://www.googleapis.com/auth/gmail.modify` scope. For an app in testing, add each Gmail address you plan to use as a test user.
-3. Create a **Chrome Extension** OAuth client for the extension ID and a **Web application** OAuth client for the account picker. Give the web client the redirect URI `https://<extension-id>.chromiumapp.org/`, including the trailing slash.
-4. Create the ignored file `oauth.local.json` at the repository root using the example below. Use public client IDs only. Keep OAuth client secrets and Assist keys out of this file.
+3. Create a **Web application** OAuth client with the redirect URI `https://<extension-id>.chromiumapp.org/`, including the trailing slash.
+4. Create the ignored file `oauth.local.json` at the repository root using the example below. Use the public client ID only. Keep OAuth client secrets and Assist keys out of this file.
 5. Rebuild, click **Reload** on the extension card, then open Letterglance and select **Choose a Google account**. Use **Reload** after subsequent builds to preserve accounts and settings.
 
 ```json
 {
-  "clientId": "YOUR-EXTENSION-CLIENT-ID.apps.googleusercontent.com",
   "webClientId": "YOUR-WEB-CLIENT-ID.apps.googleusercontent.com"
 }
 ```
 
-The extension client enables the configured popup. The web client powers the account picker, including the first connection. If you use the store’s public key, set the optional `key` field before registering the clients and verify the resulting ID in Chrome. The build also accepts `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_WEB_CLIENT_ID` and `EXTENSION_KEY`. See [build configuration](scripts/extension-config.mjs).
+Every account signs in through Google’s account picker with this client. If you use the store’s public key, set the optional `key` field before registering the client and verify the resulting ID in Chrome. The build also accepts `GOOGLE_WEB_CLIENT_ID` and `EXTENSION_KEY`. See [build configuration](scripts/extension-config.mjs).
 
-If sign-in fails, check the installed extension ID, the matching redirect URI, both client IDs and the test-user list. Rebuild and reload after configuration changes. If the picker still stalls, fully quit and reopen Chrome.
+If sign-in fails, check the installed extension ID, the matching redirect URI, the client ID and the test-user list. Rebuild and reload after configuration changes. If the picker still stalls, fully quit and reopen Chrome.
 
 ## Verify changes
 
@@ -134,11 +133,11 @@ See [mail identity and caching](docs/mail-cache.md) for the account boundary, re
 | `npm run build:demo` | Standalone sample-mail demo and privacy page in `dist/demo/` |
 | `npm run package:store` | Extension-only archive at `dist/letterglance-<version>.zip`, using the manifest version |
 
-Run the store packaging command last. The default build clears previous outputs under `dist/`. Store packaging requires both OAuth client IDs and checks the files before creating the archive. See the [store submission notes](store/listing.md) for configuration and review materials.
+Run the store packaging command last. The default build clears previous outputs under `dist/`. Store packaging requires the OAuth client ID and checks the files before creating the archive. See the [store submission notes](store/listing.md) for configuration and review materials.
 
 ## Open source
 
-Letterglance is open source under the [MIT License](LICENSE). Each store release is built from this repository with `npm run package:store` and tagged with its version, such as `v0.2.0`, so you can check the code behind the claims in the [privacy policy](privacy.html). The store zip adds only the OAuth client IDs, which are public in any installed extension. A fork needs its own Google Cloud project and OAuth clients: see [Load the extension in Chrome](#load-the-extension-in-chrome).
+Letterglance is open source under the [MIT License](LICENSE). Each store release is built from this repository with `npm run package:store` and tagged with its version, such as `v0.2.0`, so you can check the code behind the claims in the [privacy policy](privacy.html). The store zip adds only the OAuth client ID, which is public in any installed extension. A fork needs its own Google Cloud project and OAuth client: see [Load the extension in Chrome](#load-the-extension-in-chrome).
 
 Bundled third-party files keep their own licenses:
 

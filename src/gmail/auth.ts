@@ -1,5 +1,5 @@
 /**
- * Google sign-in for added (non-Chrome-profile) accounts. The implicit flow returns one-hour tokens with no
+ * Google sign-in through the account picker. The implicit flow returns one-hour tokens with no
  * refresh token; they live in chrome.storage.session, which Chrome clears on every extension reload or restart.
  * When a token is missing or expired we ask Google again with prompt=none: if that account is still signed in
  * to Google in this browser, a new token comes back without any window.
@@ -22,7 +22,7 @@ export interface Grant {
 const reconnectError = (): Error => new ReconnectError();
 const grantKey = (email: string): string => "grant:" + email;
 
-/** The Web OAuth client used for added accounts, written into the build by scripts/package-extension.mjs. */
+/** The Web OAuth client accounts sign in with, written into the build by scripts/package-extension.mjs. */
 export async function webClientId(): Promise<string | null> {
   const response = await fetch(chrome.runtime.getURL("account-picker.json"));
   if (!response.ok) return null;
@@ -103,7 +103,7 @@ async function silentGrant(email: string): Promise<Grant> {
 
 const pending = new Map<string, Promise<Grant>>();
 
-/** A usable token for an added account, renewed silently when needed. */
+/** A usable token for an account, renewed silently when needed. */
 export async function accountToken(email: string): Promise<Grant> {
   const key = grantKey(email);
   const grant = (await chrome.storage.session.get(key))[key] as Grant | undefined;

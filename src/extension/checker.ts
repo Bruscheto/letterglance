@@ -11,23 +11,16 @@ import { connectedAccounts, isSnoozed, readInbox, readKnown, readShared, removeS
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
-import { ChromeSigninError, ReconnectError } from "../shared/errors.ts";
+import { ReconnectError } from "../shared/errors.ts";
 import { createI18n } from "../i18n/index.ts";
 
 const MAX_NOTIFICATIONS = 3;
 const ICON = "icons/icon-128.png";
 const FORBIDDEN = 403;
-const UNAUTHORIZED = 401;
 /** Ids already chimed for, so the popup and the worker noticing the same mail chime once. */
 const CHIMED_LIMIT = 200;
 /** Arrivals noticed within this long of a chime (several accounts in one check) share it. */
 const CHIME_GAP_MS = 2000;
-
-/** Gmail can't be read until the user signs in again, as opposed to a network or server hiccup. */
-function needsSignin(reason: unknown): boolean {
-  if (reason instanceof GmailError) return reason.status === UNAUTHORIZED;
-  return reason instanceof ReconnectError || reason instanceof ChromeSigninError;
-}
 
 /** Notification ids carry what a click needs: kind|accountId|messageId|threadId. */
 type NotificationKind = "msg" | "inbox";
@@ -161,7 +154,7 @@ async function runCheck(): Promise<AccountCheck[]> {
   });
   if (!checked.length) {
     // Signed out everywhere, the last count is no longer true; after a hiccup it is still the best guess.
-    if (results.every((r) => r.status === "rejected" && needsSignin(r.reason))) await chrome.action.setBadgeText({ text: "" });
+    if (results.every((r) => r.status === "rejected" && r.reason instanceof ReconnectError)) await chrome.action.setBadgeText({ text: "" });
     return checked;
   }
   const resultFor = (id: string) => checked.find((r) => r.account.id === id);

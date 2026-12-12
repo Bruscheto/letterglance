@@ -2,7 +2,7 @@
 
 export type AccountColor = "blue" | "green" | "amber" | "violet";
 
-/** An account as stored. "primary" is the Chrome profile account; added accounts use their address as id. */
+/** An account as stored. Its id is its address. */
 export interface Account {
   id: string;
   email: string;

@@ -2,18 +2,16 @@
 import { knownKey } from "../shared/messageKey.ts";
 import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
-import { ChromeSigninError, LocalizedError, ReconnectError } from "../shared/errors.ts";
+import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import { withSignature } from "../shared/signature.ts";
 import type { Attachment, Message, MessageBody } from "../shared/types.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT_MS = 15_000;
-const CHROME_TIMEOUT_MS = 10_000;
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
 export const INBOX_PAGE_SIZE = 10;
-const PRIMARY = "primary";
 
 /** An error from Gmail's API, carrying the HTTP status so callers can tell "no access" from "try again". */
 export class GmailError extends LocalizedError {
@@ -24,42 +22,9 @@ export class GmailError extends LocalizedError {
   }
 }
 
-export async function withDeadline<T>(promise: Promise<T>, ms: number, key: MessageKey): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new LocalizedError(key)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-let pendingChromeToken: Promise<string> | undefined;
-
-function chromeToken(): Promise<string> {
-  pendingChromeToken ??= withDeadline(
-    chrome.identity.getAuthToken({ interactive: false }).then(({ token }) => {
-      if (!token) throw new ChromeSigninError("no token was returned.");
-      return token;
-    }, (error: Error) => {
-      throw new ChromeSigninError(error.message);
-    }),
-    CHROME_TIMEOUT_MS, "errors.chromeSlow",
-  ).finally(() => {
-    pendingChromeToken = undefined;
-  });
-  return pendingChromeToken;
-}
-
-const tokenFor = async (account: string): Promise<string> => (account === PRIMARY ? chromeToken() : (await accountToken(account)).token);
-
-export async function gmail<T>(path: string, options: RequestInit = {}, account = PRIMARY): Promise<T> {
+export async function gmail<T>(path: string, options: RequestInit, account: string): Promise<T> {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const token = await tokenFor(account);
+    const { token } = await accountToken(account);
     options.signal?.throwIfAborted();
     // A caller's signal cancels requests nobody waits for anymore (a search that was typed over).
     const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
@@ -82,14 +47,10 @@ export async function gmail<T>(path: string, options: RequestInit = {}, account 
     }
     if (response.status === UNAUTHORIZED && attempt === 0) {
       // A token can be revoked before it expires: drop it once and fetch a fresh one.
-      if (account === PRIMARY) {
-        await withDeadline(chrome.identity.removeCachedAuthToken({ token }), CHROME_TIMEOUT_MS, "errors.chromeRefresh");
-      } else {
-        await forgetAccountToken(account);
-      }
+      await forgetAccountToken(account);
       continue;
     }
-    if (response.status === UNAUTHORIZED && account !== PRIMARY) throw new ReconnectError();
+    if (response.status === UNAUTHORIZED) throw new ReconnectError();
     throw new GmailError(response.status === FORBIDDEN ? "errors.gmailDenied" : "errors.gmailFailed", response.status);
   }
   throw new ReconnectError();
@@ -132,7 +93,7 @@ export interface LoadedMessage extends Message { unread: boolean }
 export interface Inbox { email: string; total: number; messages: LoadedMessage[] }
 
 /** Unread and total counts for the inbox. Works with the gmail.labels scope alone. */
-export async function loadCounts(account = PRIMARY): Promise<Counts> {
+export async function loadCounts(account: string): Promise<Counts> {
   const inbox = await gmail<Label>("labels/INBOX", {}, account);
   return { unread: inbox.messagesUnread || 0, total: inbox.messagesTotal || 0 };
 }
@@ -142,7 +103,7 @@ export async function listIds(params: string, account: string, max: number, sign
   return page.messages || [];
 }
 
-export function listUnread(account = PRIMARY, max = INBOX_PAGE_SIZE): Promise<MessageRef[]> {
+export function listUnread(account: string, max = INBOX_PAGE_SIZE): Promise<MessageRef[]> {
   return listIds("labelIds=INBOX&labelIds=UNREAD", account, max);
 }
 
@@ -164,7 +125,7 @@ export function parseAddresses(value = ""): string[] {
     .map((match) => (match[1] ?? match[2]).toLowerCase());
 }
 
-export async function loadMessage(id: string, account = PRIMARY, signal?: AbortSignal): Promise<LoadedMessage> {
+export async function loadMessage(id: string, account: string, signal?: AbortSignal): Promise<LoadedMessage> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=metadata&${METADATA_HEADERS}`, { signal }, account);
   const header = (name: string) => item.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value;
   const labels = item.labelIds || [];
@@ -206,7 +167,7 @@ export { knownKey };
  * Starred mail, or mail matching a Gmail search, read or not, newest first. Sender and subject never change, so
  * messages in `known` (keyed by knownKey) are not fetched again; their read state comes from the unread list.
  */
-export async function loadList(query: ListQuery, account = PRIMARY, known: Map<string, Message> = new Map(),
+export async function loadList(query: ListQuery, account: string, known: Map<string, Message> = new Map(),
   max = INBOX_PAGE_SIZE, signal?: AbortSignal): Promise<LoadedMessage[]> {
   const [refs, unreadRefs] = await Promise.all([listIds(query.params, account, max, signal), listIds(query.unreadParams, account, max, signal)]);
   // Gmail lists newest first, so any unread message among the newest `max` is also among the newest `max` unread.
@@ -217,22 +178,16 @@ export async function loadList(query: ListQuery, account = PRIMARY, known: Map<s
   }));
 }
 
-/** An added account's id is its address; the Chrome account's address can change with the browser sign-in. */
-async function profileAddress(account: string): Promise<string> {
-  if (account !== PRIMARY) return account;
-  return (await gmail<{ emailAddress: string }>("profile", {}, account)).emailAddress;
-}
-
 /** A message's sender, subject and snippet never change, so only ids missing from `known` are fetched. */
-export async function loadInbox(account = PRIMARY, known: { messages: Message[] } | null = null, max = INBOX_PAGE_SIZE): Promise<Inbox> {
-  const [email, counts, refs] = await Promise.all([profileAddress(account), loadCounts(account), listUnread(account, max)]);
+export async function loadInbox(account: string, known: { messages: Message[] } | null = null, max = INBOX_PAGE_SIZE): Promise<Inbox> {
+  const [counts, refs] = await Promise.all([loadCounts(account), listUnread(account, max)]);
   const cached = new Map((known?.messages ?? []).map((m) => [m.id, m]));
   // Listed messages carry the UNREAD label, so a cached copy is unread too.
   const messages = await Promise.all(refs.map(({ id }) => {
     const hit = cached.get(id);
     return hit ? { ...hit, unread: true } : loadMessage(id, account);
   }));
-  return { email, total: counts.unread, messages };
+  return { email: account, total: counts.unread, messages };
 }
 
 function decodeBase64Url(data: string): string {
@@ -257,7 +212,7 @@ function findAttachments(part: MessagePart | undefined): Attachment[] {
 }
 
 /** The message as paragraphs; HTML is preferred because it keeps link text ("Verify your email") and layout. */
-export async function loadBody(id: string, account = PRIMARY): Promise<MessageBody> {
+export async function loadBody(id: string, account: string): Promise<MessageBody> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=full`, {}, account);
   const attachments = findAttachments(item.payload);
   const html = findPart(item.payload, "text/html");
@@ -273,15 +228,15 @@ function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: str
   return gmail(`messages/${encodeURIComponent(id)}/modify`, { method: "POST", body: JSON.stringify(body) }, account);
 }
 
-export function changeRead(id: string, read: boolean, account = PRIMARY): Promise<unknown> {
+export function changeRead(id: string, read: boolean, account: string): Promise<unknown> {
   return modify(id, read ? { removeLabelIds: ["UNREAD"] } : { addLabelIds: ["UNREAD"] }, account);
 }
 
-export function changeArchived(id: string, archived: boolean, account = PRIMARY): Promise<unknown> {
+export function changeArchived(id: string, archived: boolean, account: string): Promise<unknown> {
   return modify(id, archived ? { removeLabelIds: ["INBOX"] } : { addLabelIds: ["INBOX"] }, account);
 }
 
-export function changeStarred(id: string, starred: boolean, account = PRIMARY): Promise<unknown> {
+export function changeStarred(id: string, starred: boolean, account: string): Promise<unknown> {
   return modify(id, starred ? { addLabelIds: ["STARRED"] } : { removeLabelIds: ["STARRED"] }, account);
 }
 
@@ -346,17 +301,17 @@ export function replyTextFromMime(mime: string, signatureChars = 0): string {
 }
 
 /** The typed text of a waiting reply's draft, read back from Gmail. */
-export async function readDraftText(draftId: string, account = PRIMARY, signatureChars = 0): Promise<string> {
+export async function readDraftText(draftId: string, account: string, signatureChars = 0): Promise<string> {
   const draft = await gmail<{ message?: { raw?: string } }>("drafts/" + encodeURIComponent(draftId) + "?format=raw", {}, account);
   const raw = draft?.message?.raw;
   if (!raw) throw new LocalizedError("errors.draftUnreadable");
   return replyTextFromMime(decodeBase64Url(raw), signatureChars);
 }
 
-export function sendDraft(draftId: string, account = PRIMARY): Promise<unknown> {
+export function sendDraft(draftId: string, account: string): Promise<unknown> {
   return gmail("drafts/send", { method: "POST", body: JSON.stringify({ id: draftId }) }, account);
 }
 
-export function deleteDraft(draftId: string, account = PRIMARY): Promise<unknown> {
+export function deleteDraft(draftId: string, account: string): Promise<unknown> {
   return gmail("drafts/" + encodeURIComponent(draftId), { method: "DELETE" }, account);
 }

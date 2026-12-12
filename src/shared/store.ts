@@ -9,7 +9,7 @@
  *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
  *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
  */
-import { knownKey, messageKey } from "./messageKey.ts";
+import { gmailId, knownKey, messageKey } from "./messageKey.ts";
 import { ACCOUNT_COLORS, defaultLabel, withSettingsDefaults } from "./model.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings } from "./types.ts";
 
@@ -72,14 +72,15 @@ export function touchesShared(changes: Record<string, unknown>, fields: (keyof S
 }
 export const inboxKey = (accountId: string): string => "lg:inbox:" + accountId;
 
-export const PRIMARY_ID = "primary";
+/** The id versions before 0.2.1 gave the account signed in to Chrome. Accounts now use their address. */
+const CHROME_ACCOUNT_ID = "primary";
 const DEFAULT_SIGNIN: SigninState = { startedAt: 0, error: null };
 
 function withDefaults(field: StoredField, value: unknown): StoredState[StoredField] {
   switch (field) {
     case "accounts":
-      // Older versions saved a Chrome placeholder even when only another account was connected.
-      return Array.isArray(value) ? (value as Account[]).filter((a) => a.id !== PRIMARY_ID || a.email) : [];
+      // moveChromeAccount gives this one its address; until then nothing can sign in to it.
+      return Array.isArray(value) ? (value as Account[]).filter((a) => a.id !== CHROME_ACCOUNT_ID) : [];
     case "settings":
       return withSettingsDefaults(value);
     case "signin":
@@ -147,15 +148,10 @@ function nextColor(accounts: Account[]): AccountColor {
   return ACCOUNT_COLORS.find((color) => !accounts.some((a) => a.color === color)) ?? ACCOUNT_COLORS[accounts.length % ACCOUNT_COLORS.length];
 }
 
-/** Adds an account by address; a duplicate of an existing account (including the Chrome one) is ignored. */
+/** Adds an account by address; a duplicate of an existing account is ignored. */
 export function withAddedAccount(accounts: Account[], email: string): Account[] {
   if (accounts.some((a) => sameEmail(a.email, email))) return accounts;
   return [...accounts, { id: email, email, label: defaultLabel(email), color: nextColor(accounts), badge: true, notify: true }];
-}
-
-export function withChromeAccount(accounts: Account[], email: string): Account[] {
-  if (accounts.some((a) => a.id === PRIMARY_ID)) return accounts;
-  return [...accounts, { id: PRIMARY_ID, email, label: defaultLabel(email), color: nextColor(accounts), badge: true, notify: true }];
 }
 
 export function withoutAccount(accounts: Account[], id: string): Account[] {
@@ -173,19 +169,6 @@ export function withAccountMoved(accounts: Account[], id: string, delta: number)
   if (from < 0 || to < 0 || to >= accounts.length) return accounts;
   const without = accounts.filter((a) => a.id !== id);
   return [...without.slice(0, to), accounts[from], ...without.slice(to)];
-}
-
-/** Records the Chrome account's address once known, and drops an added copy of the same account. */
-export function withPrimaryEmail(accounts: Account[], email: string): Account[] {
-  // A refresh can finish after the user removed the Chrome account.
-  if (!accounts.some((a) => a.id === PRIMARY_ID)) return accounts;
-  return accounts
-    .filter((a) => a.id === PRIMARY_ID || !sameEmail(a.email, email))
-    .map((a) => {
-      if (a.id !== PRIMARY_ID || a.email === email) return a;
-      const keepLabel = a.label && a.label !== defaultLabel(a.email);
-      return { ...a, email, label: keepLabel ? a.label : defaultLabel(email) };
-    });
 }
 
 // ---- Inbox snapshots: kept in memory per account so the popup opens with mail already on screen. ----
@@ -289,6 +272,38 @@ export async function dropStoredMailContent(): Promise<void> {
   }
 }
 
+/**
+ * Gives the account versions before 0.2.1 read through Chrome's own sign-in its address as id, like every other
+ * account, along with its snoozes and newest arrival time. Cached mail needs no move: an update clears session
+ * memory. The account list is saved last, so an interrupted move runs again.
+ */
+export async function moveChromeAccount(): Promise<void> {
+  const accountsKey = FIELD_KEYS.accounts;
+  const stored = (await chrome.storage.local.get(accountsKey))[accountsKey];
+  const accounts = Array.isArray(stored) ? (stored as Account[]) : [];
+  const chromeAccount = accounts.find((a) => a.id === CHROME_ACCOUNT_ID);
+  if (!chromeAccount) return;
+  await dropStoredMailContent(); // Puts the oldest snoozes in their own keys first.
+
+  const { email } = chromeAccount;
+  const others = withoutAccount(accounts, CHROME_ACCOUNT_ID);
+  const sameAccount = others.find((a) => sameEmail(a.email, email));
+  const id = sameAccount?.id ?? email;
+  const { snoozed, newest } = await readShared();
+  for (const [key, { accountId, threadId, until }] of Object.entries(snoozed)) {
+    if (accountId !== CHROME_ACCOUNT_ID) continue;
+    // Versions that saved a Chrome placeholder never knew its address, so there is no account to snooze for.
+    if (id) await addSnooze({ id: gmailId(key), accountId: id, threadId }, until);
+    await removeSnooze(key);
+  }
+  const { [CHROME_ACCOUNT_ID]: arrival, ...arrivals } = newest;
+  const isMoved = Boolean(email) && !sameAccount;
+  await saveShared({
+    newest: isMoved && arrival !== undefined ? { ...arrivals, [id]: arrival } : arrivals,
+    accounts: isMoved ? accounts.map((a) => (a === chromeAccount ? { ...a, id } : a)) : others,
+  });
+}
+
 // ---- Snooze: mail stays unread in Gmail; Letterglance hides it until an alarm brings it back. ----
 
 /** Older alarms use the bare Gmail ID. Check their owner before hiding mail. */
@@ -341,12 +356,12 @@ export function legacyAccounts(storage: Storage): Account[] {
   const meta = parseLegacy<Record<string, LegacyMeta>>(storage, "accountMeta") ?? {};
   const added = keys.filter((k) => k.startsWith("account:")).map((k) => k.slice("account:".length))
     .filter((email) => !sameEmail(email, primaryEmail));
-  return (primaryEmail ? [PRIMARY_ID, ...added] : added)
+  return (primaryEmail ? [CHROME_ACCOUNT_ID, ...added] : added)
     .map((id, index) => {
       const m = meta[id] ?? {};
-      const email = id === PRIMARY_ID ? primaryEmail : id;
+      const email = id === CHROME_ACCOUNT_ID ? primaryEmail : id;
       const color = ACCOUNT_COLORS.find((c) => c === m.color) ?? ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
-      const account: Account = { id, email, label: m.label || defaultLabel(email), color, badge: m.badge !== false, notify: m.notify !== false };
+      const account: Account = { id: email, email, label: m.label || defaultLabel(email), color, badge: m.badge !== false, notify: m.notify !== false };
       return { account, order: m.order ?? index };
     })
     .sort((a, b) => a.order - b.order)

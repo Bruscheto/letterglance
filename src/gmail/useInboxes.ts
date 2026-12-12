@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageKey } from "../shared/messageKey.ts";
 import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
-import { ChromeSigninError, ReconnectError } from "../shared/errors.ts";
-import { PRIMARY_ID, readInbox, readKnown, updateShared, withPrimaryEmail, writeInbox, writeKnown } from "../shared/store.ts";
+import { ReconnectError } from "../shared/errors.ts";
+import { readInbox, readKnown, updateShared, writeInbox, writeKnown } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
@@ -20,7 +20,6 @@ export interface LoadResult {
 }
 
 const needsReconnect = (error: unknown): boolean => error instanceof ReconnectError;
-const needsChromeSignin = (error: unknown): boolean => error instanceof ChromeSigninError;
 
 const isFresh = (snapshot: InboxSnapshot | null | undefined): boolean => Boolean(snapshot && Date.now() - snapshot.updated < FRESH_MS);
 
@@ -34,7 +33,6 @@ export async function cachedInbox(accountId: string): Promise<InboxSnapshot | nu
 export function useInboxes(accounts: Account[], enabled: boolean, initial: Inboxes) {
   const [inboxes, setInboxes] = useState<Inboxes>(initial);
   const [reconnect, setReconnect] = useState<string[]>([]);
-  const [signedOut, setSignedOut] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   const [refreshing, setRefreshing] = useState(() => enabled && accounts.some((a) => !isFresh(initial[a.id])));
   /** The last failure, described in the interface language when shown. */
@@ -68,7 +66,6 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
     if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map(messageKey)]);
     await writeInbox(accountId, snapshot);
     if (!current()) return null;
-    if (accountId === PRIMARY_ID && data.email) await updateShared("accounts", (list) => withPrimaryEmail(list, data.email));
     return { accountId, snapshot, arrived, current };
   }, []);
 
@@ -88,13 +85,9 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
       setOffline(!navigator.onLine);
       setReconnect((prev) => {
         const retried = prev.filter((id) => !completed.has(id));
-        return [...retried, ...failures.filter((f) => f.account.id !== PRIMARY_ID && needsReconnect(f.reason)).map((f) => f.account.id)];
+        return [...retried, ...failures.filter((f) => needsReconnect(f.reason)).map((f) => f.account.id)];
       });
-      const primaryFailure = failures.find((f) => f.account.id === PRIMARY_ID);
-      if (completed.has(PRIMARY_ID)) {
-        setSignedOut(Boolean(primaryFailure && needsChromeSignin(primaryFailure.reason) && !live.current.inboxes[PRIMARY_ID]));
-      }
-      const other = failures.find((f) => !(f.account.id !== PRIMARY_ID && needsReconnect(f.reason)));
+      const other = failures.find((f) => !needsReconnect(f.reason));
       if (other && navigator.onLine) setError(other.reason);
 
       if (loaded.length) {
@@ -167,5 +160,5 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
 
   const markSeen = useCallback((id: string) => setFreshIds((prev) => prev.filter((m) => m !== id)), []);
 
-  return { inboxes, reconnect, signedOut, offline, refreshing, loadingMore, error, setError, freshIds, markSeen, load, loadMore };
+  return { inboxes, reconnect, offline, refreshing, loadingMore, error, setError, freshIds, markSeen, load, loadMore };
 }

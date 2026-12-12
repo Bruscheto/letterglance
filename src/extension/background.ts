@@ -1,5 +1,5 @@
 import { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } from "./checker.ts";
-import { dropStoredMailContent, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
+import { dropStoredMailContent, moveChromeAccount, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
 import { CHECK_REQUEST, MAIL_ARRIVED } from "./messages.ts";
@@ -18,6 +18,7 @@ const warn = (what: string) => (error: unknown) => console.warn(`Letterglance co
  */
 const scheduled = (async () => {
   await dropStoredMailContent().catch(warn("clean old mail data"));
+  await moveChromeAccount().catch(warn("move the Chrome account"));
   if (await chrome.alarms.get(CHECK_ALARM)) return false;
   await chrome.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_EVERY_MINUTES });
   return true;

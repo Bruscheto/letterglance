@@ -75,7 +75,7 @@ function preloadPopup() {
   };
 }
 
-const extensionPages = { main: "index.html", signin: "signin.html", addAccount: "add-account.html", background: "src/extension/background.ts" };
+const extensionPages = { main: "index.html", addAccount: "add-account.html", background: "src/extension/background.ts" };
 
 export default defineConfig(({ mode }) => ({
   ...(mode === "demo" && { base: "./" }),

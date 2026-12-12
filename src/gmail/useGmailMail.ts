@@ -16,7 +16,7 @@ import { LocalizedError, describeError } from "../shared/errors.ts";
 import { displayLabel } from "../shared/model.ts";
 import { useI18nFor } from "../i18n/react.tsx";
 import {
-  PRIMARY_ID, isSnoozed, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
+  isSnoozed, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
@@ -37,16 +37,16 @@ function openPage(page: string): void {
   chrome.tabs.create({ url: chrome.runtime.getURL(page) });
 }
 
-function mailStatus(configured: boolean, shared: SharedState, signedOut: boolean, hasData: boolean, refreshing: boolean): MailStatus {
+function mailStatus(configured: boolean, shared: SharedState, hasData: boolean, refreshing: boolean): MailStatus {
   if (!configured) return "unconfigured";
   const pending = Date.now() - shared.signin.startedAt < SIGNIN_PENDING_MS;
-  if (!shared.accounts.length || (signedOut && !hasData)) return pending ? "connecting" : "onboarding";
+  if (!shared.accounts.length) return pending ? "connecting" : "onboarding";
   return !hasData && refreshing ? "loading" : "ready";
 }
 
 /** Real Gmail for the extension popup, starting from state read before the first render. */
 export function useGmailMail(start: PopupStart): MailSource {
-  const configured = Boolean(chrome.runtime.getManifest().oauth2?.client_id);
+  const { configured } = start;
   const shared = useSharedState(start.shared);
   const i18n = useI18nFor(shared.settings.interfaceLanguage);
   const liveI18n = useRef(i18n);
@@ -145,7 +145,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       updateShared("signin", (s) => ({ ...s, startedAt: 0 }));
     },
     addAccount: () => openPage("add-account.html"),
-    reconnect: (id: string) => openPage(id === PRIMARY_ID ? "signin.html" : "add-account.html?email=" + encodeURIComponent(id)),
+    reconnect: (id: string) => openPage("add-account.html?email=" + encodeURIComponent(id)),
     updateAccount: (id: string, patch: Partial<Account>) => {
       updateShared("accounts", (list) => withAccountPatch(list, id, patch));
     },
@@ -156,7 +156,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       await updateShared("accounts", (list) => withoutAccount(list, id));
       await Promise.all([
         mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
-        id === PRIMARY_ID ? undefined : forgetAccountToken(id),
+        forgetAccountToken(id),
       ]);
       notify(t("status.accountRemoved"));
     },
@@ -182,7 +182,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
     source: "gmail",
-    status: mailStatus(configured, shared, inbox.signedOut, hasData, inbox.refreshing),
+    status: mailStatus(configured, shared, hasData, inbox.refreshing),
     auth: { error: shared.signin.error },
     offline: inbox.offline,
     refreshing: inbox.refreshing && hasData,

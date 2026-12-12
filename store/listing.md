@@ -29,11 +29,10 @@ In this order:
    tester adds.
 6. **Google Auth Platform > Data access:** Add scope `https://www.googleapis.com/auth/gmail.modify`.
 7. **Google Auth Platform > Clients:**
-   - Create client, type **Chrome Extension**, name `Letterglance extension`, Item ID: the ID from step 2.
-   - Create client, type **Web application**, name `Letterglance account picker`, Authorized redirect URIs:
-     `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` (with the trailing slash).
-8. **Locally:** put both client IDs and the key in `oauth.local.json`
-   (`{ "clientId": "<Chrome Extension client ID>", "webClientId": "<Web client ID>", "key": "<public key>" }`), run
+   Create client, type **Web application**, name `Letterglance account picker`, Authorized redirect URIs:
+   `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` (with the trailing slash).
+8. **Locally:** put the client ID and the key in `oauth.local.json`
+   (`{ "webClientId": "<Web client ID>", "key": "<public key>" }`), run
    `npm run package:store`, and upload the new zip to the same item (**Package > Upload new package**).
 9. **Chrome Web Store, Store listing:** the fields in "Store listing" below, plus at least one 1280×800 screenshot.
 10. **Chrome Web Store, Privacy practices:** the fields in "Privacy practices tab" below. The privacy policy URL is
@@ -111,7 +110,14 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 ### Release note
 
-0.2.0 (enter the English text; under Chinese (China), the Chinese one):
+0.2.1 (enter the English text; under Chinese (China), the Chinese one):
+
+> Every account now connects the same way, through Google's account picker. An account connected with an early version
+> keeps its name, color and snoozed mail, and may ask you to reconnect once.
+
+> 所有账号现在都通过 Google 的账号选择页面连接。早期版本连接的账号会保留名称、颜色和已延后的邮件，可能需要你重新连接一次。
+
+0.2.0:
 
 > Simpler sign-in and clearer Settings. Connect any Google account from one button, and remove any account,
 > including the last. Settings now has one rule for the toolbar badge and one for new mail notifications, and each
@@ -183,9 +189,25 @@ only on their request and with their consent, is a user-facing feature of the si
 ## Google OAuth verification (Google Cloud console)
 
 `gmail.modify` is a **restricted** scope, so the OAuth consent screen must pass restricted-scope verification
-before anyone outside your test users can sign in. Google requires an annual third-party security assessment
-(CASA) for restricted scopes; its level depends on user count and data handling. Describe the Assist data flow
-below plainly in the submission.
+to remove the "unverified app" screen and the limit of 100 new users. In Testing, only listed test users can sign in.
+
+Google's developer guide asks for the annual third-party security assessment (CASA) when an app accesses restricted
+data from or through a third-party server; its help center words the rule more broadly. Letterglance has no server, but
+Assist sends mail to the user's AI provider, so describe that data flow plainly and let Google decide. The Trust & Safety
+team says when an assessment is needed; don't buy one before that.
+
+**Order:**
+
+1. Finish the checks with a real account, then verify `diegozhou.com` in Search Console ("Custom domain" below).
+2. **Branding:** fill in the app name, support email, home page and privacy policy, with
+   `diegozhou.com` and `chromiumapp.org` (the sign-in redirect) as authorized domains. Choose **Verify
+   Branding**, then **Publish branding** within 7 days. Data access can't be reviewed before this.
+3. **Clients:** once 0.2.1 is live in the store, delete the old **Chrome Extension** client. Only 0.2.0 and earlier use it, and the
+   demo video has to show every client in the project.
+4. **Audience:** choose **Publish app**. Anyone can now sign in past the unverified-app screen, up to 100 new users in
+   total until verification passes.
+5. **Verification Center:** submit `gmail.modify` with the justification, data handling and demo video below. Watch the
+   support and developer contact emails for questions.
 
 **Scope:** `https://www.googleapis.com/auth/gmail.modify`
 
@@ -248,19 +270,19 @@ below plainly in the submission.
 **Other requirements:** app homepage and privacy policy on a verified domain (`diegozhou.com`, see "Custom domain" below), the app name and logo on the
 consent screen matching the store listing, and the support email diego.zq.chou@gmail.com (the same contact as the privacy policy).
 
-## OAuth clients for the store build
+## OAuth client for the store build
 
 1. Use the existing Letterglance store item ID `eoobaofkejchldbiglegniejoolabdjp`.
-2. In Google Cloud, create a **Chrome Extension** OAuth client with that item ID, and add
-   `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/` as a redirect URI on the **Web application** client.
-3. Put both client IDs in `oauth.local.json`, and the public key from **Package > View public key** as `key`:
+2. In Google Cloud, create a **Web application** OAuth client with the redirect URI
+   `https://eoobaofkejchldbiglegniejoolabdjp.chromiumapp.org/`.
+3. Put its client ID in `oauth.local.json`, and the public key from **Package > View public key** as `key`:
 
    ```json
-   { "clientId": "…apps.googleusercontent.com", "webClientId": "…apps.googleusercontent.com", "key": "MIIBIjANBg…" }
+   { "webClientId": "…apps.googleusercontent.com", "key": "MIIBIjANBg…" }
    ```
 
    With the key, `npm run build` produces an unpacked extension with the same ID as the store item, so the same
-   OAuth clients work while you test locally. The store package never includes the key.
+   OAuth client works while you test locally. The store package never includes the key.
 4. Run `npm run package:store` and upload the new zip.
 
 ## Custom domain

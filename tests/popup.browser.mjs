@@ -1,6 +1,6 @@
 // Run against an isolated copy of the production popup. No personal profile, OAuth client or live mail.
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -26,6 +26,7 @@ function fixture() {
         important: true, to: [accountId],
       };
     });
+    session["grant:" + accountId] = { token: "test", expires: updated + 3600000 };
     session["lg:inbox:" + accountId] = { version: 3, updated, email: accountId, total: messages.length, messages };
   }
   session["lg:bodies"] = { version: 3, bodies };
@@ -37,13 +38,11 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "letterglance-"));
   t.after(() => rm(folder, { recursive: true, force: true }));
   await cp(new URL("../dist/client/", import.meta.url), folder, { recursive: true });
-  const path = join(folder, "manifest.json");
-  const manifest = JSON.parse(await readFile(path, "utf8"));
-  manifest.oauth2 = { client_id: "1234-test.apps.googleusercontent.com", scopes: [] };
-  await writeFile(path, JSON.stringify(manifest));
+  await writeFile(join(folder, "account-picker.json"), JSON.stringify({ clientId: "1234-test.apps.googleusercontent.com" }));
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true, offline: true,
-    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder],
+    // Playwright's offline mode doesn't cover the extension's worker, so no host resolves either.
+    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder, "--host-resolver-rules=MAP * ~NOTFOUND"],
   });
   try {
     context.setDefaultTimeout(8000);

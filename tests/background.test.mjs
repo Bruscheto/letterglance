@@ -9,11 +9,11 @@ const env = {};
 function message(id, name, email, subject, to) {
   return { id, threadId: "t" + id, from: `${name} <${email}>`, subject, to, receivedAt: 1_700_000_000_000 + Number(id) * 60_000 };
 }
-const ownAddress = (token) => (token === "primary" ? "me@gmail.com" : token);
 
-const VALID_GRANT = { token: "work@co.com", expires: Date.now() + 3_600_000 };
+const grant = (email) => ({ ["grant:" + email]: { token: email, expires: Date.now() + 3_600_000 } });
+const ME = "me@gmail.com";
 
-function reset({ mail = {}, local = {}, forbidMessages = false, session = { "grant:work@co.com": VALID_GRANT }, googleSignedIn = [], tokenOwner = null,
+function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...grant(ME), ...grant("work@co.com") }, googleSignedIn = [], tokenOwner = null,
   sent = [], starred = [], labels = [], labelled = {} } = {}) {
   env.mail = mail; // accountId -> message[]
   // These tests count all unread and notify about mail from people unless they say otherwise; the "Needs you"
@@ -29,7 +29,6 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { "gra
   env.googleSignedIn = googleSignedIn; // accounts Google can renew silently
   env.tokenOwner = tokenOwner; // force silent sign-in to return another account's token
   env.authFlows = 0;
-  env.chromeTokenRequests = 0;
   env.badge = null;
   env.notifications = [];
   env.alarms = {};
@@ -57,7 +56,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (token === "stale") return { ok: false, status: 401, json: async () => ({}) };
   const inbox = env.mail[token] ?? [];
   const path = new URL(url).pathname.replace("/gmail/v1/users/me/", "");
-  if (path === "profile") return ok({ emailAddress: token === "primary" ? "me@gmail.com" : token });
+  if (path === "profile") return ok({ emailAddress: token });
   if (path === "labels/INBOX") return ok({ messagesUnread: inbox.length, messagesTotal: inbox.length + 20 });
   if (env.forbidMessages && path.startsWith("messages")) return { ok: false, status: 403, json: async () => ({}) };
   if (path === "drafts/send") {
@@ -65,7 +64,7 @@ globalThis.fetch = async (url, options = {}) => {
     env.sentDrafts.push({ id: JSON.parse(options.body).id, token });
     return ok({ id: "sent" });
   }
-  if (path === "settings/sendAs") return ok({ sendAs: [{ sendAsEmail: ownAddress(token) }] });
+  if (path === "settings/sendAs") return ok({ sendAs: [{ sendAsEmail: token }] });
   if (path === "labels" && options.method === "POST") {
     const label = { id: "L" + (env.labels.length + 1), name: JSON.parse(options.body).name };
     env.labels.push(label);
@@ -106,15 +105,13 @@ globalThis.fetch = async (url, options = {}) => {
   return ok({
     threadId: m?.threadId, internalDate: String(m?.receivedAt ?? 1_700_000_000_000), snippet: "Hi &amp; hello",
     labelIds: m ? ["INBOX", "UNREAD"] : ["INBOX"],
-    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "To", value: m?.to ?? ownAddress(token) }, { name: "Subject", value: m?.subject ?? "" }] },
+    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "To", value: m?.to ?? token }, { name: "Subject", value: m?.subject ?? "" }] },
   });
 };
 
 // Each account's token is its id, so the fake Gmail can tell accounts apart.
 globalThis.chrome = {
   identity: {
-    getAuthToken: async () => { env.chromeTokenRequests++; return { token: "primary" }; },
-    removeCachedAuthToken: async () => {},
     getRedirectURL: () => "https://ext.chromiumapp.org/",
     launchWebAuthFlow: async ({ url, interactive }) => {
       env.authFlows += 1;
@@ -176,7 +173,7 @@ const { runOutbox } = await import("../src/extension/outbox.ts");
 const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
 
 const ACCOUNTS = [
-  { id: "primary", label: "Personal", email: "me@gmail.com", badge: true, notify: true },
+  { id: ME, label: "Personal", email: "me@gmail.com", badge: true, notify: true },
   { id: "work@co.com", label: "Work", email: "work@co.com", badge: true, notify: true },
 ];
 const priya = message("1", "Priya", "priya@co.com", "Design review");
@@ -186,28 +183,28 @@ const jamie = message("3", "Jamie", "jamie@gmail.com", "Hike?");
 beforeEach(() => reset());
 
 test("first check sets the badge without notifying about existing mail", async () => {
-  reset({ mail: { primary: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
   await checkMail();
   assert.equal(env.badge, "3");
   assert.equal(env.notifications.length, 0);
 });
 
-test("a fresh install never requests the Chrome token during background checks", async () => {
-  reset({ mail: { primary: [jamie] } });
+test("a fresh install never asks Google for a token during background checks", async () => {
+  reset({ mail: { [ME]: [jamie] } });
   assert.deepEqual(await checkMail(), []);
-  assert.equal(env.chromeTokenRequests, 0);
+  assert.equal(env.authFlows, 0);
 });
 
-test("removing the last account clears the badge and stops checking Chrome mail", async () => {
-  reset({ mail: { primary: [jamie] }, local: { "lg:accounts": [] } });
+test("removing the last account clears the badge and stops checking mail", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: { "lg:accounts": [] } });
   env.badge = "1";
   assert.deepEqual(await checkMail(), []);
   assert.equal(env.badge, "");
-  assert.equal(env.session["lg:inbox:primary"], undefined);
+  assert.equal(env.session["lg:inbox:" + ME], undefined);
 });
 
 test("new mail from people notifies; automated mail stays quiet by default", async () => {
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS } });
   await checkMail();
   env.mail["work@co.com"] = [priya, receipt];
   await checkMail();
@@ -218,22 +215,22 @@ test("new mail from people notifies; automated mail stays quiet by default", asy
 
 test("muted accounts and Notify off send nothing", async () => {
   const muted = ACCOUNTS.map((a) => (a.id === "work@co.com" ? { ...a, notify: false } : a));
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": muted } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": muted } });
   await checkMail();
   env.mail["work@co.com"] = [priya];
-  env.mail.primary = [jamie];
+  env.mail[ME] = [jamie];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
 
   env.local["lg:settings"] = { badge: "all", notify: "off" };
-  env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
+  env.mail[ME] = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
   await checkMail();
   assert.equal(env.notifications.length, 1);
 });
 
 test("notifications and the toolbar title follow the interface language; sender and subject stay as written", async () => {
   const chinese = { "lg:accounts": ACCOUNTS, "lg:settings": { interfaceLanguage: "zh-Hans" } };
-  reset({ mail: { primary: [], "work@co.com": [] }, local: chinese });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: chinese });
   await checkMail();
   env.mail["work@co.com"] = [priya];
   await checkMail();
@@ -244,7 +241,7 @@ test("notifications and the toolbar title follow the interface language; sender 
   assert.equal(env.title, "打开 Letterglance");
 
   env.local["lg:settings"] = { ...env.local["lg:settings"], interfaceLanguage: "en" };
-  env.mail.primary = [jamie];
+  env.mail[ME] = [jamie];
   await checkMail();
   assert.deepEqual(env.notifications.at(-1).buttons, [{ title: "Mark as read" }]);
   await updateToolbarTitle();
@@ -254,7 +251,7 @@ test("notifications and the toolbar title follow the interface language; sender 
 test("quiet hours hold back notifications but not the badge", async () => {
   const hour = new Date().getHours();
   const quiet = { quietHours: true, quietFrom: hour, quietTo: (hour + 1) % 24 };
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet } });
   await checkMail();
   env.mail["work@co.com"] = [priya];
   await checkMail();
@@ -262,14 +259,14 @@ test("quiet hours hold back notifications but not the badge", async () => {
   assert.equal(env.badge, "1");
 
   env.local["lg:settings"] = { badge: "all", notify: "people", ...quiet, quietHours: false };
-  env.mail.primary = [jamie];
+  env.mail[ME] = [jamie];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Jamie"]);
 });
 
 test("badge follows the badge setting and per-account opt-out", async () => {
   const noWork = ACCOUNTS.map((a) => (a.id === "work@co.com" ? { ...a, badge: false } : a));
-  reset({ mail: { primary: [jamie, receipt], "work@co.com": [priya] }, local: { "lg:accounts": noWork, "lg:settings": { badge: "people" } } });
+  reset({ mail: { [ME]: [jamie, receipt], "work@co.com": [priya] }, local: { "lg:accounts": noWork, "lg:settings": { badge: "people" } } });
   await checkMail();
   assert.equal(env.badge, "1");
   env.local["lg:settings"] = { badge: "off" };
@@ -278,7 +275,7 @@ test("badge follows the badge setting and per-account opt-out", async () => {
 });
 
 test("snoozed mail is left out of the badge and comes back with a reminder", async () => {
-  reset({ mail: { primary: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
   await addSnooze({ id: "1", accountId: "work@co.com", threadId: "t1", subject: "Design review", from: { name: "Priya" } }, Date.now() + 1000);
   const key = knownKey("work@co.com", "1");
   assert.ok(env.alarms["snooze:" + key]);
@@ -293,13 +290,13 @@ test("snoozed mail is left out of the badge and comes back with a reminder", asy
 });
 
 test("each check leaves the popup a snapshot and only fetches messages it has not seen", async () => {
-  reset({ mail: { primary: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
   await checkMail();
   assert.deepEqual(env.session["lg:inbox:work@co.com"].messages.map((m) => m.subject), ["Design review", "Your order"]);
   assert.equal(env.session["lg:inbox:work@co.com"].total, 2);
   assert.equal(env.detailFetches, 3);
 
-  env.mail.primary = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
+  env.mail[ME] = [jamie, message("4", "Ana", "ana@gmail.com", "Lunch")];
   await checkMail();
   assert.equal(env.detailFetches, 4, "only the new message is fetched");
   assert.deepEqual(env.notifications.map((n) => n.title), ["Ana"]);
@@ -308,35 +305,35 @@ test("each check leaves the popup a snapshot and only fetches messages it has no
 test("older unread mail that resurfaces after newer mail is read does not notify", async () => {
   // Only the newest few unread are listed; Nina is older and waits below them.
   const nina = message("0", "Nina", "nina@gmail.com", "Old thread");
-  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  reset({ mail: { [ME]: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   await checkMail();
-  env.mail.primary = [nina];
+  env.mail[ME] = [nina];
   await checkMail();
   assert.equal(env.notifications.length, 0);
 
-  env.mail.primary = [message("5", "Ana", "ana@gmail.com", "Lunch"), nina];
+  env.mail[ME] = [message("5", "Ana", "ana@gmail.com", "Lunch"), nina];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Ana"]);
 });
 
 test("snoozes that wake at the same moment all come back", async () => {
-  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  reset({ mail: { [ME]: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   const until = Date.now() + 1000;
-  await addSnooze({ id: "3", accountId: "primary", threadId: "t3" }, until);
-  await addSnooze({ id: "1", accountId: "primary", threadId: "t1" }, until);
-  await Promise.all([wakeSnoozed(knownKey("primary", "3")), wakeSnoozed(knownKey("primary", "1"))]);
+  await addSnooze({ id: "3", accountId: ME, threadId: "t3" }, until);
+  await addSnooze({ id: "1", accountId: ME, threadId: "t1" }, until);
+  await Promise.all([wakeSnoozed(knownKey(ME, "3")), wakeSnoozed(knownKey(ME, "1"))]);
   assert.deepEqual(Object.keys(env.local).filter((k) => k.startsWith("lg:snooze:")), []);
   assert.deepEqual(env.notifications.map((n) => n.title).sort(), ["Jamie", "Priya"]);
   assert.equal(env.badge, "2");
 });
 
 test("a check requested while one is running runs again afterwards with the new state", async () => {
-  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  reset({ mail: { [ME]: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   let second;
   env.onList = () => {
     // Priya's message is read elsewhere after the first check already counted it.
     env.onList = null;
-    env.mail.primary = [jamie];
+    env.mail[ME] = [jamie];
     second = checkMail();
     assert.equal(checkMail(), second, "further requests share the queued check");
   };
@@ -354,7 +351,7 @@ test("the worker schedules the mail check whenever it starts, if Chrome dropped 
 });
 
 test("with only the labels scope the badge still works", async () => {
-  reset({ mail: { primary: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] }, forbidMessages: true });
+  reset({ mail: { [ME]: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] }, forbidMessages: true });
   await checkMail();
   assert.equal(env.badge, "2");
   assert.equal(env.notifications.length, 0);
@@ -367,7 +364,7 @@ test("Mark as read on a notification marks the message read in Gmail", async () 
 });
 
 test("an added account with no saved token is renewed silently after a reload", async () => {
-  reset({ mail: { primary: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: {}, googleSignedIn: ["work@co.com"] });
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: grant(ME), googleSignedIn: ["work@co.com"] });
   await checkMail();
   assert.equal(env.badge, "2");
   assert.equal(env.session["grant:work@co.com"].token, "work@co.com");
@@ -376,14 +373,14 @@ test("an added account with no saved token is renewed silently after a reload", 
 });
 
 test("an account that is signed out of Google is skipped, not counted", async () => {
-  reset({ mail: { primary: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: {} });
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: grant(ME) });
   await checkMail();
   assert.equal(env.badge, "1");
   assert.equal(env.session["grant:work@co.com"], undefined);
 });
 
 test("a silently returned token for a different account is rejected", async () => {
-  reset({ mail: { primary: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: {}, googleSignedIn: ["work@co.com"], tokenOwner: "other@co.com" });
+  reset({ mail: { [ME]: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: grant(ME), googleSignedIn: ["work@co.com"], tokenOwner: "other@co.com" });
   await checkMail();
   assert.equal(env.badge, "");
   assert.equal(env.session["grant:work@co.com"], undefined);
@@ -391,8 +388,8 @@ test("a silently returned token for a different account is rejected", async () =
 
 test("a token Google revoked early is replaced once and the check succeeds", async () => {
   reset({
-    mail: { primary: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS },
-    session: { "grant:work@co.com": { token: "stale", expires: Date.now() + 3_600_000 } }, googleSignedIn: ["work@co.com"],
+    mail: { [ME]: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS },
+    session: { ...grant(ME), "grant:work@co.com": { token: "stale", expires: Date.now() + 3_600_000 } }, googleSignedIn: ["work@co.com"],
   });
   await checkMail();
   assert.equal(env.badge, "1");
@@ -402,7 +399,7 @@ test("a token Google revoked early is replaced once and the check succeeds", asy
 test("the Needs you badge counts direct mail from people the user knows, until it is seen", async () => {
   const lunch = message("4", "Ana", "ana@gmail.com", "Lunch", "friends@lists.example");
   reset({
-    mail: { primary: [jamie, lunch], "work@co.com": [priya, receipt] },
+    mail: { [ME]: [jamie, lunch], "work@co.com": [priya, receipt] },
     local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } },
     sent: ["priya@co.com", "ana@gmail.com"],
   });
@@ -419,7 +416,7 @@ test("the Needs you badge counts direct mail from people the user knows, until i
 
 test("a sender marked Doesn't need me in Gmail stops counting; Always show counts even automated mail", async () => {
   reset({
-    mail: { primary: [], "work@co.com": [priya, receipt] },
+    mail: { [ME]: [], "work@co.com": [priya, receipt] },
     local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } },
     sent: ["priya@co.com"],
     labels: [{ id: "L1", name: "Letterglance/Doesn't need me" }, { id: "L2", name: "Letterglance/Always show" }],
@@ -435,12 +432,12 @@ test("a sender marked Doesn't need me in Gmail stops counting; Always show count
 test("Needs you notifications: mail from a correspondent notifies, other direct mail does not", async () => {
   const stranger = message("5", "Lee", "lee@gmail.com", "Coffee sometime?");
   reset({
-    mail: { primary: [], "work@co.com": [] },
+    mail: { [ME]: [], "work@co.com": [] },
     local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs", notify: "needs" } },
     sent: ["priya@co.com"],
   });
   await checkMail();
-  env.mail = { primary: [stranger], "work@co.com": [priya, receipt] };
+  env.mail = { [ME]: [stranger], "work@co.com": [priya, receipt] };
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Priya"]);
   assert.equal(env.badge, "1");
@@ -449,7 +446,7 @@ test("Needs you notifications: mail from a correspondent notifies, other direct 
 test("Needs you is the default, and a pinned automated sender still notifies", async () => {
   const order = message("7", "Shop", "orders@shop.com", "Order shipped");
   reset({
-    mail: { primary: [], "work@co.com": [receipt] },
+    mail: { [ME]: [], "work@co.com": [receipt] },
     local: { "lg:accounts": ACCOUNTS },
     labels: [{ id: "L2", name: "Letterglance/Always show" }],
     labelled: { L2: ["2"] },
@@ -465,7 +462,7 @@ test("Needs you is the default, and a pinned automated sender still notifies", a
 test("Needs you notifications wait out quiet hours like every other mode", async () => {
   const hour = new Date().getHours();
   const quiet = { badge: "needs", notify: "needs", quietHours: true, quietFrom: hour, quietTo: (hour + 1) % 24 };
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet }, sent: ["priya@co.com"] });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": quiet }, sent: ["priya@co.com"] });
   await checkMail();
   env.mail["work@co.com"] = [priya];
   await checkMail();
@@ -474,7 +471,7 @@ test("Needs you notifications wait out quiet hours like every other mode", async
 });
 
 test("when a sender lookup fails, Needs you still notifies direct mail from a person", async () => {
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": { notify: "needs" } } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:settings": { notify: "needs" } } });
   await checkMail();
   env.failLookups = true;
   env.mail["work@co.com"] = [priya, receipt];
@@ -483,28 +480,28 @@ test("when a sender lookup fails, Needs you still notifies direct mail from a pe
 });
 
 test("seen ids are dropped once the mail is no longer unread", async () => {
-  reset({ mail: { primary: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: { "grant:work@co.com": VALID_GRANT, "lg:glanced": ["1", "gone"] } });
+  reset({ mail: { [ME]: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: { ...grant(ME), ...grant("work@co.com"), "lg:glanced": ["1", "gone"] } });
   await checkMail();
   assert.deepEqual(env.session["lg:glanced"], ["1"]);
 });
 
 test("after a browser restart, mail that arrived meanwhile notifies and seen ids never go to disk", async () => {
   const late = message("6", "Lee", "lee@gmail.com", "While you were away");
-  reset({ mail: { primary: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  reset({ mail: { [ME]: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   await checkMail();
-  assert.deepEqual(Object.keys(env.session["lg:known"].primary), ["3"]);
+  assert.deepEqual(Object.keys(env.session["lg:known"][ME]), ["3"]);
   assert.equal("lg:known" in env.local, false);
 
   // Chrome clears session memory when the browser closes.
-  env.session = {};
-  env.mail.primary = [jamie, late];
+  env.session = grant(ME);
+  env.mail[ME] = [jamie, late];
   await checkMail();
   assert.deepEqual(env.notifications.map((n) => n.title), ["Lee"]);
 });
 
 test("background checks never reach an AI provider, even with Assist set up", async () => {
   const assist = { provider: "anthropic", model: "claude-opus-5-5", sealedKey: { iv: "aXY=", data: "ZGF0YQ==" }, consentVersion: 1, consentedAt: 1 };
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:assist": assist } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS, "lg:assist": assist } });
   await checkMail();
   env.mail["work@co.com"] = [priya, receipt];
   await checkMail();
@@ -513,7 +510,7 @@ test("background checks never reach an AI provider, even with Assist set up", as
 });
 
 test("a sender choice is saved in Gmail even though Gmail answers with an empty body", async () => {
-  reset({ mail: { primary: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
   const cache = await setSenderMark("work@co.com", { name: "Priya", email: "priya@co.com" }, "never", "1");
   assert.deepEqual(env.batched, [{ ids: ["1"], addLabelIds: ["L1"] }]);
   assert.deepEqual(cache.marked, { 1: { mark: "never", from: "priya@co.com" } });
@@ -522,7 +519,7 @@ test("a sender choice is saved in Gmail even though Gmail answers with an empty 
 
 test("a sender choice saved while a check runs is not overwritten by the check", async () => {
   reset({
-    mail: { primary: [], "work@co.com": [priya] },
+    mail: { [ME]: [], "work@co.com": [priya] },
     local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } },
     sent: ["priya@co.com"],
   });
@@ -560,13 +557,13 @@ test("the badge clears once every account needs signing in again, but survives a
 test("mail the open popup already chimed for notifies silently, and one check chimes once for all accounts", async () => {
   const ana = message("10", "Ana", "ana@gmail.com", "Lunch");
   const sam = message("11", "Sam", "sam@co.com", "Notes");
-  reset({ mail: { primary: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS } });
   await checkMail();
-  env.mail = { primary: [ana], "work@co.com": [sam] };
+  env.mail = { [ME]: [ana], "work@co.com": [sam] };
   // Well past any chime an earlier test played.
   const realNow = Date.now;
   Date.now = () => realNow() + 60_000;
-  await chimeFor([knownKey("primary", "10")], "oxygen").finally(() => { Date.now = realNow; });
+  await chimeFor([knownKey(ME, "10")], "oxygen").finally(() => { Date.now = realNow; });
   assert.equal(env.chimes, 1);
   await checkMail();
   assert.equal(env.chimes, 1, "Ana was chimed for by the popup; Sam shares the chime just played");
@@ -634,11 +631,11 @@ test("a failed send leaves the draft and says so; a draft Undo already deleted s
 
 test("same Gmail ID can be snoozed and woken independently in two accounts", async () => {
   const home = message("1", "Home", "home@example.invalid", "Home note");
-  reset({ mail: { primary: [home], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
+  reset({ mail: { [ME]: [home], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
   for (const account of ACCOUNTS) await addSnooze({ accountId: account.id, id: "1" }, Date.now() + 5000);
   await checkMail();
   assert.equal(env.badge, "");
-  await wakeSnoozed(knownKey("primary", "1"));
+  await wakeSnoozed(knownKey(ME, "1"));
   assert.equal(env.badge, "1");
   assert.equal(env.notifications.at(-1).title, "Home");
   await wakeSnoozed(knownKey("work@co.com", "1"));
@@ -647,7 +644,7 @@ test("same Gmail ID can be snoozed and woken independently in two accounts", asy
 });
 
 test("legacy snooze alarms still wake only their original account", async () => {
-  reset({ mail: { primary: [priya], "work@co.com": [priya] }, local: {
+  reset({ mail: { [ME]: [priya], "work@co.com": [priya] }, local: {
     "lg:accounts": ACCOUNTS, "lg:snooze:1": { accountId: "work@co.com", until: 10 },
   } });
   await checkMail();
@@ -658,23 +655,23 @@ test("legacy snooze alarms still wake only their original account", async () => 
 });
 
 test("seeing a message in one account keeps its same-ID counterpart in the badge", async () => {
-  reset({ mail: { primary: [priya], "work@co.com": [priya] }, sent: ["priya@co.com"],
+  reset({ mail: { [ME]: [priya], "work@co.com": [priya] }, sent: ["priya@co.com"],
     local: { "lg:accounts": ACCOUNTS, "lg:settings": { badge: "needs" } } });
   await checkMail();
   assert.equal(env.badge, "2");
-  env.session["lg:glanced"] = [knownKey("primary", "1")];
+  env.session["lg:glanced"] = [knownKey(ME, "1")];
   await checkMail();
   assert.equal(env.badge, "1");
-  env.mail.primary = [];
+  env.mail[ME] = [];
   await checkMail();
   assert.deepEqual(env.session["lg:glanced"], []);
 });
 
 test("background reads cannot restore an account removed during the check", async () => {
-  reset({ mail: { primary: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  reset({ mail: { [ME]: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   env.onList = () => { env.local["lg:accounts"] = []; };
   await checkMail();
-  assert.equal(env.session["lg:inbox:primary"], undefined);
-  assert.equal(env.session["lg:known"]?.primary, undefined);
-  assert.equal(env.session["lg:glance:primary"], undefined);
+  assert.equal(env.session["lg:inbox:" + ME], undefined);
+  assert.equal(env.session["lg:known"]?.[ME], undefined);
+  assert.equal(env.session["lg:glance:" + ME], undefined);
 });

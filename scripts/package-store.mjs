@@ -9,10 +9,10 @@ const root = new URL("../", import.meta.url);
 const out = new URL("dist/store/", root);
 
 const config = await readOAuthConfig();
-if (!config.clientId || !config.webClientId) {
+if (!config.webClientId) {
   throw new Error(
-    "The store package needs both OAuth clients registered for the store's extension ID.\n" +
-    "Set clientId and webClientId in oauth.local.json (or GOOGLE_OAUTH_CLIENT_ID / GOOGLE_WEB_CLIENT_ID). See README > Publishing.",
+    "The store package needs the Web application OAuth client with the store extension's redirect URI.\n" +
+    "Set webClientId in oauth.local.json (or GOOGLE_WEB_CLIENT_ID). See store/listing.md.",
   );
 }
 
@@ -37,7 +37,7 @@ async function listFiles(folder, prefix = "") {
   return nested.flat();
 }
 const files = await listFiles("dist/store/");
-const ALLOWED = /^(index\.html|signin\.html|add-account\.html|background\.js|mail-audio\.(html|js)|sounds\/(?:(?:yaru|ocean|oxygen)\.ogg|(?:CREDITS|LGPL|GPL)\.txt)|boot\.js|manifest\.json|_locales\/(?:en|zh_CN)\/messages\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/[\w.-]+\.(js|css|woff2))$/;
+const ALLOWED = /^(index\.html|add-account\.html|background\.js|mail-audio\.(html|js)|sounds\/(?:(?:yaru|ocean|oxygen)\.ogg|(?:CREDITS|LGPL|GPL)\.txt)|boot\.js|manifest\.json|_locales\/(?:en|zh_CN)\/messages\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/[\w.-]+\.(js|css|woff2))$/;
 const unexpected = files.filter((f) => !ALLOWED.test(f));
 if (unexpected.length) throw new Error(`Unexpected files in the store package: ${unexpected.join(", ")}`);
 if (files.some((f) => /^assets\/App-/.test(f))) throw new Error("The web prototype leaked into the store package.");

@@ -108,7 +108,7 @@ test("concurrent body reads share a request and removal invalidates late respons
 });
 
 test("star and undo use the chosen account and send the bare ID to Gmail", async () => {
-  const other = { ...message, accountId: "primary" };
+  const other = { ...message, accountId: "me@gmail.com" };
   const inboxes = { primary: { ...snapshot, messages: [other] }, [account.id]: snapshot };
   const calls: string[] = [];
   globalThis.fetch = async (url) => {

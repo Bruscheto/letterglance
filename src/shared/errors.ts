@@ -23,13 +23,6 @@ export class ReconnectError extends LocalizedError {
   }
 }
 
-/** Chrome's own sign-in (the profile account) returned no token or refused. */
-export class ChromeSigninError extends LocalizedError {
-  constructor(detail: string) {
-    super("errors.chromeSignin", { detail });
-  }
-}
-
 /** Undo stopped a reply before it was sent. */
 export class ReplyCancelledError extends LocalizedError {
   constructor() {

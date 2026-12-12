@@ -9,7 +9,7 @@ globalThis.DOMParser = new Window().DOMParser as unknown as typeof DOMParser;
 const session = new Map<string, unknown>();
 globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
-  identity: { getRedirectURL: () => "", getAuthToken: async () => ({ token: "t" }) },
+  identity: { getRedirectURL: () => "" },
   storage: {
     session: {
       get: async (key: string) => (session.has(key) ? { [key]: session.get(key) } : {}),
@@ -81,12 +81,13 @@ test("signatures are cached in session storage and read again from Gmail when st
     return new Response(JSON.stringify({ sendAs: [{ sendAsEmail: "alex@lumen.studio", isPrimary: true, signature: "<div>Alex</div>" }] }));
   }) as typeof fetch;
   const now = Date.now();
-  assert.equal(await loadSignature("primary", "Alex@lumen.studio", now), "Alex");
-  assert.equal(await loadSignature("primary", "alex@lumen.studio", now + 60_000), "Alex");
+  session.set("grant:me@gmail.com", { token: "t", expires: now + 3_600_000 });
+  assert.equal(await loadSignature("me@gmail.com", "Alex@lumen.studio", now), "Alex");
+  assert.equal(await loadSignature("me@gmail.com", "alex@lumen.studio", now + 60_000), "Alex");
   assert.equal(calls, 1);
-  assert.deepEqual([...session.keys()], ["lg:signature:primary"]);
-  await loadSignature("primary", "alex@lumen.studio", now + 11 * 60_000);
+  assert.deepEqual([...session.keys()], ["grant:me@gmail.com", "lg:signature:me@gmail.com"]);
+  await loadSignature("me@gmail.com", "alex@lumen.studio", now + 11 * 60_000);
   assert.equal(calls, 2);
-  await removeSignature("primary");
-  assert.equal(session.size, 0);
+  await removeSignature("me@gmail.com");
+  assert.deepEqual([...session.keys()], ["grant:me@gmail.com"]);
 });
