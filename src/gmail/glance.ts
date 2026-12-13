@@ -115,6 +115,9 @@ async function readMarks(accountId: string, cache: GlanceCache): Promise<Pick<Gl
 const hasAny = async (accountId: string, query: string): Promise<boolean> =>
   (await listIds("q=" + encodeURIComponent(query), accountId, 1)).length > 0;
 
+/** One id-only search: has the user sent mail to this address? */
+export const hasWrittenTo = (accountId: string, address: string): Promise<boolean> => hasAny(accountId, `in:sent to:${address}`);
+
 /** Looks up what the rules still need to know about these messages' senders. Failures leave a sender unknown. */
 async function lookUpSenders(accountId: string, messages: Message[], cache: GlanceCache): Promise<Pick<GlanceCache, "sent" | "starred">> {
   const pending = pendingLookups(messages, contextFrom(cache));

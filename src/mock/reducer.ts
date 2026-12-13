@@ -1,18 +1,19 @@
 /** The prototype's sample-mail state machine. Pure, so every scenario is testable without React. */
-import { ARRIVING_MESSAGES, MOCK_ACCOUNTS, initialMessages, withTimestamps } from "./data.ts";
-import type { MockMessage, SampleMessage } from "./data.ts";
+import { ARRIVING_MESSAGES, MOCK_ACCOUNTS, initialMessages, spamMessages, withTimestamps } from "./data.ts";
+import type { MockMessage, MockSpam, SampleMessage } from "./data.ts";
 import { DEFAULT_SETTINGS } from "../shared/model.ts";
 import { withAccountMoved, withAccountPatch } from "../shared/store.ts";
 import { createI18n } from "../i18n/index.ts";
 import type { MessageKey, Translate } from "../i18n/index.ts";
 import type { Account, AccountStatus, MailStatus, SenderMark, Settings, Toast } from "../shared/types.ts";
 
-export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "loading" | "caught-up" | "reconnect" | "offline";
+export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "spam" | "loading" | "caught-up" | "reconnect" | "offline";
 
 export const SCENARIOS: readonly { id: ScenarioId; label: string; hint: string }[] = [
   { id: "first-run", label: "First run", hint: "Before Gmail is connected" },
   { id: "sign-in-error", label: "Sign-in failed", hint: "Gmail access wasn't granted" },
   { id: "inbox", label: "Inbox", hint: "Three accounts with unread mail" },
+  { id: "spam", label: "Found in spam", hint: "An interview email Gmail filtered" },
   { id: "loading", label: "Loading", hint: "Opening while mail loads" },
   { id: "caught-up", label: "Caught up", hint: "Nothing left to read" },
   { id: "reconnect", label: "Needs sign-in", hint: "One account is signed out" },
@@ -29,6 +30,8 @@ interface HistoryEntry extends Toast {
   /** A reply still waiting to be sent: Undo cancels it. */
   reply?: boolean;
   /** A sender choice, with the choice it replaced, so Undo can put that back. */
+  /** A message moved out of spam, so Undo can put it back. */
+  spam?: MockSpam;
   sender?: { accountId: string; email: string; previous: SenderMark | null };
 }
 
@@ -50,6 +53,7 @@ export interface MockState {
   /** Shown in the interface language by the mail source. */
   authError: MessageKey | null;
   marks: MockMarks;
+  spam: MockSpam[];
   glanced: string[];
 }
 
@@ -78,6 +82,7 @@ export type MockAction =
   | { type: "remove-account"; id: string }
   | { type: "settings"; patch: Partial<Settings> }
   | { type: "mark-sender"; accountId: string; email: string; mark: SenderMark | null; label: string }
+  | { type: "not-spam"; id: string }
   | { type: "glanced"; ids: string[] };
 
 const MINUTE = 60_000;
@@ -105,6 +110,7 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
     freshIds: [],
     authError: null,
     marks: {},
+    spam: [],
     glanced: [],
   };
   switch (scenario) {
@@ -112,6 +118,8 @@ export function build(scenario: ScenarioId, now = Date.now()): MockState {
       return { ...base, status: "onboarding", accounts: [], settings: { ...DEFAULT_SETTINGS } };
     case "sign-in-error":
       return { ...base, status: "onboarding", accounts: [], settings: { ...DEFAULT_SETTINGS }, authError: "errors.authDenied" };
+    case "spam":
+      return { ...base, spam: spamMessages() };
     case "loading":
       return { ...base, status: "loading" };
     case "caught-up":
@@ -203,6 +211,10 @@ export function reducer(state: MockState, action: MockAction): MockState {
         const { accountId, email, previous } = last.sender;
         return { ...state, marks: withMark(state.marks, accountId, email, previous), history, toast: null };
       }
+      if (last.spam) {
+        const { spam } = last;
+        return { ...state, spam: [...state.spam, spam], messages: state.messages.filter((m) => m.id !== spam.message.id), history, toast: null };
+      }
       const { stars } = last;
       const messages = stars
         ? state.messages.map((m) => (m.id in stars ? { ...m, starred: stars[m.id] } : m))
@@ -233,6 +245,12 @@ export function reducer(state: MockState, action: MockAction): MockState {
       if (!action.mark) return { ...state, marks, toast: info(action.label) };
       const entry: HistoryEntry = { key: ++toastKey, ids: [], label: action.label, sender: { accountId: action.accountId, email: action.email, previous } };
       return { ...state, marks, history: [...state.history, entry], toast: entry };
+    }
+    case "not-spam": {
+      const spam = state.spam.find((s) => s.match.id === action.id);
+      if (!spam) return state;
+      const entry: HistoryEntry = { key: ++toastKey, ids: [], label: textFor(state)("status.movedToInbox"), spam };
+      return { ...state, spam: state.spam.filter((s) => s !== spam), messages: [spam.message, ...state.messages], history: [...state.history, entry], toast: entry };
     }
     case "glanced":
       return { ...state, glanced: [...new Set([...state.glanced, ...action.ids])] };

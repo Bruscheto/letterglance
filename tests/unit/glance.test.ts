@@ -39,6 +39,16 @@ test("Cc, list mail, bulk mail, automated senders and read mail can wait", () =>
   assert.equal(needsYou(mail(ME), context({ sent: { [ME]: true } })).needs, false, "mail from yourself");
 });
 
+test("mail Gmail filed under Updates or Forums still needs the user when they know the sender, and only then", () => {
+  const reply = mail("dana@lumen.studio", { filed: true });
+  assert.deepEqual(needsYou(reply, context({ sent: { "dana@lumen.studio": true } })), { needs: true, reason: "correspondent" });
+  assert.deepEqual(needsYou(reply, context({ sent: { "dana@lumen.studio": false }, starred: { "dana@lumen.studio": true } })), { needs: true, reason: "starred" });
+  const stranger = context({ sent: { "dana@lumen.studio": false }, starred: { "dana@lumen.studio": false } });
+  assert.equal(needsYou({ ...reply, important: true }, stranger).needs, false, "Gmail marks receipts in Updates important too");
+  assert.equal(shouldNotify(reply, "needs", context()), false, "a failed lookup does not let every update through");
+  assert.equal(shouldNotify(mail("dana@lumen.studio"), "needs", context()), true);
+});
+
 test("a stranger needs the user only if starred before or marked important", () => {
   assert.equal(needsYou(mail("new@x.com"), context({ sent: { "new@x.com": false } })).needs, false);
   assert.deepEqual(needsYou(mail("new@x.com", { important: true }), context()), { needs: true, reason: "important" });

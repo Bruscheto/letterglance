@@ -3,6 +3,7 @@ import { ArrowUp } from "@phosphor-icons/react";
 import { AccountTabs, Banners, CaughtUp, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
 import { MessageList } from "./MessageList.tsx";
+import { SpamSection } from "./SpamSection.tsx";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
 import type { MailSource } from "../shared/types.ts";
@@ -54,6 +55,12 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
   useEffect(() => {
     if (unseenIds) actions.markGlanced(unseenIds.split("\n"));
   }, [unseenIds, actions.markGlanced]);
+
+  // In the inbox itself, not in People, Starred or a search.
+  const spam = mode === "inbox" && !term && (
+    <SpamSection matches={mail.spam.filter((m) => activeFilter === "all" || m.accountId === activeFilter)} accountById={nav.accountById}
+      showAccount={activeFilter === "all" && accounts.length > 1} onNotSpam={actions.notSpam} />
+  );
 
   const markAll = () => {
     nav.setCursor(null);
@@ -125,7 +132,7 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
         {loading ? (
           <Skeleton />
         ) : hasRows ? (
-          <MessageList messages={glance ? glance.others : listed} remote={remote}
+          <MessageList messages={glance ? glance.others : listed} spam={spam} remote={remote}
             glance={glance && { ...glance, asks, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
@@ -134,7 +141,12 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
             loadingMore={mail.loadingMore} onLoadMore={() => actions.loadMore(moreIn)}
             onOpen={nav.openPeek} onAct={nav.actOnRow} onSnoozeMenu={nav.setSnoozeFor} onCursor={nav.setCursor} onSeen={actions.markSeen}
             onDismissHint={() => actions.updateSettings({ seenHint: true })} onAddAccount={actions.addAccount} />
-        ) : empty()}
+        ) : (
+          <>
+            {spam}
+            {empty()}
+          </>
+        )}
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
 const CACHE_MS = 86_400_000;
-/** The worker refreshes snapshots every minute; one this recent is shown as is when the popup opens. */
+/** The worker refreshes snapshots every 30 seconds; one this recent is shown as is when the popup opens. */
 const FRESH_MS = 30_000;
 /** Older mail comes in larger steps than the first page, so scrolling waits on Gmail less often. */
 const LOAD_MORE_STEP = INBOX_PAGE_SIZE * 2;

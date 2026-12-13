@@ -45,37 +45,42 @@ In this order:
 
 **Name:** Letterglance
 
-**Summary** (132 characters max, currently 96):
+**Summary** (132 characters max, currently 90):
 
-> See and clear unread mail from all your Gmail accounts from the toolbar, without switching tabs.
+> Know at a glance if any of your Gmail accounts needs you, and reply without opening Gmail.
 
 **Description:**
 
-> Letterglance puts the unread mail from every Gmail account you use in one quiet list in your toolbar, and
-> answers the question you open it with: does anything need me?
->
-> - Opens with a one-line answer: "Nothing needs you." or "2 need you.", with those messages first and the rest
->   folded away
-> - Decides what needs you without AI: people who wrote to you directly and whom you know, or mail Gmail marked
->   important. Tell it "Doesn't need me" or "Always show" for any sender
-> - A toolbar badge that counts only new mail that needs you
-> - See who wrote, the subject and a short preview at a glance
-> - Mark as read, archive or snooze without opening Gmail, and undo if you change your mind
-> - Open a message to read it in full, then move straight to the next one
-> - Get a notification only when new mail needs you, with newsletters and receipts kept quiet
-> - Keep work, school and personal accounts apart with tabs and colors
-> - Reply in a line or two without opening Gmail, with a few seconds to undo
-> - Search every account at once, and keep starred mail one tab away
-> - Use it from the keyboard: J and K to move, R to mark as read, E to archive, S to snooze, / to search
-> - Optional Assist with your own OpenAI or Claude API key: summarize a long message, get reply suggestions,
->   search in plain words, or see one line about what each message that needs you is asking
->
-> Your mail goes straight from Google to your browser. Letterglance has no servers, runs no analytics, never
-> deletes mail and sends only the replies you write. Assist is off by default; when you turn it on, a message
-> goes to the AI provider you chose only when you ask for a summary or suggestions, or, if you also turn on
-> Explain what needs me, the previews of up to five messages that need you when you open the popup.
->
-> Letterglance is open source under the MIT License: https://github.com/Bruscheto/letterglance
+```text
+You have a few Gmail accounts, and most of what lands in them can wait. Letterglance tells you when something can't.
+
+Click the icon and read the first line. "Nothing needs you." Close it and get back to what you were doing. "2 need you." Those two are right at the top, whichever account they came to, and you can answer them without opening Gmail.
+
+How does it know?
+
+It looks for mail a real person sent straight to you: someone you've written to before, someone whose mail you've starred, or a message Gmail marked important. Newsletters, receipts and the rest stay folded underneath. If it gets someone wrong, tell it once with "Always show" or "Doesn't need me". There's no AI in this part.
+
+The number on the icon and the notifications follow the same rule unless you change it, so a newsletter won't interrupt you. While Chrome is open, new mail is checked every 30 seconds.
+
+It looks in spam too. If a note from someone you've written to ends up there, or a personal email about an interview, Letterglance points it out. You decide whether to move it.
+
+What you can do without opening Gmail:
+
+- Read the whole message and send a quick reply, with a few seconds to take it back
+- Mark as read, archive, star or snooze, and undo it if you slip
+- Search all your accounts at once
+- Do most of it from the keyboard
+
+Who can see your mail?
+
+Mail goes straight from Google to your browser. Letterglance has no servers and no analytics, so nobody here ever sees it. It never deletes mail and only sends the replies you write. The code is open if you'd like to check: https://github.com/Bruscheto/letterglance
+
+Want AI? It's there, but off.
+
+Add your own OpenAI or Claude key and Letterglance can summarize a long email, suggest replies, search in plain words, or tell you in one line what each message wants from you. The provider you pick gets the message when you ask for a summary or replies, and your words when you ask it to search. The one-line explanations have their own switch. With that on, opening the popup sends the sender, subject and preview of up to five messages that need you.
+
+Works in English and Simplified Chinese.
+```
 
 ### Simplified Chinese listing (zh_CN)
 
@@ -84,38 +89,60 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 **Summary:**
 
-> 在工具栏里查看并处理所有 Gmail 账号的未读邮件，无需切换标签页。
+> 看一眼就知道哪个 Gmail 账号有事要你处理，不打开 Gmail 也能回复。
 
 **Description:**
 
-> Letterglance 把你所有 Gmail 账号的未读邮件放进工具栏里一个安静的列表，并先回答你打开它时想问的问题：有什么需要我处理吗？
->
-> - 打开就看到一句结论：“没有需要你处理的邮件。”或“2 封需要你处理。”，这些邮件排在最前，其余的收起
-> - 判断哪些需要你处理不用 AI：认识的人直接写给你的邮件，或 Gmail 标为重要的邮件。任何发件人都可以设为“不需要我处理”或“始终显示”
-> - 工具栏徽章只计算需要你处理的新邮件
-> - 一眼看到发件人、主题和简短预览
-> - 不打开 Gmail 就能标为已读、归档或延后，改变主意还能撤消
-> - 打开邮件阅读全文，然后直接看下一封
-> - 只在有需要你处理的新邮件时通知，简报和收据保持安静
-> - 用标签页和颜色区分工作、学校和个人账号
-> - 不打开 Gmail 也能回一两句话，发送前有几秒可以撤消
-> - 一次搜索所有账号，已加星标的邮件就在旁边的标签页
-> - 用键盘操作：J 和 K 移动，R 标为已读，E 归档，S 延后，/ 搜索
-> - 可选的 Assist，使用你自己的 OpenAI 或 Claude API 密钥：总结长邮件、获得回复建议、用自然语言搜索，或看到一行说明每封需要你处理的邮件要你做什么
-> - 界面语言：跟随浏览器，或在设置中选择 English 或简体中文
->
-> 邮件直接从 Google 传到你的浏览器。Letterglance 没有服务器，不做数据分析，从不删除邮件，只发送你写的回复。Assist 默认关闭；开启后，只有在你要求总结或建议回复时，才会把那封邮件发送给你选择的 AI 服务商；如果你同时开启了“说明哪些需要我处理”，打开弹出窗口时还会发送最多五封需要你处理的邮件的预览。
->
-> Letterglance 以 MIT 许可证开源：https://github.com/Bruscheto/letterglance
+```text
+好几个 Gmail 账号，来回点开看，大多是简报、收据和通知。Letterglance 帮你先看一眼：到底有没有需要你处理的。
+
+点一下工具栏图标，看第一行就够了。“没有需要你处理的邮件。”关掉，接着忙你的。“2 封需要你处理。”这两封就排在最上面，不管来自哪个账号，直接回就行，不用打开 Gmail。
+
+它怎么知道哪些需要我？
+
+它会找真人直接写给你的邮件：你给对方写过信，给对方的邮件加过星标，或者 Gmail 把这封标成了重要。简报、收据这些都收在下面，想看再展开。如果它判断错了，告诉它一次就好：“始终显示”或“不需要我处理”。这一步不用 AI。
+
+图标上的数字和新邮件通知默认也按这个规则来，所以不会因为一封简报打扰你。Chrome 打开时，每 30 秒检查一次新邮件。
+
+垃圾邮件它也会看一眼。你写过信的人发来的邮件，或者真人写的面试邮件，如果进了垃圾邮件，它会告诉你。要不要移出来，由你决定。
+
+不打开 Gmail，你可以：
+
+- 看完整封邮件，顺手回几句，发出前还有几秒可以反悔
+- 标为已读、归档、加星标，或者延后再看，点错了能撤消
+- 一次搜索所有账号
+- 大部分操作用键盘就能完成
+
+我的邮件会被别人看到吗？
+
+邮件直接从 Google 传到你的浏览器。Letterglance 没有服务器，也不做数据分析，所以我们看不到你的邮件。它从不删除邮件，只发送你自己写的回复。代码是公开的，欢迎查看：https://github.com/Bruscheto/letterglance
+
+想用 AI 也可以，默认是关的。
+
+填上你自己的 OpenAI 或 Claude 密钥，它可以总结长邮件、建议怎么回、用平常说话的方式搜索，或者用一句话告诉你每封邮件想让你做什么。你要总结或回复建议时，那封邮件会发给你选的服务商；你让它搜索时，发送的是你输入的文字。一句话说明有单独的开关，开启后，每次打开弹出窗口会发送最多五封需要你处理的邮件的发件人、主题和预览。
+
+支持英文和简体中文。
+```
 
 ### Release note
 
-0.2.1 (enter the English text; under Chinese (China), the Chinese one):
+0.3.0 (enter the English text; under Chinese (China), the Chinese one). 0.2.1 was never published, so its changes are included:
 
-> Every account now connects the same way, through Google's account picker. An account connected with an early version
-> keeps its name, color and snoozed mail, and may ask you to reconnect once.
+> - Spam check: Letterglance looks through unread spam for mail that may be for you, such as an interview request from a
+>   club or a small company, or a note from someone you've written to. Nothing moves unless you choose Not spam. Turn it off
+>   in Settings.
+> - New mail is checked every 30 seconds while Chrome is open.
+> - Replies from people you've written to now count and notify when Gmail files them under Updates.
+> - You're told when an account is signed out and no longer checked. Settings shows the last background check and can send
+>   a test notification.
+> - Every account now connects through Google's account picker. An account connected with an early version keeps its name,
+>   color and snoozed mail, and may ask you to reconnect once.
 
-> 所有账号现在都通过 Google 的账号选择页面连接。早期版本连接的账号会保留名称、颜色和已延后的邮件，可能需要你重新连接一次。
+> - 垃圾邮件检查：Letterglance 会查看未读垃圾邮件，找出可能是给你的邮件，比如社团或小公司发来的面试邮件，或你写过信的人发来的邮件。只有你选择“不是垃圾邮件”，邮件才会移动。可以在设置中关闭。
+> - Chrome 打开时，每 30 秒检查一次新邮件。
+> - 你写过信的人回复你时，即使 Gmail 把邮件归到“动态”，现在也会提醒。
+> - 账号退出登录、无法继续检查时会通知你。设置中可以查看上次后台检查的时间，并发送测试通知。
+> - 所有账号现在都通过 Google 的账号选择页面连接。早期版本连接的账号会保留名称、颜色和已延后的邮件，可能需要你重新连接一次。
 
 0.2.0:
 
@@ -159,10 +186,10 @@ address redirects there).
 | --- | --- |
 | `identity` | Signs the user in to Gmail with Google OAuth, for each Google account the user chooses in Google's account picker. |
 | `storage` | Saves the user's connected accounts, settings and snooze times, and keeps unread-mail summaries in memory so the popup opens instantly. |
-| `alarms` | Checks for new mail once a minute in the background and brings snoozed messages back at the time the user picked. |
+| `alarms` | Checks for new mail every 30 seconds in the background and brings snoozed messages back at the time the user picked. |
 | `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
 | `offscreen` | Plays the short new-mail sound the user picked in Settings. A service worker cannot play audio, so a hidden offscreen page plays it and nothing else. |
-| Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages, to mark them read, archive, star or snooze them when the user asks, to send the replies the user writes (kept briefly as a Gmail draft so Undo works), and to read the user's Gmail signature for those replies. |
+| Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages, including unread spam when the spam check is on, to mark them read, archive, star or snooze them or move them out of spam when the user asks, to send the replies the user writes (kept briefly as a Gmail draft so Undo works), and to read the user's Gmail signature for those replies. |
 | Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Explain what needs me, the sender, subject and preview of up to five messages that need them when they open the popup. Removed when Assist is turned off. |
 | Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
 
@@ -202,7 +229,7 @@ team says when an assessment is needed; don't buy one before that.
 2. **Branding:** fill in the app name, support email, home page and privacy policy, with
    `diegozhou.com` and `chromiumapp.org` (the sign-in redirect) as authorized domains. Choose **Verify
    Branding**, then **Publish branding** within 7 days. Data access can't be reviewed before this.
-3. **Clients:** once 0.2.1 is live in the store, delete the old **Chrome Extension** client. Only 0.2.0 and earlier use it, and the
+3. **Clients:** once 0.3.0 is live in the store, delete the old **Chrome Extension** client. Only 0.2.0 and earlier use it, and the
    demo video has to show every client in the project.
 4. **Audience:** choose **Publish app**. Anyone can now sign in past the unverified-app screen, up to 100 new users in
    total until verification passes.
@@ -215,9 +242,11 @@ team says when an assessment is needed; don't buy one before that.
 
 > Letterglance is a Chrome extension that shows the user's unread Gmail messages in the browser toolbar and lets
 > them manage mail. It reads the sender, recipients, subject and preview. Opening a message loads its text
-> and attachment metadata and can prefetch adjacent messages for navigation.
+> and attachment metadata and can prefetch adjacent messages for navigation. Unless the user turns it off, it also reads
+> the headers and preview of unread spam to list mail that may be for them, such as an interview request.
 > At the user's request it changes labels, removing UNREAD to mark a message as read,
-> removing INBOX to archive it and adding or removing STARRED, plus the reverse for Undo. It sends a message only
+> removing INBOX to archive it, adding or removing STARRED, and moving a message from SPAM to INBOX, plus the reverse for
+> Undo. It sends a message only
 > when the user writes a reply in the extension and sends it: the reply is saved as a draft in the user's Gmail
 > for its Undo window (5 seconds by default) and then sent. Undo cancels the send and attempts to restore the
 > text and delete the draft. The scopes gmail.readonly and
@@ -230,9 +259,9 @@ team says when an assessment is needed; don't buy one before that.
 > The extension reads and manages mail in the browser. Gmail requests go directly from the extension to
 > gmail.googleapis.com over HTTPS. The developer operates no servers and never receives or stores Gmail data.
 > The extension keeps inbox and starred previews, cached message bodies, sender lookups, signatures,
-> pending reply metadata and account-picker tokens in browser session memory. Search results stay in the
+> pending reply metadata, matches found in spam and account-picker tokens in browser session memory. Search results stay in the
 > open popup. Persistent data includes account configuration, settings, the popup frame, newest arrival
-> times and, for snoozed messages, account, message and thread IDs and the wake time.
+> times for the inbox and spam and, for snoozed messages, account, message and thread IDs and the wake time.
 >
 > Optional Assist feature: off by default. To turn it on, the user chooses OpenAI or Anthropic, pastes their
 > own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks

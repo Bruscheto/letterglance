@@ -103,11 +103,19 @@ async function silentGrant(email: string): Promise<Grant> {
 
 const pending = new Map<string, Promise<Grant>>();
 
-/** A usable token for an account, renewed silently when needed. */
-export async function accountToken(email: string): Promise<Grant> {
+async function savedGrant(email: string): Promise<Grant | undefined> {
   const key = grantKey(email);
   const grant = (await chrome.storage.session.get(key))[key] as Grant | undefined;
-  if (grant && Date.now() < grant.expires - EXPIRY_MARGIN_MS) return grant;
+  return grant && Date.now() < grant.expires - EXPIRY_MARGIN_MS ? grant : undefined;
+}
+
+/** Whether the account can be used without asking Google. */
+export const hasGrant = async (email: string): Promise<boolean> => Boolean(await savedGrant(email));
+
+/** A usable token for an account, renewed silently when needed. */
+export async function accountToken(email: string): Promise<Grant> {
+  const grant = await savedGrant(email);
+  if (grant) return grant;
   let request = pending.get(email);
   if (!request) {
     request = silentGrant(email).finally(() => pending.delete(email));

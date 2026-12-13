@@ -34,9 +34,17 @@ The verdict at the top of the inbox uses [local rules](src/shared/glance.ts). Fo
 
 Use a message’s **…** menu to choose **Always show** or **Doesn’t need me**. Letterglance records the choice in Gmail using hidden labels. Remove a choice under the account in Settings. The default **Needs you** badge counts qualifying messages you haven’t seen in the popup yet.
 
-### Notifications, snooze and replies
+### Notifications
 
-The background worker schedules a mail check every minute. The first check establishes a baseline for each account. The badge and notification rules apply globally, with separate switches for each account. Quiet hours suppress notifications.
+The background worker schedules a mail check every 30 seconds, the shortest interval Chrome allows, while Chrome is open, also with the popup closed. **Settings → Notifications** shows when it last ran and can send a test notification. If an account’s sign-in runs out, a notification says so. The first check establishes a baseline for each account. The badge and notification rules apply globally, with separate switches for each account. Quiet hours suppress notifications.
+
+### Spam check
+
+While Chrome is open, the worker looks at unread spam about every 15 minutes for mail that may be for you: from someone you’ve written to, or written by hand about an interview or application ([rules](src/shared/spam.ts)). Matches get their own row under the verdict and don’t change the badge. Each says whether Gmail could confirm the sender, since clubs and small companies with badly set up mail often land in spam. Choose **Not spam** to move a message to the inbox, or open it in Gmail. People you haven’t written to cause at most one notification a day per account. Turn the check off under **Settings → Reading**.
+
+Letterglance can’t keep mail out of spam. Gmail decides that.
+
+### Snooze and replies
 
 Snoozing leaves mail unread in Gmail. Letterglance hides it until the selected time and checks whether it is still unread before reminding you.
 

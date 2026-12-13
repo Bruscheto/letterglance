@@ -21,9 +21,11 @@ The user chose the glance as Letterglance's main use case (AGENTS.md, Dec 2026).
 
 **The rule.** A message *needs you* when all of these hold:
 1. It is unread and in the inbox.
-2. A person sent it: `isAutomated` is false, there is no `List-Id` or `List-Unsubscribe` header, and Gmail gave it no `CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`, `CATEGORY_UPDATES` or `CATEGORY_FORUMS` label.
+2. A person sent it: `isAutomated` is false, and there is no `List-Id` or `List-Unsubscribe` header.
 3. It was sent to you directly: one of the account's addresses is in `To`, not only in `Cc` or not at all (list or Bcc mail).
-4. You know them, or Gmail thinks it matters: you have sent mail to this sender before, you have starred mail from them before, or the message has Gmail's `IMPORTANT` label.
+4. You know them, or Gmail thinks it matters: you have sent mail to this sender before, you have starred mail from them before, or the message has Gmail's `IMPORTANT` label and is not filed under Promotions, Social, Updates or Forums.
+
+Until 0.3.0 mail in those categories never needed the user. In one school mailbox Gmail had filed 38 of 40 recent conversations there, and earlier an office's answer to the user's own email, so the glance and its notifications stayed silent. Knowing the sender now outweighs the category.
 
 Per-sender overrides come before the rule: a sender set to *Always show* needs you for every unread inbox message, whatever rules 2–4 say; a sender set to *Doesn't need me* never does, even when Gmail marks the message important.
 

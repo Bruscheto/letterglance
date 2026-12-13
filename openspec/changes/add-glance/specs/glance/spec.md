@@ -20,7 +20,7 @@ When the inbox has unread mail, the inbox view SHALL show one verdict line under
 - **THEN** the verdict, the needs-you rows and the others count cover only that account
 
 ### Requirement: Needs you is decided by rules
-Unless the sender has a per-sender override, a message SHALL need the user only when it is unread in the inbox, was sent by a person, was addressed to the user directly, and at least one of these holds: the user has sent mail to that sender before, the user has starred mail from that sender before, or Gmail marked it important. A person SHALL mean a sender that is not automated, with no `List-Id` or `List-Unsubscribe` header and no Gmail promotions, social, updates or forums category. Directly SHALL mean one of the account's addresses is in `To`. This decision SHALL NOT call any AI provider.
+Unless the sender has a per-sender override, a message SHALL need the user only when it is unread in the inbox, was sent by a person, was addressed to the user directly, and at least one of these holds: the user has sent mail to that sender before, the user has starred mail from that sender before, or Gmail marked it important without filing it under promotions, social, updates or forums. A person SHALL mean a sender that is not automated, with no `List-Id` or `List-Unsubscribe` header. Directly SHALL mean one of the account's addresses is in `To`. This decision SHALL NOT call any AI provider.
 
 #### Scenario: A colleague writes to the user
 - **WHEN** Dana, whom the user has emailed before, sends a message addressed to the user

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { Archive, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
 import { isUnread } from "./useInboxNavigation.ts";
@@ -209,6 +209,8 @@ interface ListGlance extends GlanceSplit {
 }
 
 interface MessageListProps {
+  /** The folded row for mail in spam, right under the verdict so it shows without scrolling. */
+  spam?: ReactNode;
   /** With a glance, only the mail that can wait: needs-you mail comes from `glance`. */
   messages: Message[];
   glance: ListGlance | null;
@@ -240,7 +242,7 @@ interface MessageListProps {
   onAddAccount: () => void;
 }
 
-export function MessageList({ messages, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
+export function MessageList({ messages, spam, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
   freshIds, now, capabilities, showHint, singleAccount, canLoadMore, loadingMore, onLoadMore, onOpen, onAct, onSnoozeMenu, onCursor, onSeen,
   onDismissHint, onAddAccount }: MessageListProps) {
   const i18n = useI18n();
@@ -289,6 +291,7 @@ export function MessageList({ messages, glance, remote, searching, selected, inS
       {glance && (
         <section className="glance" aria-label={t("glance.label")}>
           <h2 className="verdict" aria-live="polite">{glance.settled || glance.needs.length ? verdictText(i18n, glance.needs.length) : t("glance.checking")}</h2>
+          {spam}
           {glance.needs.length > 0 && <ul className="rows">{glance.needs.map((m) => row(m, true))}</ul>}
           {glance.othersCount > 0 && (
             <button type="button" className={"others-row" + (glance.othersOpen ? " is-open" : "")} aria-expanded={glance.othersOpen} onClick={glance.onToggleOthers}>

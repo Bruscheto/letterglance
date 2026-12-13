@@ -6,5 +6,5 @@
 ## 2. Release
 - [x] 2.1 Update README, store notes and version to 0.2.1.
 - [x] 2.2 Run lint, type checks, unit, worker, Sites and browser tests, then build the store package.
-- [ ] 2.3 With a real account connected through Chrome in 0.2.0, update to 0.2.1 and confirm its mail loads or it asks to reconnect.
-- [ ] 2.4 After 0.2.1 is live, delete the Chrome Extension OAuth client in Google Cloud.
+- [ ] 2.3 With a real account connected through Chrome in 0.2.0, update to 0.3.0 and confirm its mail loads or it asks to reconnect.
+- [ ] 2.4 After 0.3.0 is live, delete the Chrome Extension OAuth client in Google Cloud.

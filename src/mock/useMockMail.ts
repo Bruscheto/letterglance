@@ -151,6 +151,8 @@ export function useMockMail(scenario: ScenarioId): MailSource {
         const label = t(!mark ? "status.senderReset" : mark === "never" ? "status.senderNever" : "status.senderAlways", { name });
         send({ type: "mark-sender", accountId, email: senderKey(sender), mark, label });
       },
+      testNotification: () => send({ type: "toast", label: t("status.testSent") }),
+      notSpam: (match) => send({ type: "not-spam", id: match.id }),
       markGlanced: (ids) => {
         if (ids.some((id) => !live.current.glanced.includes(id))) send({ type: "glanced", ids });
       },
@@ -190,6 +192,10 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     settings: state.settings,
     glance,
     glanced: state.glanced,
+    backgroundChecked: state.lastChecked,
+    spam: state.settings.checkSpam
+      ? state.spam.map((s) => s.match).filter((m) => accountIds.has(m.accountId)).sort((a, b) => b.receivedAt - a.receivedAt)
+      : [],
     capabilities: { archive: true, snooze: true, body: true },
     actions,
   };

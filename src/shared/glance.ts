@@ -12,7 +12,7 @@ export interface GlanceResult {
   reason?: GlanceReason;
 }
 
-type GlanceMessage = Pick<Message, "from" | "unread" | "automated" | "bulk" | "to" | "important">;
+type GlanceMessage = Pick<Message, "from" | "unread" | "automated" | "bulk" | "filed" | "to" | "important">;
 
 export const EMPTY_GLANCE: GlanceContext = { self: [], sent: {}, starred: {}, always: [], never: [] };
 
@@ -39,7 +39,8 @@ export function needsYou(message: GlanceMessage, context: GlanceContext): Glance
   if (!isDirectFromPerson(message, context)) return NOT_NEEDED;
   if (context.sent[from]) return { needs: true, reason: "correspondent" };
   if (context.starred[from]) return { needs: true, reason: "starred" };
-  if (message.important) return { needs: true, reason: "important" };
+  // Gmail marks much of what it files under Updates important; only knowing the sender tells a reply from a receipt.
+  if (message.important && !message.filed) return { needs: true, reason: "important" };
   return NOT_NEEDED;
 }
 
@@ -62,7 +63,7 @@ export function isSettled(messages: GlanceMessage[], context: GlanceContext): bo
 /**
  * Whether a new message may notify and chime under the Notifications setting. Quiet hours and the account's
  * switch are checked by the caller. While a sender's history is unknown (a lookup failed), "needs" lets direct
- * mail from a person through: a later check can't notify it, so missing it would be silent.
+ * mail from a person through, unless Gmail filed it away: a later check can't notify it, so missing it would be silent.
  */
 export function shouldNotify(message: GlanceMessage, mode: NotifyMode, context: GlanceContext): boolean {
   switch (mode) {
@@ -73,7 +74,7 @@ export function shouldNotify(message: GlanceMessage, mode: NotifyMode, context: 
     case "people":
       return !message.automated;
     case "needs":
-      return isSettled([message], context) ? needsYou(message, context).needs : isDirectFromPerson(message, context);
+      return isSettled([message], context) ? needsYou(message, context).needs : isDirectFromPerson(message, context) && !message.filed;
   }
 }
 

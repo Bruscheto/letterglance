@@ -2,14 +2,22 @@ import { checkMail, chimeFor, markReadFromNotification, openFromNotification, up
 import { dropStoredMailContent, moveChromeAccount, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
-import { CHECK_REQUEST, MAIL_ARRIVED } from "./messages.ts";
+import { CHECK_REQUEST, MAIL_ARRIVED, TEST_NOTIFICATION } from "./messages.ts";
+import { sendTestNotification } from "./health.ts";
 import { OUTBOX_ALARM, runOutbox } from "./outbox.ts";
+import { checkSpam } from "./spamCheck.ts";
 import { OUTBOX_WAKE } from "../shared/outbox.ts";
 
 const CHECK_ALARM = "check";
-const CHECK_EVERY_MINUTES = 1;
+/** The shortest interval Chrome allows for an alarm. */
+const CHECK_EVERY_MINUTES = 0.5;
 
 const warn = (what: string) => (error: unknown) => console.warn(`Letterglance could not ${what}`, error);
+
+/** The spam check uses what the mail check learned about senders, so it runs after it. */
+const checkMailAndSpam = (): void => {
+  checkMail().then((checked) => checkSpam(checked.map((c) => c.account.id)));
+};
 
 /**
  * Once per worker start: old data is cleaned up before any check, and the check alarm exists. Chrome can drop
@@ -19,18 +27,19 @@ const warn = (what: string) => (error: unknown) => console.warn(`Letterglance co
 const scheduled = (async () => {
   await dropStoredMailContent().catch(warn("clean old mail data"));
   await moveChromeAccount().catch(warn("move the Chrome account"));
-  if (await chrome.alarms.get(CHECK_ALARM)) return false;
+  // An alarm from a version with another interval is replaced.
+  if ((await chrome.alarms.get(CHECK_ALARM))?.periodInMinutes === CHECK_EVERY_MINUTES) return false;
   await chrome.alarms.create(CHECK_ALARM, { periodInMinutes: CHECK_EVERY_MINUTES });
   return true;
 })();
 
 // A start that had to schedule the check runs one now; install and browser start check at once, unless that already did.
 scheduled.then((created) => {
-  if (created) checkMail();
+  if (created) checkMailAndSpam();
 }).catch(warn("schedule mail checks"));
 const checkOnStart = (): void => {
   scheduled.then((created) => {
-    if (!created) checkMail();
+    if (!created) checkMailAndSpam();
   }).catch(warn("schedule mail checks"));
 };
 chrome.runtime.onInstalled.addListener(checkOnStart);
@@ -53,7 +62,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     return;
   }
   if (alarm.name === CHECK_ALARM) {
-    checkMail();
+    checkMailAndSpam();
     return;
   }
   const snoozedId = snoozedIdFromAlarm(alarm.name);
@@ -65,7 +74,7 @@ chrome.notifications.onButtonClicked.addListener((id) => markReadFromNotificatio
 
 // Account and settings changes come through storage, so the badge follows them without the popup open.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && touchesShared(changes, ["accounts", "settings", "snoozed"])) checkMail();
+  if (area === "local" && touchesShared(changes, ["accounts", "settings", "snoozed"])) checkMailAndSpam();
   if (area === "local" && touchesShared(changes, ["settings"])) updateTitle();
 });
 
@@ -75,5 +84,6 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
   if (type === "nudge-toolbar") void nudgeToolbarIcon();
   if (type === OUTBOX_WAKE) sendWaitingReplies();
   if (type === CHECK_REQUEST.type) checkMail();
+  if (type === TEST_NOTIFICATION) sendTestNotification().catch(warn("send a test notification"));
   if (type === MAIL_ARRIVED && Array.isArray(ids) && sound) void chimeFor(ids.filter((id): id is string => typeof id === "string"), sound);
 });

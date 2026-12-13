@@ -1,26 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
 import { forgetAccountToken } from "./auth.ts";
 import { STARRED_QUERY, isAutomated, searchQuery } from "./client.ts";
 import { firstName, unseenNeeds } from "../shared/glance.ts";
 import { removeGlanceCache } from "./glance.ts";
 import { removeSignature } from "./signature.ts";
+import { changeSpam, removeSpamCache, setSpamMatch } from "./spam.ts";
 import { useGlance } from "./useGlance.ts";
+import { useSpam } from "./useSpam.ts";
 import { useInboxes } from "./useInboxes.ts";
 import { useMailActions } from "./useMailActions.ts";
 import { useRemoteList } from "./useRemoteList.ts";
 import { useSignatures } from "./useSignatures.ts";
 import { useSharedState } from "./useSharedState.ts";
+import { requestCheck, requestTestNotification } from "../extension/messages.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import { LocalizedError, describeError } from "../shared/errors.ts";
 import { displayLabel } from "../shared/model.ts";
 import { useI18nFor } from "../i18n/react.tsx";
 import {
-  isSnoozed, removeInbox, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
+  isSnoozed, removeInbox, subscribeCheckedAt, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
 /** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
@@ -60,6 +63,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
   const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies, i18n);
   const glance = useGlance(accounts, inbox.inboxes, start.glance);
+  const spam = useSpam(accounts, shared.settings.checkSpam, start.spam);
+  const [checkedAt, setCheckedAt] = useState(start.checkedAt);
+  useEffect(() => subscribeCheckedAt(setCheckedAt), []);
   const snoozed = shared.snoozed;
   const liveAccounts = useRef(accounts);
   liveAccounts.current = accounts;
@@ -156,7 +162,8 @@ export function useGmailMail(start: PopupStart): MailSource {
       await updateShared("accounts", (list) => withoutAccount(list, id));
       await Promise.all([
         mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
-        forgetAccountToken(id),
+        forgetAccountToken(id), removeSpamCache(id),
+        updateShared("spam", ({ [id]: _removed, ...others }) => others),
       ]);
       notify(t("status.accountRemoved"));
     },
@@ -177,6 +184,31 @@ export function useGmailMail(start: PopupStart): MailSource {
         () => mark(accountId, sender, previous, messageId));
     },
     markGlanced,
+    testNotification() {
+      requestTestNotification();
+      notify(t("status.testSent"));
+    },
+    async notSpam(match: SpamMatch) {
+      const { id, accountId } = match;
+      const reload = async () => {
+        await load([accountId]);
+        requestCheck();
+      };
+      await setSpamMatch(match, false);
+      try {
+        await changeSpam(id, false, accountId);
+      } catch (error) {
+        await setSpamMatch(match, true);
+        onError(error);
+        return;
+      }
+      remember(t("status.movedToInbox"), async () => {
+        await changeSpam(id, true, accountId);
+        await setSpamMatch(match, true);
+        await reload();
+      });
+      await reload();
+    },
   }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, onError, t]);
 
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
@@ -207,6 +239,8 @@ export function useGmailMail(start: PopupStart): MailSource {
     settings: shared.settings,
     glance: glance.contexts,
     glanced: glance.glanced,
+    spam,
+    backgroundChecked: checkedAt,
     capabilities: { archive: true, snooze: true, body: true },
     actions,
   };

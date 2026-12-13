@@ -7,24 +7,27 @@ import { shouldNotify, unseenNeeds } from "../shared/glance.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { displayLabel, gmailUrl, inQuietHours } from "../shared/model.ts";
-import { connectedAccounts, isSnoozed, readInbox, readKnown, readShared, removeSnooze, saveShared, writeInbox, writeKnown } from "../shared/store.ts";
+import { connectedAccounts, isSnoozed, readInbox, readKnown, readShared, removeSnooze, saveShared, writeCheckedAt, writeInbox, writeKnown } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
 import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
 import { ReconnectError } from "../shared/errors.ts";
 import { createI18n } from "../i18n/index.ts";
+import { restingAccounts, trackSignin } from "./health.ts";
 
 const MAX_NOTIFICATIONS = 3;
-const ICON = "icons/icon-128.png";
+export const ICON = "icons/icon-128.png";
 const FORBIDDEN = 403;
 /** Ids already chimed for, so the popup and the worker noticing the same mail chime once. */
 const CHIMED_LIMIT = 200;
 /** Arrivals noticed within this long of a chime (several accounts in one check) share it. */
 const CHIME_GAP_MS = 2000;
+/** A notification never waits longer than this for its sound: audio can stall while an output device wakes up. */
+const CHIME_TIMEOUT_MS = 1500;
 
 /** Notification ids carry what a click needs: kind|accountId|messageId|threadId. */
-type NotificationKind = "msg" | "inbox";
-const notificationId = (kind: NotificationKind, ...parts: (string | undefined)[]): string => [kind, ...parts].join("|");
+type NotificationKind = "msg" | "inbox" | "spam" | "signin" | "test";
+export const notificationId = (kind: NotificationKind, ...parts: (string | undefined)[]): string => [kind, ...parts].join("|");
 function parseNotificationId(id: string) {
   const [kind, accountId, messageId, threadId] = id.split("|");
   return { kind: kind as NotificationKind, accountId, messageId, threadId };
@@ -111,7 +114,7 @@ export function chimeFor(ids: string[], sound: Settings["mailSound"]): Promise<b
   chimedIds = [...chimedIds, ...fresh].slice(-CHIMED_LIMIT);
   if (!fresh.length) return lastChime?.played ?? Promise.resolve(true);
   if (lastChime && Date.now() - lastChime.at < CHIME_GAP_MS) return lastChime.played;
-  const played = playMailSound(sound);
+  const played = Promise.race([playMailSound(sound), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CHIME_TIMEOUT_MS))]);
   lastChime = { at: Date.now(), played };
   return played;
 }
@@ -143,15 +146,21 @@ async function runCheck(): Promise<AccountCheck[]> {
   const { accounts, settings, snoozed, newest } = await readShared();
   const known = await readKnown();
   const glanced = await readGlanced();
-  const results = await Promise.allSettled(accounts.map((a) => checkAccount(a, known[a.id], newest[a.id], snoozed, glanced)));
+  const resting = await restingAccounts(accounts);
+  const results = await Promise.allSettled(accounts.map((a) => resting.has(a.id) ? Promise.reject(new ReconnectError()) : checkAccount(a, known[a.id], newest[a.id], snoozed, glanced)));
   // A storage change schedules a new check. Never publish the old account set over it.
   const connected = await connectedAccounts();
   if (accounts.some((a) => !connected.some((active) => active.id === a.id))) return [];
   const checked = results.flatMap((r, i) => {
     if (r.status === "fulfilled") return [r.value];
-    console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
+    if (!resting.has(accounts[i].id)) console.warn(`Letterglance could not check ${accounts[i].id}: ${(r.reason as Error)?.message}`);
     return [];
   });
+  const signedOut = accounts.filter((_, i) => {
+    const result = results[i];
+    return result.status === "rejected" && result.reason instanceof ReconnectError;
+  }).map((a) => a.id);
+  await Promise.all([trackSignin(signedOut, resting), checked.length ? writeCheckedAt(Date.now()) : undefined]);
   if (!checked.length) {
     // Signed out everywhere, the last count is no longer true; after a hiccup it is still the best guess.
     if (results.every((r) => r.status === "rejected" && r.reason instanceof ReconnectError)) await chrome.action.setBadgeText({ text: "" });
@@ -246,9 +255,14 @@ export async function updateToolbarTitle(): Promise<void> {
 
 export async function openFromNotification(id: string): Promise<void> {
   const { kind, accountId, threadId } = parseNotificationId(id);
+  if (kind === "test" || kind === "signin") {
+    if (kind === "signin") await chrome.tabs.create({ url: chrome.runtime.getURL("add-account.html?email=" + encodeURIComponent(accountId)) });
+    await chrome.notifications.clear(id);
+    return;
+  }
   const { accounts } = await readShared();
   const account = accounts.find((a) => a.id === accountId);
-  await chrome.tabs.create({ url: gmailUrl(account, kind === "msg" ? { threadId } : null) });
+  await chrome.tabs.create({ url: gmailUrl(account, kind === "inbox" ? null : { threadId }, kind === "spam" ? "spam" : "inbox") });
   await chrome.notifications.clear(id);
 }
 

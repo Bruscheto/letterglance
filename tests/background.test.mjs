@@ -43,6 +43,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...g
   env.chimes = 0;
   env.sentDrafts = [];
   env.draftStatus = 200; // what drafts/send answers
+  env.spam = {}; // accountId -> message[] in spam, with optional extra headers
+  env.spamReads = 0;
   env.told = []; // messages the worker sent to extension pages
 }
 
@@ -87,6 +89,10 @@ globalThis.fetch = async (url, options = {}) => {
     const hit = sent ? env.sent.includes(sent) : starredFrom ? env.starred.includes(starredFrom) : false;
     return ok({ messages: hit ? [{ id: "found", threadId: "found" }] : [] });
   }
+  if (path === "messages" && params.getAll("labelIds").includes("SPAM")) {
+    env.spamReads += 1;
+    return ok({ messages: (env.spam[token] ?? []).map((m) => ({ id: m.id, threadId: m.threadId })) });
+  }
   const custom = params.getAll("labelIds").find((l) => !["INBOX", "UNREAD", "STARRED"].includes(l));
   if (path === "messages" && custom) return ok({ messages: (env.labelled[custom] ?? []).map((id) => ({ id, threadId: "t" + id })) });
   if (path === "messages") {
@@ -101,11 +107,11 @@ globalThis.fetch = async (url, options = {}) => {
   }
   env.detailFetches += 1;
   const id = decodeURIComponent(path.slice("messages/".length));
-  const m = inbox.find((x) => x.id === id);
+  const m = inbox.find((x) => x.id === id) ?? env.spam[token]?.find((x) => x.id === id);
   return ok({
     threadId: m?.threadId, internalDate: String(m?.receivedAt ?? 1_700_000_000_000), snippet: "Hi &amp; hello",
-    labelIds: m ? ["INBOX", "UNREAD"] : ["INBOX"],
-    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "To", value: m?.to ?? token }, { name: "Subject", value: m?.subject ?? "" }] },
+    labelIds: m ? ["INBOX", "UNREAD", ...(m.labels ?? [])] : ["INBOX"],
+    payload: { headers: [{ name: "From", value: m?.from ?? "" }, { name: "To", value: m?.to ?? token }, { name: "Subject", value: m?.subject ?? "" }, ...(m?.headers ?? [])] },
   });
 };
 
@@ -138,7 +144,7 @@ globalThis.chrome = {
       get: async (key) => (key === null ? structuredClone(env.session)
         : key in env.session ? { [key]: structuredClone(env.session[key]) } : {}),
       set: async (patch) => Object.assign(env.session, structuredClone(patch)),
-      remove: async (key) => delete env.session[key],
+      remove: async (keys) => [keys].flat().forEach((key) => delete env.session[key]),
     },
     onChanged: { addListener() {} },
     local: {
@@ -162,14 +168,15 @@ globalThis.chrome = {
     create: async (id, options) => env.notifications.push({ id, ...options }), clear: async () => {},
     onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
   },
-  tabs: { create: async () => {} },
+  tabs: { create: async ({ url }) => { env.opened = url; } },
   offscreen: { Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" }, hasDocument: async () => true, createDocument: async () => {} },
 };
 
-const { checkMail, chimeFor, markReadFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
+const { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
 const { addSnooze } = await import("../src/shared/store.ts");
 const { setSenderMark } = await import("../src/gmail/glance.ts");
 const { runOutbox } = await import("../src/extension/outbox.ts");
+const { checkSpam } = await import("../src/extension/spamCheck.ts");
 const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
 
 const ACCOUNTS = [
@@ -347,7 +354,15 @@ test("the worker schedules the mail check whenever it starts, if Chrome dropped 
   reset({ local: { "lg:accounts": [ACCOUNTS[0]] } });
   await import("../src/extension/background.ts");
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(env.alarms.check, { periodInMinutes: 1 });
+  assert.deepEqual(env.alarms.check, { periodInMinutes: 0.5 });
+});
+
+test("an alarm left by a version with another interval is replaced", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]] } });
+  env.alarms.check = { periodInMinutes: 1 };
+  await import("../src/extension/background.ts?updated");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(env.alarms.check, { periodInMinutes: 0.5 });
 });
 
 test("with only the labels scope the badge still works", async () => {
@@ -457,6 +472,15 @@ test("Needs you is the default, and a pinned automated sender still notifies", a
   await checkMail();
   // Priya is a stranger here; the shop is pinned with Always show.
   assert.deepEqual(env.notifications.map((n) => n.title), ["Shop"]);
+});
+
+test("a reply from someone the user wrote to notifies even when Gmail files it under Updates", async () => {
+  reset({ mail: { [ME]: [] }, local: { "lg:accounts": [ACCOUNTS[0]], "lg:settings": { notify: "needs" } }, sent: ["office@school.example"] });
+  await checkMail();
+  const filed = (id, name, email) => ({ ...message(id, name, email, "Re: Fee waiver"), labels: ["CATEGORY_UPDATES", "IMPORTANT"] });
+  env.mail[ME] = [filed("41", "Admissions Office", "office@school.example"), filed("42", "Other School", "hello@other.example")];
+  await checkMail();
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Admissions Office"]);
 });
 
 test("Needs you notifications wait out quiet hours like every other mode", async () => {
@@ -674,4 +698,134 @@ test("background reads cannot restore an account removed during the check", asyn
   assert.equal(env.session["lg:inbox:" + ME], undefined);
   assert.equal(env.session["lg:known"]?.[ME], undefined);
   assert.equal(env.session["lg:glance:" + ME], undefined);
+});
+
+// ---- Mail in spam -----------------------------------------------------------
+const auth = (value) => ({ name: "Authentication-Results", value: "mx.google.com; " + value });
+const spamMail = (id, name, email, subject, headers = []) => ({ ...message(id, name, email, subject), headers });
+const club = spamMail("21", "Robotics Club", "hello@club.example", "Interview on Tuesday?");
+const MINUTES = 60_000;
+/** Lets the next check run without waiting 15 minutes. */
+const spamIsDue = () => {
+  for (const key of Object.keys(env.session)) if (key.startsWith("lg:spam:")) env.session[key].at -= 15 * MINUTES;
+};
+const spamIn = (account = ME) => env.session["lg:spam:" + account]?.matches.map((m) => m.id);
+
+test("mail already in spam is listed without notifying; new matches notify once, also after a restart", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]] } });
+  env.spam[ME] = [club, spamMail("20", "Deals", "win@deals.example", "You won a phone")];
+  await checkSpam();
+  assert.deepEqual(spamIn(), ["21"]);
+  assert.equal(env.notifications.length, 0, "the first check only lists");
+
+  env.spam[ME] = [spamMail("22", "Acme Hiring", "jo@acme.example", "Interview for the internship"), ...env.spam[ME]];
+  await checkSpam();
+  assert.equal(env.spamReads, 1, "not due yet");
+  spamIsDue();
+  await checkSpam();
+  assert.deepEqual(spamIn(), ["21", "22"]);
+  assert.equal(env.notifications.length, 1);
+  assert.equal(env.notifications[0].title, "In spam: Acme Hiring");
+  assert.match(env.notifications[0].message, /haven't written to this sender before\nGmail couldn't confirm the sender/);
+
+  env.session = grant(ME);
+  await checkSpam();
+  assert.deepEqual(spamIn().sort(), ["21", "22"], "the list comes back after a restart");
+  assert.equal(env.notifications.length, 1);
+});
+
+test("strangers notify once a day at most; contacts always, unless their domain rejects the mail", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]] }, sent: ["sam@co.com", "ana@bank.example"] });
+  await checkSpam();
+  const later = (id, ...rest) => ({ ...spamMail(id, ...rest), receivedAt: Date.now() + Number(id) * 1000 });
+  env.spam[ME] = [
+    later("31", "Club A", "a@club.example", "Interview times"), later("32", "Club B", "b@club.example", "Interview times"),
+    later("33", "Sam", "sam@co.com", "Notes"), later("34", "Ana", "ana@bank.example", "Wire this today", [auth("dmarc=fail (p=REJECT sp=REJECT dis=QUARANTINE) header.from=bank.example")]),
+  ];
+  spamIsDue();
+  await checkSpam();
+  assert.deepEqual(spamIn().sort(), ["31", "32", "33", "34"]);
+  assert.deepEqual(env.notifications.map((n) => n.title).sort(), ["In spam: Club B", "In spam: Sam"]);
+});
+
+test("spam follows the notification settings, stays out of the badge, and nothing is read with the check off", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]], "lg:settings": { notify: "off" } } });
+  await checkSpam();
+  env.spam[ME] = [{ ...club, receivedAt: Date.now() + 1000 }];
+  spamIsDue();
+  await checkMail();
+  await checkSpam();
+  assert.deepEqual(spamIn(), ["21"]);
+  assert.equal(env.notifications.length, 0);
+  assert.equal(env.badge, "");
+
+  env.local["lg:settings"].checkSpam = false;
+  const reads = env.spamReads;
+  await checkSpam();
+  assert.equal(spamIn(), undefined);
+  assert.deepEqual(env.local["lg:spamSeen"], {});
+  assert.equal(env.spamReads, reads);
+});
+
+test("no sender, subject or id from spam reaches the disk, and a message that left spam leaves the list", async () => {
+  reset({ local: { "lg:accounts": [ACCOUNTS[0]] } });
+  env.spam[ME] = [club];
+  await checkSpam();
+  assert.deepEqual(env.local["lg:spamSeen"], { [ME]: { newest: club.receivedAt } });
+  assert.doesNotMatch(JSON.stringify(env.local), /club|Interview|"21"/i);
+  env.spam[ME] = [];
+  spamIsDue();
+  await checkSpam();
+  assert.deepEqual(spamIn(), []);
+});
+
+test("an account that can't renew its sign-in says so once, rests, and is checked again as soon as it works", async () => {
+  const times = async (count) => { for (let i = 0; i < count; i++) await checkMail(); };
+  reset({ mail: { "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS }, session: grant(ME) });
+  await times(5);
+  assert.equal(env.notifications.length, 0, "a few failures can be a hiccup");
+  await times(1);
+  assert.deepEqual(env.notifications.map((n) => n.title), ["Work is signed out"]);
+  assert.ok(env.session["lg:checkedAt"], "the other account was still checked");
+  await openFromNotification(env.notifications[0].id);
+  assert.equal(env.opened, "chrome-extension://ext/add-account.html?email=work%40co.com");
+
+  const asked = env.authFlows;
+  await times(4);
+  assert.equal(env.authFlows, asked, "Google is not asked on every check");
+  env.session["lg:signinFailures"]["work@co.com"].at -= 5 * 60_000;
+  await times(2);
+  assert.equal(env.authFlows, asked + 1, "but again after five minutes");
+  assert.equal(env.notifications.length, 1);
+
+  Object.assign(env.session, grant("work@co.com"));
+  await times(1);
+  assert.equal(env.badge, "1", "signed in again, it is checked at once");
+  delete env.session["grant:work@co.com"];
+  await times(6);
+  assert.equal(env.notifications.filter((n) => n.title === "Work is signed out").length, 2);
+});
+
+test("a signed-out account stays quiet when its notifications are off, and a network failure is not a sign-out", async () => {
+  reset({ local: { "lg:accounts": [{ ...ACCOUNTS[1], notify: false }] }, session: {} });
+  for (let i = 0; i < 7; i++) await checkMail();
+  assert.equal(env.notifications.length, 0);
+  assert.equal(env.session["lg:checkedAt"], undefined, "nothing was read");
+
+  reset({ local: { "lg:accounts": [ACCOUNTS[1]] } });
+  env.offline = true;
+  for (let i = 0; i < 7; i++) await checkMail();
+  assert.equal(env.notifications.length, 0);
+});
+
+test("a stalled sound does not hold back the notification", async () => {
+  reset({ mail: { [ME]: [] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  await checkMail();
+  const { sendMessage } = chrome.runtime;
+  chrome.runtime.sendMessage = () => new Promise(() => {});
+  const realNow = Date.now;
+  Date.now = () => realNow() + 120_000; // past the gap in which arrivals share a chime
+  env.mail[ME] = [message("90", "Mina", "mina@co.com", "Lunch?")];
+  await checkMail().finally(() => { chrome.runtime.sendMessage = sendMessage; Date.now = realNow; });
+  assert.deepEqual(env.notifications.map((n) => [n.title, n.silent]), [["Mina", false]]);
 });

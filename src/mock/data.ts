@@ -1,4 +1,4 @@
-import type { Account, Message } from "../shared/types.ts";
+import type { Account, Message, SpamMatch } from "../shared/types.ts";
 
 /** A sample message, timed relative to when the prototype loads. `read` mail only shows in Starred and search. */
 export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId" | "unread"> {
@@ -190,6 +190,24 @@ export const ARRIVING_MESSAGES: SampleMessage[] = [
   },
 ];
 
+/** Sample mail in spam: a contact whose mail went there, and an interview request from a club Gmail can't confirm. */
+const SPAM_MESSAGES: (SampleMessage & Pick<SpamMatch, "reason" | "trust">)[] = [
+  {
+    id: "s1", accountId: "personal", ago: 3 * HOUR, reason: "interview", trust: "unconfirmed",
+    from: { name: "Campus Robotics Club", email: "hello@campusrobotics.example" },
+    subject: "Interview for the build team",
+    snippet: "Thanks for applying! Could you meet us for a short interview on Tuesday or Wednesday evening?",
+    body: ["Hi Alex,", "Thanks for applying! Could you meet us for a short interview on Tuesday or Wednesday evening?", "Let us know which day works."],
+  },
+  {
+    id: "s2", accountId: "work", ago: 2 * DAY, reason: "contact", trust: "confirmed",
+    from: { name: "Marcus Webb", email: "marcus@lumen.studio" },
+    subject: "Invoice template",
+    snippet: "Here's the version we talked about.",
+    body: ["Here's the version we talked about."],
+  },
+];
+
 /** Addresses the sample user has written to, so their mail needs the user. Everyone else is a stranger. */
 export const MOCK_CORRESPONDENTS: readonly string[] = ["priya@lumen.studio", "marcus@lumen.studio", "jamie.chen@gmail.com", "ellen.rivera@gmail.com"];
 
@@ -203,6 +221,20 @@ export function withTimestamps(messages: SampleMessage[], now = Date.now()): Moc
     receivedAt: now - ago,
     done: read ? "read" : null,
   }));
+}
+
+/** A message in spam with what the rule said about it; `message` is what lands in the inbox with "Not spam". */
+export interface MockSpam {
+  match: SpamMatch;
+  message: MockMessage;
+}
+
+export function spamMessages(): MockSpam[] {
+  return SPAM_MESSAGES.map(({ reason, trust, ...sample }) => {
+    const [message] = withTimestamps([sample]);
+    const { id, threadId, accountId, from, subject, receivedAt } = message;
+    return { message, match: { id, threadId, accountId, from, subject, receivedAt, reason, trust } };
+  });
 }
 
 export function initialMessages(): MockMessage[] {

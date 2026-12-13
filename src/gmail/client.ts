@@ -116,8 +116,8 @@ export function parseUnsubscribe(value = ""): string | undefined {
 const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "List-Unsubscribe", "List-Id"]
   .map((name) => "metadataHeaders=" + name).join("&");
 
-/** Gmail's tabs other than Primary: mail filed there is never personal mail to the user. */
-const BULK_CATEGORIES = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"];
+/** Gmail's tabs other than Primary. */
+const FILED_CATEGORIES = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"];
 
 /** "Dana <dana@x.com>, b@y.com" → ["dana@x.com", "b@y.com"], lowercased. */
 export function parseAddresses(value = ""): string[] {
@@ -141,7 +141,8 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
     starred: labels.includes("STARRED"),
     automated: isAutomated(from.email),
     to: parseAddresses(header("to")),
-    bulk: Boolean(unsubscribe || header("list-id") || labels.some((l) => BULK_CATEGORIES.includes(l))),
+    bulk: Boolean(unsubscribe || header("list-id")),
+    filed: labels.some((l) => FILED_CATEGORIES.includes(l)),
     important: labels.includes("IMPORTANT"),
     unsubscribe,
     replyTo: header("reply-to"),
@@ -224,7 +225,7 @@ export async function loadBody(id: string, account: string): Promise<MessageBody
   return { paragraphs: textToParagraphs(plain?.body?.data ? decodeBase64Url(plain.body.data) : decodeEntities(item.snippet || "")), attachments };
 }
 
-function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: string[] }, account: string): Promise<unknown> {
+export function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: string[] }, account: string): Promise<unknown> {
   return gmail(`messages/${encodeURIComponent(id)}/modify`, { method: "POST", body: JSON.stringify(body) }, account);
 }
 

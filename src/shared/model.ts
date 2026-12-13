@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notify: "needs",
   mailSound: "oxygen",
   markOnOpen: false,
+  checkSpam: true,
   seenHint: false,
   quietHours: false,
   quietFrom: 22,
@@ -147,9 +148,9 @@ export function snoozeUntil(i18n: I18n, optionId: SnoozeOptionId, now = new Date
   return snoozeOptions(i18n, now).find((o) => o.id === optionId)?.until ?? now.getTime() + FALLBACK_SNOOZE_HOURS * HOUR;
 }
 
-export function gmailUrl(account?: Pick<Account, "email"> | null, message?: Pick<Message, "threadId"> | null): string {
+export function gmailUrl(account?: Pick<Account, "email"> | null, message?: Pick<Message, "threadId"> | null, folder: "inbox" | "spam" = "inbox"): string {
   const user = account?.email ? "?authuser=" + encodeURIComponent(account.email) : "";
-  const hash = message?.threadId ? "#inbox/" + message.threadId : "#inbox";
+  const hash = message?.threadId ? `#${folder}/${message.threadId}` : "#" + folder;
   return "https://mail.google.com/mail/u/" + user + hash;
 }
 

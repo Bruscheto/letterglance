@@ -6,7 +6,7 @@ import {
 import type { Account } from "../../src/shared/types.ts";
 
 const me: Account = { id: "me@gmail.com", email: "me@gmail.com", label: "me", color: "blue", badge: true, notify: true };
-/** How versions before 0.2.1 stored the account signed in to Chrome. */
+/** How versions before 0.3.0 stored the account signed in to Chrome. */
 const chromeAccount: Account = { ...me, id: "primary", label: "Home", color: "violet", notify: false };
 
 test("adding an account picks an unused color and ignores duplicates", () => {

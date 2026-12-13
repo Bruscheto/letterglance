@@ -3,7 +3,7 @@
  *
  * What is kept where:
  * - chrome.storage.local (on disk): account addresses and names, settings, sign-in progress, the newest arrival
- *   time per account, and snoozes. No message content, with one exception: a snooze keeps the message and
+ *   time per account (inbox and spam), and snoozes. No message content, with one exception: a snooze keeps the message and
  *   thread ids with its wake time (never sender or subject), since it has to outlast a browser restart.
  * - chrome.storage.session (memory, cleared when the browser closes): inbox snapshots with senders, subjects
  *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
@@ -11,6 +11,7 @@
  */
 import { gmailId, knownKey, messageKey } from "./messageKey.ts";
 import { ACCOUNT_COLORS, defaultLabel, withSettingsDefaults } from "./model.ts";
+import type { SpamSeen } from "./spam.ts";
 import type { Account, AccountColor, Message, MessageBody, Settings } from "./types.ts";
 
 /** Only ids and the wake time: the reminder fetches the sender and subject from Gmail when it fires. */
@@ -43,6 +44,8 @@ export interface SharedState {
   snoozed: Record<string, SnoozeEntry>;
   newest: NewestByAccount;
   signin: SigninState;
+  /** When each account's spam was last checked and told about. */
+  spam: Record<string, SpamSeen>;
 }
 
 /** Fields kept as one storage value each. Snoozes are kept one key per message instead (see below). */
@@ -54,6 +57,7 @@ const FIELD_KEYS: Record<StoredField, string> = {
   settings: "lg:settings",
   newest: "lg:newest",
   signin: "lg:signin",
+  spam: "lg:spamSeen",
 };
 const MIGRATED_KEY = "lg:migrated";
 /** Seen ids: in session memory now, on disk in older versions. */
@@ -72,7 +76,7 @@ export function touchesShared(changes: Record<string, unknown>, fields: (keyof S
 }
 export const inboxKey = (accountId: string): string => "lg:inbox:" + accountId;
 
-/** The id versions before 0.2.1 gave the account signed in to Chrome. Accounts now use their address. */
+/** The id versions before 0.3.0 gave the account signed in to Chrome. Accounts now use their address. */
 const CHROME_ACCOUNT_ID = "primary";
 const DEFAULT_SIGNIN: SigninState = { startedAt: 0, error: null };
 
@@ -217,6 +221,28 @@ export function writePaint(html: string | null): Promise<void> {
   return html === null ? chrome.storage.session.remove(PAINT_KEY) : chrome.storage.session.set({ [PAINT_KEY]: html });
 }
 
+const CHECKED_AT_KEY = "lg:checkedAt";
+
+/** When the background worker last read mail, shown in Settings; null when it hasn't since Chrome started. */
+export async function readCheckedAt(): Promise<number | null> {
+  const at = (await chrome.storage.session.get(CHECKED_AT_KEY))[CHECKED_AT_KEY];
+  return typeof at === "number" ? at : null;
+}
+
+export function writeCheckedAt(at: number): Promise<void> {
+  return chrome.storage.session.set({ [CHECKED_AT_KEY]: at });
+}
+
+/** Calls back when a background check finishes. Returns an unsubscribe function. */
+export function subscribeCheckedAt(onChange: (at: number) => void): () => void {
+  const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const at = changes[CHECKED_AT_KEY]?.newValue;
+    if (area === "session" && typeof at === "number") onChange(at);
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
+}
+
 export async function readKnown(): Promise<KnownByAccount> {
   const stored = (await chrome.storage.session.get(KNOWN_KEY))[KNOWN_KEY];
   return stored && typeof stored === "object" ? (stored as KnownByAccount) : {};
@@ -273,7 +299,7 @@ export async function dropStoredMailContent(): Promise<void> {
 }
 
 /**
- * Gives the account versions before 0.2.1 read through Chrome's own sign-in its address as id, like every other
+ * Gives the account versions before 0.3.0 read through Chrome's own sign-in its address as id, like every other
  * account, along with its snoozes and newest arrival time. Cached mail needs no move: an update clears session
  * memory. The account list is saved last, so an interrupted move runs again.
  */

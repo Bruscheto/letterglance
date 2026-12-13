@@ -29,6 +29,10 @@ function fixture() {
     session["grant:" + accountId] = { token: "test", expires: updated + 3600000 };
     session["lg:inbox:" + accountId] = { version: 3, updated, email: accountId, total: messages.length, messages };
   }
+  session["lg:spam:" + accounts[1].id] = { at: updated, checked: ["s1"], matches: [{
+    id: "s1", threadId: "s1", accountId: accounts[1].id, from: { name: "Example Club", email: "club@example.invalid" },
+    subject: "Interview on Tuesday?", receivedAt: updated, reason: "interview", trust: "unconfirmed",
+  }] };
   session["lg:bodies"] = { version: 3, bodies };
   session["lg:starred"] = { version: 3, updated, messages: accounts.map((a) => session["lg:inbox:" + a.id].messages[0]) };
   return { session, local: { "lg:accounts": accounts, "lg:settings": { interfaceLanguage: "en" } } };
@@ -94,6 +98,16 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await popup.getByRole("menu").waitFor();
     await snooze.click();
     await popup.getByRole("menu").waitFor({ state: "detached" });
+    // Mail in spam: folded, explained, and back on the list when Gmail can't move it.
+    const spamRow = popup.getByRole("button", { name: "1 in spam may be for you" });
+    await spamRow.click();
+    const spam = popup.locator(".spam-match");
+    for (const text of ["club@example.invalid", "You haven't written to this sender before", "Gmail couldn't confirm the sender"]) {
+      await spam.getByText(text, { exact: true }).waitFor();
+    }
+    await spam.getByRole("button", { name: "Not spam" }).click();
+    await popup.locator(".banner-error").waitFor();
+    await spam.waitFor();
     await popup.getByRole("button", { name: "Settings" }).click();
     await popup.locator(".account-more button").last().click();
     await popup.locator(".language-trigger").click();
@@ -104,7 +118,7 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await popup.locator(".confirm .danger-btn").click();
     await page.waitForFunction(async (id) => {
       const data = await chrome.storage.session.get(null);
-      return !data["lg:inbox:" + id] && data["lg:starred"].messages.length === 1 &&
+      return !data["lg:inbox:" + id] && !data["lg:spam:" + id] && data["lg:starred"].messages.length === 1 &&
         Object.keys(data["lg:bodies"].bodies).length === 5;
     }, accounts[1].id);
     const retained = await page.evaluate(async () => (await chrome.storage.session.get("lg:bodies"))["lg:bodies"].bodies);

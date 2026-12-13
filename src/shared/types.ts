@@ -59,14 +59,33 @@ export interface Message {
   unsubscribe?: string;
   /** Addresses in To, lowercased: tells mail sent to the user from Cc, Bcc and list mail. */
   to?: string[];
-  /** List mail, or mail Gmail filed under promotions, social, updates or forums. */
+  /** List mail: it has a List-Id or List-Unsubscribe header. */
   bulk?: boolean;
+  /** Gmail filed it under promotions, social, updates or forums. It often files personal replies there too. */
+  filed?: boolean;
   /** Gmail's Important label. */
   important?: boolean;
   /** Headers a reply needs to land in the same thread. */
   replyTo?: string;
   rfcId?: string;
   references?: string;
+}
+
+/** Why a message in spam may be for the user: they have written to the sender, or it is about an interview. */
+export type SpamReason = "contact" | "interview";
+/** Gmail's own check of the sender's domain. */
+export type SpamTrust = "confirmed" | "unconfirmed" | "failed";
+
+/** A message in spam that may be for the user. Never its text: the user reads that in Gmail. */
+export interface SpamMatch {
+  id: string;
+  threadId?: string;
+  accountId: string;
+  from: Sender;
+  subject: string;
+  receivedAt: number;
+  reason: SpamReason;
+  trust: SpamTrust;
 }
 
 export type SenderMark = "always" | "never";
@@ -110,6 +129,8 @@ export interface Settings {
   notify: NotifyMode;
   mailSound: "yaru" | "ocean" | "oxygen";
   markOnOpen: boolean;
+  /** Look through new spam for mail that may be for the user. */
+  checkSpam: boolean;
   seenHint: boolean;
   /** No notifications from quietFrom to quietTo (hours, 0–23, local time); the badge still updates. */
   quietHours: boolean;
@@ -190,6 +211,10 @@ export interface MailActions {
   updateSettings(patch: Partial<Settings>): void;
   /** Saves a sender choice as a hidden Gmail label; null removes it. `messageId` is the message it was chosen on. */
   markSender(accountId: string, sender: Sender, mark: SenderMark | null, messageId?: string): void;
+  /** Shows a notification, so the user can tell whether they get through. */
+  testNotification(): void;
+  /** Moves a message from spam to the inbox. */
+  notSpam(match: SpamMatch): void;
   /** Needs-you messages the user has now seen, so the badge stops counting them. */
   markGlanced(ids: string[]): void;
   /** Loads older unread for these accounts; resolves with how many messages were added. */
@@ -231,6 +256,10 @@ export interface MailSource {
   glance: Record<string, GlanceContext>;
   /** Needs-you messages already seen in the popup this browser session. */
   glanced: string[];
+  /** Mail in spam that may be for the user, newest first. */
+  spam: SpamMatch[];
+  /** When the background worker last read mail; null when it hasn't since Chrome started. */
+  backgroundChecked: number | null;
   capabilities: Capabilities;
   actions: MailActions;
   restoredReply?: RestoredReply | null;

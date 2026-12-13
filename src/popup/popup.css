@@ -294,6 +294,14 @@
 .others-row svg { color: var(--ink-3); transition: transform 160ms ease; }
 .others-row.is-open { border-bottom: 1px solid var(--line); }
 .others-row.is-open svg { transform: rotate(180deg); }
+.glance .spam:not(:last-child) { border-bottom: 1px solid var(--line); }
+.spam-match { padding: 10px 16px 12px; line-height: 1.35; }
+.spam-match + .spam-match { border-top: 1px solid var(--line); }
+.spam-address { overflow-wrap: anywhere; color: var(--ink-2); font-size: var(--text-sm); }
+.spam-match .subject { margin-top: 2px; white-space: normal; }
+.spam-note { margin-top: 0; color: var(--ink-2); }
+.spam-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.spam-actions .secondary-btn { height: 28px; padding: 0 12px; font-size: var(--text-sm); text-decoration: none; }
 .senders { list-style: none; padding: 0; }
 .sender-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .sender-row .account-names { flex: 1; min-width: 0; }
@@ -681,6 +689,7 @@
 }
 .card-pad > .field-label:not(:first-child) { margin-top: 8px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; cursor: pointer; }
+.background-check { cursor: default; }
 .setting .setting-detail { margin-top: 2px; white-space: normal; }
 .setting-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 /* In a switch row the icon sits by the label, near the left: InfoTip spans its tip across the row instead. */
