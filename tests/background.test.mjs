@@ -137,6 +137,7 @@ globalThis.chrome = {
     },
   },
   runtime: {
+    ContextType: { OFFSCREEN_DOCUMENT: "OFFSCREEN_DOCUMENT" }, getContexts: async () => [{}],
     getURL: (path) => "chrome-extension://ext/" + path,
     sendMessage: async (message) => {
       if (message.type !== "play-mail-sound") {
@@ -182,7 +183,7 @@ globalThis.chrome = {
     onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
   },
   tabs: { create: async ({ url }) => { env.opened = url; } },
-  offscreen: { Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" }, hasDocument: async () => true, createDocument: async () => {} },
+  offscreen: { Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" }, createDocument: async () => {} },
 };
 
 const { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
