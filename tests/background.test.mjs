@@ -5,6 +5,10 @@ import { beforeEach, test } from "node:test";
 // ---- Fake Chrome and Gmail -------------------------------------------------
 const env = {};
 
+// The waits between retries pass a hundred times faster.
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (run, ms = 0, ...args) => realSetTimeout(run, ms >= 1000 ? ms / 100 : ms, ...args);
+
 // Higher ids arrived later, like Gmail's internalDate. Mail is addressed to the inbox's owner unless `to` says otherwise.
 function message(id, name, email, subject, to) {
   return { id, threadId: "t" + id, from: `${name} <${email}>`, subject, to, receivedAt: 1_700_000_000_000 + Number(id) * 60_000 };
@@ -46,6 +50,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...g
   env.spam = {}; // accountId -> message[] in spam, with optional extra headers
   env.spamReads = 0;
   env.told = []; // messages the worker sent to extension pages
+  env.fail = null; // (path) => { status, reason } to answer with an error, or nothing
+  env.refuseNotification = null; // (id) => true when Chrome refuses to show it
 }
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
@@ -58,6 +64,8 @@ globalThis.fetch = async (url, options = {}) => {
   if (token === "stale") return { ok: false, status: 401, json: async () => ({}) };
   const inbox = env.mail[token] ?? [];
   const path = new URL(url).pathname.replace("/gmail/v1/users/me/", "");
+  const failure = env.fail?.(path);
+  if (failure) return { ok: false, status: failure.status, json: async () => ({ error: { errors: [{ reason: failure.reason }] } }) };
   if (path === "profile") return ok({ emailAddress: token });
   if (path === "labels/INBOX") return ok({ messagesUnread: inbox.length, messagesTotal: inbox.length + 20 });
   if (env.forbidMessages && path.startsWith("messages")) return { ok: false, status: 403, json: async () => ({}) };
@@ -96,7 +104,8 @@ globalThis.fetch = async (url, options = {}) => {
   const custom = params.getAll("labelIds").find((l) => !["INBOX", "UNREAD", "STARRED"].includes(l));
   if (path === "messages" && custom) return ok({ messages: (env.labelled[custom] ?? []).map((id) => ({ id, threadId: "t" + id })) });
   if (path === "messages") {
-    const listed = ok({ messages: inbox.map((m) => ({ id: m.id, threadId: m.threadId })) });
+    const newestFirst = [...inbox].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, Number(params.get("maxResults")));
+    const listed = ok({ messages: newestFirst.map((m) => ({ id: m.id, threadId: m.threadId })) });
     env.onList?.();
     return listed;
   }
@@ -165,7 +174,11 @@ globalThis.chrome = {
     setTitle: async ({ title }) => { env.title = title; },
   },
   notifications: {
-    create: async (id, options) => env.notifications.push({ id, ...options }), clear: async () => {},
+    create: async (id, options) => {
+      if (env.refuseNotification?.(id)) throw new Error("Unable to show the notification.");
+      env.notifications.push({ id, ...options });
+    },
+    clear: async () => {},
     onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
   },
   tabs: { create: async ({ url }) => { env.opened = url; } },
@@ -299,7 +312,7 @@ test("snoozed mail is left out of the badge and comes back with a reminder", asy
 test("each check leaves the popup a snapshot and only fetches messages it has not seen", async () => {
   reset({ mail: { [ME]: [jamie], "work@co.com": [priya, receipt] }, local: { "lg:accounts": ACCOUNTS } });
   await checkMail();
-  assert.deepEqual(env.session["lg:inbox:work@co.com"].messages.map((m) => m.subject), ["Design review", "Your order"]);
+  assert.deepEqual(env.session["lg:inbox:work@co.com"].messages.map((m) => m.subject), ["Your order", "Design review"]);
   assert.equal(env.session["lg:inbox:work@co.com"].total, 2);
   assert.equal(env.detailFetches, 3);
 
@@ -311,7 +324,7 @@ test("each check leaves the popup a snapshot and only fetches messages it has no
 
 test("older unread mail that resurfaces after newer mail is read does not notify", async () => {
   // Only the newest few unread are listed; Nina is older and waits below them.
-  const nina = message("0", "Nina", "nina@gmail.com", "Old thread");
+  const nina = { ...message("0", "Nina", "nina@gmail.com", "Old thread"), receivedAt: jamie.receivedAt - 24 * 60 * 60_000 };
   reset({ mail: { [ME]: [jamie, priya] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
   await checkMail();
   env.mail[ME] = [nina];
@@ -669,7 +682,7 @@ test("same Gmail ID can be snoozed and woken independently in two accounts", asy
 
 test("legacy snooze alarms still wake only their original account", async () => {
   reset({ mail: { [ME]: [priya], "work@co.com": [priya] }, local: {
-    "lg:accounts": ACCOUNTS, "lg:snooze:1": { accountId: "work@co.com", until: 10 },
+    "lg:accounts": ACCOUNTS, "lg:snooze:1": { accountId: "work@co.com", until: Date.now() + 5000 },
   } });
   await checkMail();
   assert.equal(env.badge, "1");
@@ -828,4 +841,199 @@ test("a stalled sound does not hold back the notification", async () => {
   env.mail[ME] = [message("90", "Mina", "mina@co.com", "Lunch?")];
   await checkMail().finally(() => { chrome.runtime.sendMessage = sendMessage; Date.now = realNow; });
   assert.deepEqual(env.notifications.map((n) => [n.title, n.silent]), [["Mina", false]]);
+});
+
+// ---- Mail that must not be missed ---------------------------------------------
+const onlyMe = { "lg:accounts": [ACCOUNTS[0]] };
+const needsOnly = { ...onlyMe, "lg:settings": { badge: "needs", notify: "needs" } };
+const fromPriya = (id, patch = {}) => ({ ...message(id, "Priya", "priya@co.com", "Hi " + id), ...patch });
+const ana = message("8", "Ana", "ana@gmail.com", "Lunch");
+const notified = () => env.notifications.map((n) => n.title);
+const snoozeKeys = () => Object.keys(env.local).filter((key) => key.startsWith("lg:snooze:"));
+
+test("a stranger the user has since written to needs them from the next message on", async () => {
+  reset({ mail: { [ME]: [] }, local: needsOnly });
+  await checkMail();
+  env.mail[ME] = [fromPriya("4")];
+  await checkMail();
+  assert.deepEqual(notified(), []);
+  const lookups = env.lookups.length;
+  await checkMail();
+  assert.equal(env.lookups.length, lookups, "the same message is not looked up again");
+
+  env.sent = ["priya@co.com"];
+  env.mail[ME] = [fromPriya("5")];
+  await checkMail();
+  assert.deepEqual(notified(), ["Priya"]);
+  assert.equal(env.badge, "1");
+});
+
+test("mail that needs the user is found under a pile of newer newsletters", async () => {
+  reset({ mail: { [ME]: [] }, local: needsOnly, sent: ["priya@co.com"] });
+  await checkMail();
+  const newsletters = Array.from({ length: 30 }, (_, i) => message(String(20 + i), "News", "news@x.com", "Issue " + i));
+  env.mail[ME] = [fromPriya("10"), ...newsletters];
+  await checkMail();
+  assert.equal(env.badge, "1");
+  assert.deepEqual(notified(), ["Priya"]);
+});
+
+test("a snooze that comes due offline is kept, and reminds once Gmail answers again", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe });
+  await checkMail();
+  await addSnooze({ id: "3", accountId: ME, threadId: "t3" }, Date.now());
+  env.offline = true;
+  await wakeSnoozed(knownKey(ME, "3"));
+  assert.deepEqual(notified(), []);
+  assert.equal(snoozeKeys().length, 1);
+
+  env.offline = false;
+  await checkMail();
+  await checkMail();
+  assert.deepEqual(notified(), ["Jamie"]);
+  assert.equal(env.notifications[0].contextMessage, "Snoozed message in Personal");
+  assert.deepEqual(snoozeKeys(), []);
+});
+
+test("a snooze whose alarm Chrome dropped comes back with the next check; one not due yet stays hidden", async () => {
+  reset({ mail: { [ME]: [jamie, priya] }, local: onlyMe });
+  await checkMail();
+  await addSnooze({ id: "3", accountId: ME, threadId: "t3" }, Date.now() - 1000);
+  await addSnooze({ id: "1", accountId: ME, threadId: "t1" }, Date.now() + 60_000);
+  env.alarms = {};
+  await checkMail();
+  assert.equal(env.badge, "1");
+  assert.deepEqual(notified(), ["Jamie"]);
+  assert.deepEqual(snoozeKeys(), ["lg:snooze:" + knownKey(ME, "1")]);
+});
+
+test("a snoozed message deleted in Gmail ends its snooze without a reminder", async () => {
+  reset({ mail: { [ME]: [] }, local: onlyMe });
+  await addSnooze({ id: "3", accountId: ME, threadId: "t3" }, Date.now());
+  env.fail = (path) => (path === "messages/3" ? { status: 404, reason: "notFound" } : null);
+  await wakeSnoozed(knownKey(ME, "3"));
+  assert.deepEqual(notified(), []);
+  assert.deepEqual(snoozeKeys(), []);
+});
+
+test("mail Gmail lists late, or with the same arrival time as mail already seen, still notifies", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe });
+  await checkMail();
+  const nine = fromPriya("9");
+  env.mail[ME] = [nine, jamie];
+  await checkMail();
+  env.mail[ME] = [nine, ana, jamie];
+  await checkMail();
+  env.mail[ME] = [nine, { ...message("11", "Sam", "sam@co.com", "Notes"), receivedAt: nine.receivedAt }, ana, jamie];
+  await checkMail();
+  assert.deepEqual(notified(), ["Priya", "Ana", "Sam"]);
+});
+
+test("mail marked unread again does not notify a second time", async () => {
+  reset({ mail: { [ME]: [] }, local: onlyMe });
+  await checkMail();
+  env.mail[ME] = [jamie];
+  await checkMail();
+  env.mail[ME] = [];
+  await checkMail();
+  env.mail[ME] = [jamie];
+  await checkMail();
+  assert.deepEqual(notified(), ["Jamie"]);
+});
+
+test("after a restart, mail that came to an empty inbox notifies and mail already seen does not", async () => {
+  reset({ mail: { [ME]: [] }, local: onlyMe });
+  await checkMail();
+  env.session = grant(ME);
+  env.mail[ME] = [ana];
+  await checkMail();
+  assert.deepEqual(notified(), ["Ana"]);
+  env.session = grant(ME);
+  await checkMail();
+  assert.deepEqual(notified(), ["Ana"]);
+});
+
+test("a notification Chrome refuses costs no other mail its own, and is tried again", async () => {
+  reset({ mail: { [ME]: [], "work@co.com": [] }, local: { "lg:accounts": ACCOUNTS } });
+  await checkMail();
+  env.mail = { [ME]: [jamie, ana], "work@co.com": [priya] };
+  env.refuseNotification = (id) => id.includes("|3|");
+  await checkMail();
+  assert.deepEqual(notified(), ["Ana", "Priya"]);
+  env.refuseNotification = null;
+  await checkMail();
+  await checkMail();
+  assert.deepEqual(notified(), ["Ana", "Priya", "Jamie"]);
+});
+
+test("a rate limit is not a missing permission: the badge and what was seen stay as they were", async () => {
+  for (const failure of [{ status: 403, reason: "rateLimitExceeded" }, { status: 429 }]) {
+    reset({ mail: { [ME]: [fromPriya("4")] }, local: needsOnly, sent: ["priya@co.com"] });
+    await checkMail();
+    assert.equal(env.badge, "1");
+    env.fail = (path) => (path === "messages" ? failure : null);
+    await checkMail();
+    assert.equal(env.badge, "1", "the last count stays");
+    env.fail = null;
+    env.session["lg:glanced"] = [knownKey(ME, "4")];
+    await checkMail();
+    env.fail = (path) => (path === "messages" ? failure : null);
+    await checkMail();
+    env.fail = null;
+    await checkMail();
+    assert.equal(env.badge, "", "seen mail does not count again");
+  }
+});
+
+test("a read that hits a server error is tried again within the same check; a change is not", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe });
+  let failures = 2;
+  env.fail = (path) => (path === "messages" && failures-- > 0 ? { status: 503 } : null);
+  await checkMail();
+  assert.equal(env.badge, "1");
+
+  let changes = 0;
+  env.fail = (path) => (path.endsWith("/modify") ? { status: 503, count: changes++ } : null);
+  await assert.rejects(markReadFromNotification("msg|" + ME + "|3|t3"));
+  assert.equal(changes, 1);
+});
+
+test("one message Gmail can't serve does not hold back the others, and notifies once it can", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe });
+  await checkMail();
+  env.mail[ME] = [fromPriya("9"), ana, jamie];
+  env.fail = (path) => (path === "messages/8" ? { status: 500 } : null);
+  await checkMail();
+  assert.deepEqual(notified(), ["Priya"]);
+  env.fail = null;
+  await checkMail();
+  assert.deepEqual(notified(), ["Priya", "Ana"]);
+});
+
+test("offline with an expired token, the badge stays and the account is not called signed out", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe, googleSignedIn: [ME] });
+  await checkMail();
+  delete env.session["grant:" + ME];
+  env.offline = true;
+  for (let i = 0; i < 7; i++) await checkMail();
+  assert.equal(env.badge, "1");
+  assert.deepEqual(notified(), []);
+});
+
+test("a sign-in page that did not load is a network failure, not a sign-out", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: onlyMe });
+  await checkMail();
+  delete env.session["grant:" + ME];
+  const { launchWebAuthFlow } = chrome.identity;
+  chrome.identity.launchWebAuthFlow = async () => { throw new Error("Authorization page could not be loaded."); };
+  await checkMail().finally(() => { chrome.identity.launchWebAuthFlow = launchWebAuthFlow; });
+  assert.equal(env.badge, "1");
+});
+
+test("mail sent to a dotted or tagged form of the user's address is sent to the user", async () => {
+  for (const to of ["m.e@gmail.com", "Me+work@googlemail.com"]) {
+    reset({ mail: { [ME]: [fromPriya("4", { to })] }, local: needsOnly, sent: ["priya@co.com"] });
+    await checkMail();
+    assert.equal(env.badge, "1", to);
+  }
 });

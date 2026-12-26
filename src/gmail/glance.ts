@@ -5,8 +5,8 @@
  * the choices themselves live in Gmail as two hidden labels, so they follow the user to other computers.
  */
 import { connectedAccounts } from "../shared/store.ts";
-import { gmail, listIds, parseFrom } from "./client.ts";
-import { EMPTY_GLANCE, pendingLookups, senderKey } from "../shared/glance.ts";
+import { INBOX_SCAN_SIZE, gmail, listIds, parseFrom } from "./client.ts";
+import { EMPTY_GLANCE, isDirectFromPerson, pendingLookups, senderKey } from "../shared/glance.ts";
 import type { GlanceContext, Message, Sender, SenderMark } from "../shared/types.ts";
 
 export const GLANCE_LABELS: Record<SenderMark, string> = {
@@ -17,8 +17,11 @@ const MARKS: readonly SenderMark[] = ["always", "never"];
 
 /** Labelled messages read per refresh; more than this many sender choices is not a glance any more. */
 const MAX_MARKED = 100;
-/** Sender history lookups per refresh, so a flood of new senders can't flood Gmail. */
-const MAX_LOOKUPS = 20;
+/** Sender history lookups per refresh and at once, so a flood of new senders can't flood Gmail. */
+const MAX_LOOKUPS = INBOX_SCAN_SIZE;
+const LOOKUP_BATCH = 10;
+/** Message ids remembered as looked up, well above what one inbox lists. */
+const MAX_LOOKED_UP = 500;
 /** Sender choices made on another computer show up within this long. */
 const MARKS_FRESH_MS = 5 * 60_000;
 
@@ -30,6 +33,8 @@ export interface GlanceCache {
   self: string[];
   sent: Record<string, boolean>;
   starred: Record<string, boolean>;
+  /** Messages whose sender was already looked up: a later one asks again about a sender the user didn't know then. */
+  lookedUp?: string[];
   /** Label ids by mark, once looked up; "" when the label does not exist yet. */
   labels: Partial<Record<SenderMark, string>>;
   /** Labelled message id to its mark and sender. */
@@ -118,19 +123,38 @@ const hasAny = async (accountId: string, query: string): Promise<boolean> =>
 /** One id-only search: has the user sent mail to this address? */
 export const hasWrittenTo = (accountId: string, address: string): Promise<boolean> => hasAny(accountId, `in:sent to:${address}`);
 
+/**
+ * The cache without the answers that may be out of date: the user can have replied to a stranger, or starred
+ * them, since the last message from them was looked at. A sender the user knows stays known.
+ */
+function withoutStaleStrangers(messages: Message[], cache: GlanceCache): GlanceCache {
+  const lookedUp = new Set(cache.lookedUp);
+  const context = contextFrom(cache);
+  const stale = new Set(messages.filter((m) => !lookedUp.has(m.id) && isDirectFromPerson(m, context)).map((m) => senderKey(m.from))
+    .filter((address) => cache.sent[address] === false && !cache.starred[address]));
+  if (!stale.size) return cache;
+  const keep = (answers: Record<string, boolean>) => Object.fromEntries(Object.entries(answers).filter(([address]) => !stale.has(address)));
+  return { ...cache, sent: keep(cache.sent), starred: keep(cache.starred) };
+}
+
 /** Looks up what the rules still need to know about these messages' senders. Failures leave a sender unknown. */
 async function lookUpSenders(accountId: string, messages: Message[], cache: GlanceCache): Promise<Pick<GlanceCache, "sent" | "starred">> {
   const pending = pendingLookups(messages, contextFrom(cache));
   const look = async (addresses: string[], query: (address: string) => string) => {
-    const found = await Promise.all(addresses.slice(0, MAX_LOOKUPS).map(async (address) => {
+    const ask = async (address: string): Promise<[string, boolean][]> => {
       try {
-        return [[address, await hasAny(accountId, query(address))] as const];
+        return [[address, await hasAny(accountId, query(address))]];
       } catch (error) {
         console.warn("Letterglance could not look up a sender", error);
         return [];
       }
-    }));
-    return Object.fromEntries(found.flat());
+    };
+    const found: [string, boolean][] = [];
+    const asked = addresses.slice(0, MAX_LOOKUPS);
+    for (let start = 0; start < asked.length; start += LOOKUP_BATCH) {
+      found.push(...(await Promise.all(asked.slice(start, start + LOOKUP_BATCH).map(ask))).flat());
+    }
+    return Object.fromEntries(found);
   };
   const sent = { ...cache.sent, ...(await look(pending.sent, (a) => `in:sent to:${a}`)) };
   // A sender the user just turned out to have written to needs no starred lookup.
@@ -150,8 +174,9 @@ export async function refreshGlance(accountId: string, email: string, messages: 
     console.warn("Letterglance could not read sender choices", error);
     return cache;
   });
-  const withMarks: GlanceCache = { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt };
-  const looked: GlanceCache = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)) };
+  const withMarks = withoutStaleStrangers(messages, { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt });
+  const lookedUp = [...new Set([...messages.map((m) => m.id), ...(cache.lookedUp ?? [])])].slice(0, MAX_LOOKED_UP);
+  const looked: GlanceCache = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)), lookedUp };
   // The popup or the worker may have saved a sender choice while this ran; that choice wins over the marks read here.
   const latest = await readGlanceCache(accountId);
   const edited = latest && (latest.marksEdited ?? 0) !== (cache.marksEdited ?? 0);

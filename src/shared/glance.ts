@@ -20,11 +20,21 @@ const NOT_NEEDED: GlanceResult = { needs: false };
 
 export const senderKey = (sender: Pick<Sender, "email">): string => sender.email.trim().toLowerCase();
 
+const GMAIL_DOMAINS = ["gmail.com", "googlemail.com"];
+
+/** The mailbox an address delivers to: "+tag" is ignored, and so are dots at Gmail's own domains. */
+export function mailbox(address: string): string {
+  const [, user, domain] = address.trim().toLowerCase().match(/^(.+)@([^@]+)$/) ?? [];
+  if (!user) return address.trim().toLowerCase();
+  const name = user.replace(/(?<=.)\+.*$/, "");
+  return GMAIL_DOMAINS.includes(domain) ? `${name.replaceAll(".", "")}@gmail.com` : `${name}@${domain}`;
+}
+
 /** Rules 1–3: unread, from a person, and sent to the user directly. Only these senders are worth a lookup. */
 export function isDirectFromPerson(message: GlanceMessage, context: GlanceContext): boolean {
-  const from = senderKey(message.from);
-  return message.unread !== false && !message.automated && !message.bulk && !context.self.includes(from)
-    && Boolean(message.to?.some((address) => context.self.includes(address)));
+  if (message.unread === false || message.automated || message.bulk) return false;
+  const own = new Set(context.self.map(mailbox));
+  return !own.has(mailbox(message.from.email)) && Boolean(message.to?.some((address) => own.has(mailbox(address))));
 }
 
 /**
