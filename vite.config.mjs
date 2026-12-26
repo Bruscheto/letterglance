@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     copyPublicDir: false,
     outDir: mode === "demo" ? "dist/demo" : "dist/client",
-    rollupOptions: {
+    rolldownOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.
       input: mode === "demo" ? { main: "index.html", privacy: "privacy.html" } : extensionOnly ? extensionPages : { ...extensionPages, privacy: "privacy.html" },
       output: {
