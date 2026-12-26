@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageKey } from "../shared/messageKey.ts";
-import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
+import { INBOX_PAGE_SIZE, loadInbox } from "./client.ts";
+import { followInbox } from "./followInbox.ts";
 import { ReconnectError } from "../shared/errors.ts";
-import { readInbox, readKnown, updateShared, withKnown, writeInbox, writeKnown } from "../shared/store.ts";
+import { readInbox, subscribeInboxes, updateShared, writeInbox } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
@@ -29,8 +30,13 @@ export async function cachedInbox(accountId: string): Promise<InboxSnapshot | nu
   return fresh ? snapshot : null;
 }
 
-/** Loads every account's unread mail, keeps a cached copy, and tracks what arrived since the last load. */
-export function useInboxes(accounts: Account[], enabled: boolean, initial: Inboxes) {
+const nothingCleared = (): boolean => false;
+
+/**
+ * Loads every account's unread mail, keeps a cached copy, follows what the worker finds while the popup is open, and
+ * tracks what arrived meanwhile. `isCleared` tells mail the user cleared here, which can still be undone.
+ */
+export function useInboxes(accounts: Account[], enabled: boolean, initial: Inboxes, isCleared: (key: string) => boolean = nothingCleared) {
   const [inboxes, setInboxes] = useState<Inboxes>(initial);
   const [reconnect, setReconnect] = useState<string[]>([]);
   const [offline, setOffline] = useState(!navigator.onLine);
@@ -44,30 +50,46 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
   const live = useRef({ accounts, inboxes });
   live.current = { accounts, inboxes };
 
+  /** Ids listed since the popup opened, so mail that comes back after Undo is not new. */
+  const listed = useRef(new Map<string, Set<string>>());
+  /** Shows a snapshot and returns what is new in it. */
+  const publish = useCallback((accountId: string, snapshot: InboxSnapshot): Message[] => {
+    const previous = live.current.inboxes[accountId];
+    const before = previous?.messages ?? [];
+    const seen = new Set([...(listed.current.get(accountId) ?? []), ...before.map((m) => m.id)]);
+    // Older unread that comes into the list (more loaded, or newer mail read) is not new.
+    const newestBefore = Math.max(-Infinity, ...before.map((m) => m.receivedAt));
+    const arrived = previous ? snapshot.messages.filter((m) => m.receivedAt > newestBefore && !seen.has(m.id)) : [];
+    listed.current.set(accountId, new Set([...seen, ...snapshot.messages.map((m) => m.id)]));
+    live.current = { ...live.current, inboxes: { ...live.current.inboxes, [accountId]: snapshot } };
+    setInboxes((prev) => ({ ...prev, [accountId]: snapshot }));
+    if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map(messageKey)]);
+    return arrived;
+  }, []);
+
   // Refresh and pagination share one generation per account. Only the latest read can publish.
   const reads = useRef(new Map<string, symbol>());
+  const loading = useRef(new Map<string, symbol>());
   const loadAccount = useCallback(async (accountId: string) => {
     const token = Symbol();
     reads.current.set(accountId, token);
     const current = () => reads.current.get(accountId) === token && live.current.accounts.some((a) => a.id === accountId);
     const previous = live.current.inboxes[accountId] ?? null;
+    loading.current.set(accountId, token);
     const data = await loadInbox(accountId, previous, limits.current[accountId]).catch((error: unknown) => {
       if (current()) throw error;
       return null;
+    }).finally(() => {
+      if (loading.current.get(accountId) === token) loading.current.delete(accountId);
     });
     if (!data || !current()) return null;
-    // Older unread that comes into the list (more loaded, or newer mail read) is not new.
-    const newestBefore = Math.max(-Infinity, ...(previous?.messages ?? []).map((m) => m.receivedAt));
-    const previousIds = new Set(previous?.messages.map((m) => m.id));
-    const arrived = previous ? data.messages.filter((m) => m.receivedAt > newestBefore && !previousIds.has(m.id)) : [];
     const snapshot: InboxSnapshot = { ...data, updated: Date.now() };
     // Show the mail first; saving it only matters for the next time the popup opens.
-    setInboxes((prev) => ({ ...prev, [accountId]: snapshot }));
-    if (arrived.length) setFreshIds((prev) => [...prev, ...arrived.map(messageKey)]);
+    const arrived = publish(accountId, snapshot);
     await writeInbox(accountId, snapshot);
     if (!current()) return null;
     return { accountId, snapshot, arrived, current };
-  }, []);
+  }, [publish]);
 
   const refreshes = useRef(0);
   const load = useCallback(async (ids?: string[]): Promise<LoadResult> => {
@@ -92,12 +114,6 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
 
       if (loaded.length) {
         await updateShared("signin", (s) => ({ ...s, startedAt: 0, error: null }));
-        // Mail already seen here should not trigger a background notification later.
-        const known = await readKnown();
-        const seen = Object.fromEntries(loaded.filter((r) => r.current()).map(({ accountId, snapshot }) => [
-          accountId, withKnown(known[accountId], Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }]))),
-        ]));
-        await writeKnown({ ...known, ...seen });
       }
       return { arrived: loaded.flatMap((l) => l.current() ? l.arrived : []), failed: failures.length };
     } finally {
@@ -126,6 +142,7 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
       if (!connected.has(id)) {
         reads.current.delete(id);
         delete limits.current[id];
+        listed.current.delete(id);
       }
     }
     if (!enabled || !idsKey) {
@@ -147,6 +164,17 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
       active = false;
     };
   }, [enabled, idsKey, load]);
+
+  // New mail the worker finds shows up here too. A read of our own that is under way brings newer mail than that.
+  useEffect(() => subscribeInboxes((accountId, incoming) => {
+    if (loading.current.has(accountId) || !live.current.accounts.some((a) => a.id === accountId)) return;
+    const shown = live.current.inboxes[accountId];
+    // Not newer: our own snapshot, reported back.
+    if (shown && incoming.updated <= shown.updated) return;
+    publish(accountId, shown ? followInbox(shown, incoming, isCleared) : incoming);
+    setReconnect((prev) => prev.filter((id) => id !== accountId));
+    setOffline(!navigator.onLine);
+  }), [publish, isCleared]);
 
   useEffect(() => {
     const sync = () => setOffline(!navigator.onLine);

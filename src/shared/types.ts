@@ -230,6 +230,13 @@ export interface RestoredReply {
   text: string;
 }
 
+export interface BackgroundCheck {
+  /** When the background worker last read every account; null when it hasn't since Chrome started. */
+  at: number | null;
+  /** The label of an account the others are ahead of; null when all were read together. */
+  behind: string | null;
+}
+
 export interface MailSource {
   source: "mock" | "gmail";
   status: MailStatus;
@@ -258,8 +265,7 @@ export interface MailSource {
   glanced: string[];
   /** Mail in spam that may be for the user, newest first. */
   spam: SpamMatch[];
-  /** When the background worker last read mail; null when it hasn't since Chrome started. */
-  backgroundChecked: number | null;
+  backgroundCheck: BackgroundCheck;
   capabilities: Capabilities;
   actions: MailActions;
   restoredReply?: RestoredReply | null;

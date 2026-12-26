@@ -10,7 +10,7 @@ import type { Assist } from "../ai/useAssist.ts";
 import { playMailSound } from "../shared/mailSound.ts";
 import { INTERFACE_LANGUAGES, SIZES } from "../shared/model.ts";
 import { hourLabel, relativeTime } from "../shared/time.ts";
-import type { Account, AccountView, GlanceContext, InterfaceLanguage, Sender, Settings as SettingsData } from "../shared/types.ts";
+import type { Account, AccountView, BackgroundCheck as BackgroundCheckState, GlanceContext, InterfaceLanguage, Sender, Settings as SettingsData } from "../shared/types.ts";
 import { resolveLang } from "../i18n/index.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
@@ -44,9 +44,10 @@ function QuietHours({ settings, onChange }: { settings: SettingsData; onChange: 
 }
 
 /** Shows that mail is checked while the popup is closed, and lets the user see whether notifications get through. */
-function BackgroundCheck({ checked, now, onTest }: { checked: number | null; now: number; onTest: () => void }) {
+function BackgroundCheck({ check, now, onTest }: { check: BackgroundCheckState; now: number; onTest: () => void }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const checked = check.at === null ? t("settings.backgroundNever") : t("status.checked", { time: relativeTime(i18n, check.at, now) });
   return (
     <div className="setting background-check">
       <span>
@@ -54,7 +55,7 @@ function BackgroundCheck({ checked, now, onTest }: { checked: number | null; now
           <span className="setting-label">{t("settings.background")}</span>
           <InfoTip label={t("settings.background")} text={t("settings.backgroundDetail")} />
         </span>
-        <span className="setting-detail">{checked === null ? t("settings.backgroundNever") : t("status.checked", { time: relativeTime(i18n, checked, now) })}</span>
+        <span className="setting-detail">{check.behind === null ? checked : t("settings.backgroundBehind", { account: check.behind, status: checked })}</span>
       </span>
       <button type="button" className="text-btn" onClick={onTest}>{t("settings.testNotification")}</button>
     </div>
@@ -112,8 +113,7 @@ interface SettingsProps {
   settings: SettingsData;
   glance: Record<string, GlanceContext>;
   assist: Assist;
-  /** When the background worker last read mail; null when it hasn't since Chrome started. */
-  backgroundChecked: number | null;
+  backgroundCheck: BackgroundCheckState;
   now: number;
   onTestNotification: () => void;
   onBack: () => void;
@@ -188,7 +188,7 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
   );
 }
 
-export function Settings({ accounts, settings, glance, assist, backgroundChecked, now, onTestNotification, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
+export function Settings({ accounts, settings, glance, assist, backgroundCheck, now, onTestNotification, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   const { t } = useI18n();
   const [aboutOpen, setAboutOpen] = useState(false);
   return (
@@ -227,7 +227,7 @@ export function Settings({ accounts, settings, glance, assist, backgroundChecked
                 onChange={(mailSound) => { onChange({ mailSound }); playMailSound(mailSound); }} />
             </div>
             <QuietHours settings={settings} onChange={onChange} />
-            <BackgroundCheck checked={backgroundChecked} now={now} onTest={onTestNotification} />
+            <BackgroundCheck check={backgroundCheck} now={now} onTest={onTestNotification} />
           </div>
         </section>
 

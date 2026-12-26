@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { knownKey } from "../shared/messageKey.ts";
-import { contextFrom, emptyCache, markOf, refreshGlance, setSenderMark, withMark, writeGlanced } from "./glance.ts";
+import { contextFrom, emptyCache, markOf, refreshGlance, setSenderMark, withMark, withoutStaleStrangers, writeGlanced } from "./glance.ts";
 import type { GlanceCache } from "./glance.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import type { Account, GlanceContext, Sender, SenderMark } from "../shared/types.ts";
@@ -41,7 +41,9 @@ export function useGlance(accounts: Account[], inboxes: Inboxes, initial: Glance
     if (stamps) refresh();
   }, [stamps]);
 
-  const contexts: Record<string, GlanceContext> = Object.fromEntries(accounts.map((a) => [a.id, contextFrom(caches[a.id])]));
+  // A stranger who writes again is looked up again, so until then the old answer doesn't count as settled.
+  const contexts: Record<string, GlanceContext> = useMemo(() => Object.fromEntries(accounts.map(({ id }) =>
+    [id, contextFrom(caches[id] && withoutStaleStrangers(inboxes[id]?.messages ?? [], caches[id]))])), [accounts, caches, inboxes]);
 
   /** Applies the choice at once, then saves it in Gmail; puts it back if Gmail refuses. */
   const mark = useCallback(async (accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) => {

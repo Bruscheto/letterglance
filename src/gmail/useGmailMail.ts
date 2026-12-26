@@ -9,6 +9,7 @@ import { changeSpam, removeSpamCache, setSpamMatch } from "./spam.ts";
 import { useGlance } from "./useGlance.ts";
 import { useSpam } from "./useSpam.ts";
 import { useInboxes } from "./useInboxes.ts";
+import { useSeenMail } from "./useSeenMail.ts";
 import { useMailActions } from "./useMailActions.ts";
 import { useRemoteList } from "./useRemoteList.ts";
 import { useSignatures } from "./useSignatures.ts";
@@ -19,7 +20,7 @@ import { LocalizedError, describeError } from "../shared/errors.ts";
 import { displayLabel } from "../shared/model.ts";
 import { useI18nFor } from "../i18n/react.tsx";
 import {
-  isSnoozed, removeInbox, subscribeCheckedAt, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
+  checkStatus, isSnoozed, removeInbox, subscribeCheckedAt, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
@@ -55,14 +56,18 @@ export function useGmailMail(start: PopupStart): MailSource {
   const liveI18n = useRef(i18n);
   liveI18n.current = i18n;
   const accounts = shared.accounts;
-  const inbox = useInboxes(accounts, configured, start.inboxes);
+  const cleared = useRef<Record<string, string>>({});
+  const isCleared = useCallback((key: string): boolean => key in cleared.current, []);
+  const inbox = useInboxes(accounts, configured, start.inboxes, isCleared);
   const inboxMessages = accounts.flatMap((a) => (inbox.inboxes[a.id]?.messages ?? []).map((m) => ({ ...m, accountId: a.id })));
   const starredList = useRemoteList(accounts, inboxMessages, inbox.setError, {
     freshMs: STARRED_FRESH_MS, initial: start.starred && { key: STARRED, snapshot: start.starred }, onLoaded: saveStarred,
   });
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
   const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies, i18n);
+  cleared.current = mail.hidden;
   const glance = useGlance(accounts, inbox.inboxes, start.glance);
+  useSeenMail(inbox.inboxes, glance.contexts, shared.settings.notify);
   const spam = useSpam(accounts, shared.settings.checkSpam, start.spam);
   const [checkedAt, setCheckedAt] = useState(start.checkedAt);
   useEffect(() => subscribeCheckedAt(setCheckedAt), []);
@@ -211,6 +216,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     },
   }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, onError, t]);
 
+  const { at, behind } = checkStatus(accounts, checkedAt);
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
   return {
     source: "gmail",
@@ -240,7 +246,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     glance: glance.contexts,
     glanced: glance.glanced,
     spam,
-    backgroundChecked: checkedAt,
+    backgroundCheck: { at, behind: behind && displayLabel(i18n, behind.label) },
     capabilities: { archive: true, snooze: true, body: true },
     actions,
   };

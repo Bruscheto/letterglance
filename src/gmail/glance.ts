@@ -127,7 +127,7 @@ export const hasWrittenTo = (accountId: string, address: string): Promise<boolea
  * The cache without the answers that may be out of date: the user can have replied to a stranger, or starred
  * them, since the last message from them was looked at. A sender the user knows stays known.
  */
-function withoutStaleStrangers(messages: Message[], cache: GlanceCache): GlanceCache {
+export function withoutStaleStrangers(messages: Message[], cache: GlanceCache): GlanceCache {
   const lookedUp = new Set(cache.lookedUp);
   const context = contextFrom(cache);
   const stale = new Set(messages.filter((m) => !lookedUp.has(m.id) && isDirectFromPerson(m, context)).map((m) => senderKey(m.from))
@@ -175,7 +175,7 @@ export async function refreshGlance(accountId: string, email: string, messages: 
     return cache;
   });
   const withMarks = withoutStaleStrangers(messages, { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt });
-  const lookedUp = [...new Set([...messages.map((m) => m.id), ...(cache.lookedUp ?? [])])].slice(0, MAX_LOOKED_UP);
+  const lookedUp = [...new Set([...messages.map((m) => m.id), ...(cache.lookedUp ?? [])])].slice(0, Math.max(MAX_LOOKED_UP, messages.length));
   const looked: GlanceCache = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)), lookedUp };
   // The popup or the worker may have saved a sender choice while this ran; that choice wins over the marks read here.
   const latest = await readGlanceCache(accountId);
