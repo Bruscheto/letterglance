@@ -1,4 +1,14 @@
-# Prototype Instructions
+# Letterglance
+
+## Development and verification
+
+- Use npm. Keep the demo on sample mail. Verify extension behavior with the isolated popup fixtures, and distinguish this from live Gmail or OAuth verification.
+- Run `npm run test:unit` for logic or dictionaries and `npm run test:extension` for worker changes. For full checks use `npm run build` then `npm test`. Run `npm run test:browser` separately after building for popup changes.
+- Check affected controls in both languages, in light and dark themes, and at the smallest and largest popup sizes. For account changes, include removing the last account and reopening the popup.
+- For sign-in failures, check the installed extension ID, redirect URI, client configuration and test-user access before editing the auth flow.
+- Paths under `openspec/` below document the history of these decisions. Use the current implementation and tests for behavior.
+
+## Preview and handoff
 
 Run the local server yourself and open the preview in the browser available to this environment. Do not give the user server-start instructions when you can run it.
 
@@ -37,5 +47,5 @@ Keep the popup minimal, modern, gentle, and quiet, with restrained account color
 - Undo send defaults to 5 seconds (Off, 5, 10, 20, 30). A waiting reply is a Gmail draft that the background worker sends, so closing the popup never loses it; Undo deletes the draft.
 - Additional instructions are added to the built-in Assist prompts, never replace them, and never reach the glance's "what it asks" lines or search.
 - Open source (Dec 2026, user's choice): the code is MIT licensed. Bundled fonts and sounds keep their own licenses, listed in the README. The store description and privacy policy link to the repository, and each store release is tagged with its version.
-- Interface languages (Dec 2026, user's choice): interface text comes only from the string dictionary in `src/i18n/`. English is the source language and the fallback; Simplified Chinese ships with it. A language ships only when its dictionary is complete and a reader of it has reviewed it. "Follow browser" is the default; `zh-TW` and `zh-HK` browsers get English until Traditional Chinese exists. The Chinese addresses the user as 你. The interface language and the Assist summary language stay independent. Spec: `openspec/changes/add-interface-languages/`. Until that change lands, interface text is still written inline in English, and the change extracts it.
+- Interface languages (Dec 2026, user's choice): interface text comes only from the string dictionary in `src/i18n/`. English is the source language and the fallback; Simplified Chinese ships with it. A language ships only when its dictionary is complete and a reader of it has reviewed it. "Follow browser" is the default; `zh-TW` and `zh-HK` browsers get English until Traditional Chinese exists. The Chinese addresses the user as 你. The interface language and the Assist summary language stay independent. Spec: `openspec/changes/add-interface-languages/`. Update `src/i18n/en.ts` and `src/i18n/zh-Hans.ts` together.
 - Explanations (Dec 2026, user's choice): Settings shows controls, not explanations. Help for a control lives behind an info icon at the right of its label, shown on hover or keyboard focus; only errors, warnings and advice with a link stay on the card. Disclosures are shown in full where consent is given (a confirmation sheet), and kept afterwards in the About your data sheet, not repeated in cards. Spec: `openspec/changes/add-about-data-sheet/`.
