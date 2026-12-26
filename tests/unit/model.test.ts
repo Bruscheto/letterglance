@@ -50,11 +50,12 @@ test("account names and Gmail links", () => {
 
 test("badge counts respect the mode and per-account opt-out", () => {
   const rows = [
-    { account: { badge: true }, unread: 12, people: 3 },
-    { account: { badge: false }, unread: 5, people: 5 },
+    { account: { badge: true }, unread: 12, people: 3, needs: 2 },
+    { account: { badge: false }, unread: 5, people: 5, needs: 5 },
   ];
   assert.equal(badgeCount({ badge: "all" }, rows), 12);
   assert.equal(badgeCount({ badge: "people" }, rows), 3);
+  assert.equal(badgeCount({ badge: "needs" }, rows), 2);
   assert.equal(badgeCount({ badge: "off" }, rows), 0);
   assert.equal(badgeText(0), "");
   assert.equal(badgeText(140), "99+");
