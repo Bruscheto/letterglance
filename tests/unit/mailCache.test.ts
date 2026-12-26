@@ -38,6 +38,8 @@ globalThis.chrome = {
   runtime: { sendMessage: async () => {}, onMessage: { addListener() {}, removeListener() {} } },
 } as unknown as typeof chrome;
 
+const failOnError = (error: unknown): void => assert.fail(String(error));
+
 async function renderHook<T>(useValue: () => T) {
   const root = createRoot(document.createElement("div"));
   let current: T;
@@ -81,7 +83,7 @@ test("search keeps recent queries and evicts the least recently used answer", as
     requests++;
     return Response.json({ messages: [] });
   };
-  const hook = await renderHook(() => useRemoteList([account], [], assert.fail, { freshMs: 60000 }));
+  const hook = await renderHook(() => useRemoteList([account], [], failOnError, { freshMs: 60000 }));
   const search = (key: string) => act(async () => {
     hook.value.load(key, { params: "q=" + key, unreadParams: "q=unread" });
     await new Promise((resolve) => setImmediate(resolve));
@@ -105,7 +107,7 @@ test("concurrent body reads share a request and removal invalidates late respons
     return response.promise;
   };
   const inboxes = { [account.id]: snapshot };
-  const hook = await renderHook(() => useMailActions(inboxes, [], assert.fail, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
   const row = { ...message, id: knownKey(account.id, message.id) };
   await act(async () => {
     const { loadBody, forgetAccount } = hook.value.actions;
@@ -128,7 +130,7 @@ test("star and undo use the chosen account and send the bare ID to Gmail", async
     calls.push(new URL(String(url)).pathname);
     return Response.json({});
   };
-  const hook = await renderHook(() => useMailActions(inboxes, [], assert.fail, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
   const key = knownKey(account.id, message.id);
   await act(async () => hook.value.actions.setStarred([key], true));
   assert.deepEqual(hook.value.stars, { [key]: true });
@@ -146,7 +148,7 @@ test("a completed request no longer retains an evicted message body", async () =
   };
   // A message opened from a previous search falls out of the retained list on the next save.
   const inboxes = {};
-  const hook = await renderHook(() => useMailActions(inboxes, [], assert.fail, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
   const read = (id: string) => act(async () => {
     await hook.value.actions.loadBody({ ...message, id: knownKey(account.id, id) });
   });
