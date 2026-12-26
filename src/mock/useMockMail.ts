@@ -192,7 +192,7 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     settings: state.settings,
     glance,
     glanced: state.glanced,
-    backgroundChecked: state.lastChecked,
+    backgroundCheck: { at: state.lastChecked, behind: null },
     spam: state.settings.checkSpam
       ? state.spam.map((s) => s.match).filter((m) => accountIds.has(m.accountId)).sort((a, b) => b.receivedAt - a.receivedAt)
       : [],

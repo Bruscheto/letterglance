@@ -5,7 +5,7 @@ import type { GlanceStart } from "./useGlance.ts";
 import { cachedInbox } from "./useInboxes.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { migrateLegacyStorage, moveChromeAccount, readBodies, readCheckedAt, readShared, readStarred } from "../shared/store.ts";
-import type { Bodies, ListSnapshot, SharedState } from "../shared/store.ts";
+import type { Bodies, CheckedAt, ListSnapshot, SharedState } from "../shared/store.ts";
 import type { SpamMatch } from "../shared/types.ts";
 
 export interface PopupStart {
@@ -17,7 +17,7 @@ export interface PopupStart {
   starred: ListSnapshot | null;
   glance: GlanceStart;
   spam: SpamMatch[];
-  checkedAt: number | null;
+  checkedAt: CheckedAt;
 }
 
 /** Everything the popup's first frame needs, read before React renders so it opens with mail on screen. */

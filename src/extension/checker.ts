@@ -8,7 +8,7 @@ import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
 import type { BadgeRow } from "../shared/badge.ts";
 import { displayLabel, gmailUrl, inQuietHours } from "../shared/model.ts";
 import {
-  connectedAccounts, isDue, isSnoozed, readInbox, readKnown, readShared, readSnooze, removeSnooze, saveShared, snoozeOf, withKnown,
+  connectedAccounts, isDue, isSnoozed, readCheckedAt, readInbox, readKnown, readShared, readSnooze, removeSnooze, saveShared, snoozeOf, withKnown,
   writeCheckedAt, writeInbox, writeKnown,
 } from "../shared/store.ts";
 import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/store.ts";
@@ -183,6 +183,16 @@ async function saveSeen(checked: AccountCheck[], untold: ReadonlySet<LoadedMessa
   await Promise.all([writeKnown(nextKnown), saveShared({ newest: nextNewest })]);
 }
 
+/** Each account keeps its own time, so one that works never hides that another wasn't read. */
+async function saveCheckedAt(accounts: Account[], checked: AccountCheck[]): Promise<void> {
+  const before = await readCheckedAt();
+  const now = Date.now();
+  await writeCheckedAt(Object.fromEntries(accounts.flatMap(({ id }) => {
+    const at = checked.some((r) => r.account.id === id) ? now : before[id];
+    return at === undefined ? [] : [[id, at]];
+  })));
+}
+
 /** Forgets seen state of mail that is no longer unread. Accounts whose mail wasn't listed this time keep theirs. */
 async function pruneGlanced(accounts: Account[], checked: AccountCheck[], glanced: string[]): Promise<void> {
   const lists = checked.flatMap((r) => (r.listed ? [{ prefix: knownKey(r.account.id, ""), ids: r.listed.map((m) => m.id) }] : []));
@@ -213,7 +223,7 @@ async function runCheck(): Promise<AccountCheck[]> {
   }).map((a) => a.id);
   await Promise.all([
     trackSignin(signedOut, resting).catch((error: unknown) => console.warn("Letterglance could not follow up on sign-ins", error)),
-    checked.length ? writeCheckedAt(Date.now()) : undefined,
+    checked.length ? saveCheckedAt(connected, checked) : undefined,
   ]);
   if (!checked.length) {
     // Signed out everywhere, the last count is no longer true; after a hiccup it is still the best guess.

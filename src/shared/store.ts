@@ -188,12 +188,30 @@ interface Versioned {
   version?: number;
 }
 
-export async function readInbox(accountId: string): Promise<InboxSnapshot | null> {
-  const key = inboxKey(accountId);
-  const stored = (await chrome.storage.session.get(key))[key] as (InboxSnapshot & Versioned) | undefined;
+function inboxFrom(value: unknown): InboxSnapshot | null {
+  const stored = value as (InboxSnapshot & Versioned) | undefined;
   if (stored?.version !== CACHE_VERSION || !Array.isArray(stored.messages)) return null;
   const { version, ...snapshot } = stored;
   return snapshot;
+}
+
+export async function readInbox(accountId: string): Promise<InboxSnapshot | null> {
+  const key = inboxKey(accountId);
+  return inboxFrom((await chrome.storage.session.get(key))[key]);
+}
+
+/** Calls back with every inbox snapshot written, in any extension context. Returns an unsubscribe function. */
+export function subscribeInboxes(onChange: (accountId: string, snapshot: InboxSnapshot) => void): () => void {
+  const prefix = inboxKey("");
+  const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if (area !== "session") return;
+    for (const [key, { newValue }] of Object.entries(changes)) {
+      const snapshot = key.startsWith(prefix) ? inboxFrom(newValue) : null;
+      if (snapshot) onChange(key.slice(prefix.length), snapshot);
+    }
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => chrome.storage.onChanged.removeListener(listener);
 }
 
 export function writeInbox(accountId: string, snapshot: InboxSnapshot): Promise<void> {
@@ -223,21 +241,31 @@ export function writePaint(html: string | null): Promise<void> {
 
 const CHECKED_AT_KEY = "lg:checkedAt";
 
-/** When the background worker last read mail, shown in Settings; null when it hasn't since Chrome started. */
-export async function readCheckedAt(): Promise<number | null> {
-  const at = (await chrome.storage.session.get(CHECKED_AT_KEY))[CHECKED_AT_KEY];
-  return typeof at === "number" ? at : null;
+/** When the background worker last read each account's mail. An account it hasn't read since Chrome started is absent. */
+export type CheckedAt = Record<string, number>;
+
+const checkedAtFrom = (value: unknown): CheckedAt => (value && typeof value === "object" ? (value as CheckedAt) : {});
+
+export async function readCheckedAt(): Promise<CheckedAt> {
+  return checkedAtFrom((await chrome.storage.session.get(CHECKED_AT_KEY))[CHECKED_AT_KEY]);
 }
 
-export function writeCheckedAt(at: number): Promise<void> {
-  return chrome.storage.session.set({ [CHECKED_AT_KEY]: at });
+export function writeCheckedAt(checkedAt: CheckedAt): Promise<void> {
+  return chrome.storage.session.set({ [CHECKED_AT_KEY]: checkedAt });
+}
+
+/** What Settings says about background checks: the account read longest ago, named only when the others are ahead of it. */
+export function checkStatus(accounts: Account[], checkedAt: CheckedAt): { at: number | null; behind: Account | null } {
+  const times = accounts.map((a) => checkedAt[a.id] ?? 0);
+  const oldest = Math.min(...times);
+  const isBehind = oldest < Math.max(...times);
+  return { at: accounts.length && oldest ? oldest : null, behind: isBehind ? accounts[times.indexOf(oldest)] : null };
 }
 
 /** Calls back when a background check finishes. Returns an unsubscribe function. */
-export function subscribeCheckedAt(onChange: (at: number) => void): () => void {
+export function subscribeCheckedAt(onChange: (checkedAt: CheckedAt) => void): () => void {
   const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-    const at = changes[CHECKED_AT_KEY]?.newValue;
-    if (area === "session" && typeof at === "number") onChange(at);
+    if (area === "session" && changes[CHECKED_AT_KEY]) onChange(checkedAtFrom(changes[CHECKED_AT_KEY].newValue));
   };
   chrome.storage.onChanged.addListener(listener);
   return () => chrome.storage.onChanged.removeListener(listener);

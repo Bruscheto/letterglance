@@ -320,6 +320,7 @@ export const zhHans: Dictionary = {
   "settings.background": "后台检查",
   "settings.backgroundDetail": "Chrome 打开时，大约每 30 秒检查一次邮件，关着弹出窗口也会检查。如果没看到测试通知，请在电脑的系统设置中允许 Chrome 发送通知，并关闭专注模式或勿扰模式。",
   "settings.backgroundNever": "Chrome 启动后还没有检查过",
+  "settings.backgroundBehind": "{account}：{status}",
   "settings.testNotification": "发送测试通知",
   "settings.madeBy": "由 Bruscheto 制作",
   "settings.madeByVersion": "由 Bruscheto 制作。版本 {version}",

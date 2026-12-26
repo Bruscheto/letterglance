@@ -3,12 +3,16 @@ import { test } from "node:test";
 import { Window } from "happy-dom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { useGlance } from "../../src/gmail/useGlance.ts";
 import { useInboxes } from "../../src/gmail/useInboxes.ts";
+import { useSeenMail } from "../../src/gmail/useSeenMail.ts";
 import { useRemoteList } from "../../src/gmail/useRemoteList.ts";
 import { useMailActions } from "../../src/gmail/useMailActions.ts";
 import { knownKey } from "../../src/shared/messageKey.ts";
+import { checkStatus, writeInbox } from "../../src/shared/store.ts";
+import type { InboxSnapshot } from "../../src/shared/store.ts";
 import { ENGLISH } from "../../src/i18n/index.ts";
-import type { Account, Message } from "../../src/shared/types.ts";
+import type { Account, Message, NotifyMode } from "../../src/shared/types.ts";
 
 const window = new Window();
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -16,12 +20,21 @@ const session: Record<string, unknown> = {};
 const account: Account = { id: "test@example.invalid", email: "test@example.invalid", label: "Test", color: "blue", badge: false, notify: false };
 const message: Message = { id: "1", accountId: account.id, subject: "Test", receivedAt: 1, snippet: "", from: { name: "Test", email: account.email } };
 const snapshot = { messages: [message], total: 2, email: account.email, updated: Date.now() };
+type StorageListener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => void;
+const listeners = new Set<StorageListener>();
 const storage = {
   get: async () => ({ ...session, ["grant:" + account.id]: { token: "test", expires: Date.now() + 3600000 } }),
-  set: async (patch: object) => Object.assign(session, patch),
+  set: async (patch: object) => {
+    Object.assign(session, patch);
+    const changes = Object.fromEntries(Object.entries(patch).map(([key, newValue]) => [key, { newValue }]));
+    for (const listener of listeners) listener(changes, "session");
+  },
 };
 globalThis.chrome = {
-  storage: { session: storage, local: storage },
+  storage: {
+    session: storage, local: storage,
+    onChanged: { addListener: (l: StorageListener) => listeners.add(l), removeListener: (l: StorageListener) => listeners.delete(l) },
+  },
   runtime: { sendMessage: async () => {}, onMessage: { addListener() {}, removeListener() {} } },
 } as unknown as typeof chrome;
 
@@ -143,4 +156,108 @@ test("a completed request no longer retains an evicted message body", async () =
   await read("1");
   assert.deepEqual(calls, ["1", "2", "1"].map((id) => "/gmail/v1/users/me/messages/" + id));
   await hook.close();
+});
+
+const mail = (id: string, receivedAt: number, patch: Partial<Message> = {}): Message => ({ ...message, id, receivedAt, ...patch });
+const inboxOf = (messages: Message[], patch: Partial<InboxSnapshot> = {}): InboxSnapshot =>
+  ({ email: account.email, total: messages.length, messages, updated: Date.now(), ...patch });
+const noRequests = async (url: unknown): Promise<Response> => assert.fail("unexpected request to " + url);
+
+test("an open popup shows mail the worker finds, and marks only new mail as new", async () => {
+  globalThis.fetch = noRequests as typeof fetch;
+  const start = inboxOf([mail("2", 2), mail("1", 1)]);
+  const cleared = new Set<string>();
+  const hook = await renderHook(() => useInboxes([account], true, { [account.id]: start }, (key) => cleared.has(key)));
+  const fromWorker = (messages: Message[], patch: Partial<InboxSnapshot>) => act(() => writeInbox(account.id, inboxOf(messages, patch)));
+  const shown = () => hook.value.inboxes[account.id]?.messages.map((m) => m.id);
+
+  await fromWorker([mail("3", 3), mail("2", 2)], { updated: start.updated + 1 });
+  assert.deepEqual(shown(), ["3", "2"], "mail read elsewhere leaves");
+  assert.deepEqual(hook.value.freshIds, [knownKey(account.id, "3")]);
+
+  await fromWorker([mail("9", 9)], { updated: start.updated });
+  assert.deepEqual(shown(), ["3", "2"], "an older snapshot changes nothing");
+
+  // Cleared here: it stays at hand for Undo, and coming back is not an arrival.
+  cleared.add(knownKey(account.id, "3"));
+  await fromWorker([mail("2", 2)], { updated: start.updated + 2 });
+  assert.deepEqual(shown(), ["3", "2"]);
+  assert.equal(hook.value.inboxes[account.id]?.total, 2, "the total includes it until the caller takes it off");
+  cleared.clear();
+  await fromWorker([mail("2", 2)], { updated: start.updated + 3 });
+  await fromWorker([mail("3", 3), mail("2", 2)], { updated: start.updated + 4 });
+  assert.deepEqual(hook.value.freshIds, [knownKey(account.id, "3")], "not new a second time");
+  await hook.close();
+  assert.equal(listeners.size, 0);
+});
+
+test("older mail the user scrolled to stays when the worker lists only the newest", async () => {
+  globalThis.fetch = noRequests as typeof fetch;
+  const start = inboxOf([mail("3", 3), mail("2", 2), mail("1", 1)]);
+  const hook = await renderHook(() => useInboxes([account], true, { [account.id]: start }));
+  await act(() => writeInbox(account.id, inboxOf([mail("4", 4), mail("3", 3)], { total: 4, updated: start.updated + 1 })));
+  assert.deepEqual(hook.value.inboxes[account.id]?.messages.map((m) => m.id), ["4", "3", "2", "1"]);
+  assert.equal(hook.value.inboxes[account.id]?.total, 4);
+  await hook.close();
+});
+
+test("with Needs you, mail counts as seen only once its sender was looked up", async () => {
+  const stranger = { name: "Dana", email: "dana@example.invalid" };
+  const arrival = mail("2", 2, { from: stranger, to: [account.email], unread: true });
+  const cache = { self: [account.email], sent: { [stranger.email]: false }, starred: { [stranger.email]: false }, lookedUp: ["1"], labels: {}, marked: {}, marksAt: Date.now() };
+  const known = () => Object.keys((session["lg:known"] as Record<string, object>)[account.id] ?? {});
+  const open = (notify: NotifyMode) => renderHook(() => {
+    const { inboxes } = useInboxes([account], true, { [account.id]: inboxOf([arrival]) });
+    const glance = useGlance([account], inboxes, { caches: { [account.id]: cache }, glanced: [] });
+    useSeenMail(inboxes, glance.contexts, notify);
+  });
+  const settle = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
+  const prepare = () => Object.assign(session, { "lg:accounts": [account], ["lg:glance:" + account.id]: cache, "lg:known": { [account.id]: { 1: { automated: false } } } });
+
+  prepare();
+  const lookup = Promise.withResolvers<void>();
+  globalThis.fetch = async () => {
+    await lookup.promise;
+    return Response.json({ messages: [{ id: "sent" }] });
+  };
+  const waiting = await open("needs");
+  await settle();
+  assert.deepEqual(known(), ["1"], "closed now, the worker still notifies");
+  await act(async () => lookup.resolve());
+  await settle();
+  assert.deepEqual(known(), ["1", "2"]);
+  await waiting.close();
+
+  // A lookup that fails leaves it to the worker as well.
+  prepare();
+  globalThis.fetch = async () => new Response("{}", { status: 400 });
+  const failed = await open("needs");
+  await settle();
+  assert.deepEqual(known(), ["1"]);
+  await failed.close();
+
+  // The other modes don't depend on the sender's history.
+  prepare();
+  const everything = await open("all");
+  await settle();
+  assert.deepEqual(known(), ["1", "2"]);
+  await everything.close();
+
+  // Before the worker's first check there is nothing to add to: that check decides what is new.
+  prepare();
+  session["lg:known"] = {};
+  const first = await open("all");
+  await settle();
+  assert.deepEqual(session["lg:known"], {});
+  await first.close();
+});
+
+test("the background check reports the account read longest ago, and names it only when others are ahead", () => {
+  const work = { ...account, id: "work", label: "Work" };
+  assert.deepEqual(checkStatus([account, work], { [account.id]: 5, work: 5 }), { at: 5, behind: null });
+  assert.deepEqual(checkStatus([account, work], { [account.id]: 5, work: 2 }), { at: 2, behind: work });
+  assert.deepEqual(checkStatus([account, work], { [account.id]: 5 }), { at: null, behind: work });
+  assert.deepEqual(checkStatus([account], { [account.id]: 5, work: 2 }), { at: 5, behind: null }, "a removed account no longer counts");
+  assert.deepEqual(checkStatus([account, work], {}), { at: null, behind: null });
+  assert.deepEqual(checkStatus([], {}), { at: null, behind: null });
 });

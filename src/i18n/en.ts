@@ -313,6 +313,7 @@ export const en = {
   "settings.background": "Background check",
   "settings.backgroundDetail": "While Chrome is open, mail is checked about every 30 seconds, also with this popup closed. If the test doesn't appear, allow notifications from Chrome in your computer's settings and turn off Focus or Do Not Disturb.",
   "settings.backgroundNever": "Not yet since Chrome started",
+  "settings.backgroundBehind": "{account}: {status}",
   "settings.testNotification": "Send a test",
   "settings.madeBy": "Made by Bruscheto",
   "settings.madeByVersion": "Made by Bruscheto. Version {version}",

@@ -799,7 +799,7 @@ test("an account that can't renew its sign-in says so once, rests, and is checke
   assert.equal(env.notifications.length, 0, "a few failures can be a hiccup");
   await times(1);
   assert.deepEqual(env.notifications.map((n) => n.title), ["Work is signed out"]);
-  assert.ok(env.session["lg:checkedAt"], "the other account was still checked");
+  assert.deepEqual(Object.keys(env.session["lg:checkedAt"]), [ME], "only the account that was read has a time");
   await openFromNotification(env.notifications[0].id);
   assert.equal(env.opened, "chrome-extension://ext/add-account.html?email=work%40co.com");
 
@@ -1036,4 +1036,28 @@ test("mail sent to a dotted or tagged form of the user's address is sent to the 
     await checkMail();
     assert.equal(env.badge, "1", to);
   }
+});
+
+test("each account keeps the time it was last read, so a failing one is not hidden by the others", async () => {
+  reset({ mail: { [ME]: [jamie], "work@co.com": [priya] }, local: { "lg:accounts": ACCOUNTS } });
+  await checkMail();
+  env.session["lg:checkedAt"] = { [ME]: 1, "work@co.com": 1, "gone@co.com": 1 };
+  delete env.session["grant:work@co.com"];
+  await checkMail();
+  const times = env.session["lg:checkedAt"];
+  assert.ok(times[ME] > 1);
+  assert.equal(times["work@co.com"], 1);
+  assert.equal("gone@co.com" in times, false);
+});
+
+test("mail the popup closed on before its sender was looked up still notifies", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: needsOnly, sent: ["priya@co.com"] });
+  await checkMail();
+  // What the popup leaves behind: its snapshot lists the message, but it was not marked as seen.
+  env.mail[ME] = [fromPriya("9"), jamie];
+  const snapshot = env.session["lg:inbox:" + ME];
+  env.session["lg:inbox:" + ME] = { ...snapshot, total: 2, messages: [{ ...snapshot.messages[0], id: "9", receivedAt: fromPriya("9").receivedAt,
+    from: { name: "Priya", email: "priya@co.com" }, subject: "Hi" }, ...snapshot.messages] };
+  await checkMail();
+  assert.deepEqual(notified(), ["Priya"]);
 });

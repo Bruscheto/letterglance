@@ -98,6 +98,14 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await popup.getByRole("menu").waitFor();
     await snooze.click();
     await popup.getByRole("menu").waitFor({ state: "detached" });
+    // Mail the worker finds while the popup is open joins the list by itself.
+    await worker.evaluate(async (key) => {
+      const inbox = (await chrome.storage.session.get(key))[key];
+      const [latest] = inbox.messages;
+      const arrival = { ...latest, id: "6", subject: "home mail 6", receivedAt: latest.receivedAt + 1000 };
+      await chrome.storage.session.set({ [key]: { ...inbox, updated: Date.now(), total: inbox.total + 1, messages: [arrival, ...inbox.messages] } });
+    }, "lg:inbox:" + accounts[0].id);
+    await popup.locator(".row.is-fresh").filter({ hasText: "home mail 6" }).waitFor();
     // Mail in spam: folded, explained, and back on the list when Gmail can't move it.
     const spamRow = popup.getByRole("button", { name: "1 in spam may be for you" });
     await spamRow.click();
@@ -109,6 +117,13 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await popup.locator(".banner-error").waitFor();
     await spam.waitFor();
     await popup.getByRole("button", { name: "Settings" }).click();
+    const lastCheck = popup.locator(".background-check .setting-detail");
+    const checkedAt = (times) => worker.evaluate((value) => chrome.storage.session.set({ "lg:checkedAt": value }), times);
+    const now = Date.now();
+    await checkedAt({ [accounts[0].id]: now, [accounts[1].id]: now - 3 * 3600000 });
+    await lastCheck.filter({ hasText: /^work: Checked 3/ }).waitFor();
+    await checkedAt({ [accounts[0].id]: now, [accounts[1].id]: now });
+    await lastCheck.filter({ hasText: /^Checked/ }).waitFor();
     await popup.locator(".account-more button").last().click();
     await popup.locator(".language-trigger").click();
     assert.equal(await popup.getByRole("menu").count(), 1);
