@@ -101,7 +101,7 @@ async function checkAccount(account: Account, known: KnownByAccount[string] | un
 async function playMailSound(sound: Settings["mailSound"]): Promise<boolean> {
   try {
     if (!chrome.offscreen) return false;
-    if (!(await chrome.offscreen.hasDocument())) {
+    if (!(await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT] })).length) {
       await chrome.offscreen.createDocument({
         url: "mail-audio.html", reasons: [chrome.offscreen.Reason.AUDIO_PLAYBACK],
         justification: "Play a short sound when new mail arrives.",
