@@ -1,0 +1,48 @@
+name: Release
+
+# Pushing a version tag builds the store zip and attaches it to a draft release. Uploading it to the store stays manual.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+  package:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: The tag matches both version fields and is on main
+        run: |
+          for file in public/manifest.json package.json; do
+            version=$(node -p "require('./$file').version")
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $version in $file"
+              exit 1
+            fi
+          done
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run package:store
+        env:
+          # Public in every installed extension, so a repository variable and not a secret.
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+      - run: gh release create "$GITHUB_REF_NAME" "dist/letterglance-${GITHUB_REF_NAME#v}.zip" --draft --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -102,7 +102,7 @@ npx playwright install --no-shell chromium
 npm run test:browser
 ```
 
-Install Chromium once per Playwright browser version. The browser test runs separately from `npm test`. Both run in the [demo workflow](.github/workflows/demo.yml) before the Pages build.
+Install Chromium once per Playwright browser version. The browser tests run separately from `npm test`. The [check workflow](.github/workflows/check.yml) runs both on every pull request, before the [demo](.github/workflows/demo.yml) deploys and before a [release](.github/workflows/release.yml) is packaged.
 
 | Command | Coverage |
 | --- | --- |
@@ -112,9 +112,9 @@ Install Chromium once per Playwright browser version. The browser test runs sepa
 | `npm run test:unit` | Mail parsing, cache lifetime, overlapping loads, settings, translations and other application logic |
 | `npm run test:extension` | Worker behavior against simulated Chrome and Gmail APIs |
 | `npm run test:sites` | Static assets, routing and Sites build outputs |
-| `npm run test:browser` | Offline Chromium extension with two synthetic accounts, overlapping message IDs, menus and account removal |
+| `npm run test:browser` | The production extension in Chromium: the offline popup with two synthetic accounts, and new mail from a local Gmail stand-in raising a Chrome notification |
 
-The [browser test](tests/popup.browser.mjs) reports time from page navigation to the React popup appearing in the DOM, first on a fresh open and then as the median of five reopens. It uses ten cached messages. It excludes live Gmail latency and does not measure a full browser restart. Timings are diagnostic and have no pass threshold.
+The [popup test](tests/popup.browser.mjs) reports time from page navigation to the React popup appearing in the DOM, first on a fresh open and then as the median of five reopens. It uses ten cached messages. It excludes live Gmail latency and does not measure a full browser restart. Timings are diagnostic and have no pass threshold.
 
 ## Code and data
 
@@ -142,6 +142,8 @@ See [mail identity and caching](docs/mail-cache.md) for the account boundary, re
 | `npm run package:store` | Extension-only archive at `dist/letterglance-<version>.zip`, using the manifest version |
 
 Run the store packaging command last. The default build clears previous outputs under `dist/`. Store packaging requires the OAuth client ID and checks the files before creating the archive. See the [store submission notes](store/listing.md) for configuration and review materials.
+
+To release, set the same version in `public/manifest.json` and `package.json`, merge to `main`, then push the matching tag, such as `v0.3.1`. The [release workflow](.github/workflows/release.yml) runs the checks, builds the store archive with the repository variable `GOOGLE_WEB_CLIENT_ID` and attaches it to a draft GitHub release. Uploading the archive to the Chrome Web Store stays manual.
 
 ## Open source
 
