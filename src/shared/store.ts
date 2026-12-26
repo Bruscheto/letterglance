@@ -21,7 +21,7 @@ export interface SnoozeEntry {
   until: number;
 }
 
-/** Unread message ids already seen per account, so only genuinely new mail notifies. Kept in session memory. */
+/** Message ids already seen unread per account, so only genuinely new mail notifies. Kept in session memory. */
 export type KnownByAccount = Record<string, Record<string, { automated: boolean }>>;
 /** Newest receivedAt the worker has seen per account. Older mail that resurfaces (once newer mail is read) is not new. */
 export type NewestByAccount = Record<string, number>;
@@ -252,6 +252,15 @@ export function writeKnown(known: KnownByAccount): Promise<void> {
   return chrome.storage.session.set({ [KNOWN_KEY]: known });
 }
 
+/** Ids kept per account after their mail left the unread list. */
+const MAX_KNOWN_READ = 500;
+
+/** Adds the unread mail listed now. Mail read since stays known, so marking it unread again doesn't make it new. */
+export function withKnown(before: KnownByAccount[string] | undefined, listed: KnownByAccount[string]): KnownByAccount[string] {
+  const read = Object.entries(before ?? {}).filter(([id]) => !(id in listed)).slice(-MAX_KNOWN_READ);
+  return { ...Object.fromEntries(read), ...listed };
+}
+
 // ---- Starred mail: kept in memory so the Starred list opens with mail on screen, then refreshes. ----
 
 export interface ListSnapshot {
@@ -332,9 +341,17 @@ export async function moveChromeAccount(): Promise<void> {
 
 // ---- Snooze: mail stays unread in Gmail; Letterglance hides it until an alarm brings it back. ----
 
-/** Older alarms use the bare Gmail ID. Check their owner before hiding mail. */
+/** Older snoozes use the bare Gmail ID. Check their owner before touching mail. */
+export function snoozeOf(entries: SharedState["snoozed"], accountId: string, id: string): SnoozeEntry | undefined {
+  return entries[knownKey(accountId, id)] ?? (entries[id]?.accountId === accountId ? entries[id] : undefined);
+}
+
+export const isDue = (entry: SnoozeEntry): boolean => entry.until <= Date.now();
+
+/** Hidden until its time comes, even if Chrome lost the alarm that would have brought it back. */
 export function isSnoozed(entries: SharedState["snoozed"], accountId: string, id: string): boolean {
-  return Boolean(entries[knownKey(accountId, id)]) || entries[id]?.accountId === accountId;
+  const entry = snoozeOf(entries, accountId, id);
+  return Boolean(entry && !isDue(entry));
 }
 
 const snoozeAlarm = (messageId: string): string => "snooze:" + messageId;
@@ -347,10 +364,14 @@ export async function addSnooze(message: Pick<Message, "id" | "accountId" | "thr
   await chrome.alarms.create(snoozeAlarm(key), { when: until });
 }
 
-export async function removeSnooze(messageId: string): Promise<SnoozeEntry | undefined> {
+export async function readSnooze(messageId: string): Promise<SnoozeEntry | undefined> {
   const key = snoozeKey(messageId);
-  const removed = (await chrome.storage.local.get(key))[key] as SnoozeEntry | undefined;
-  await chrome.storage.local.remove(key);
+  return (await chrome.storage.local.get(key))[key] as SnoozeEntry | undefined;
+}
+
+export async function removeSnooze(messageId: string): Promise<SnoozeEntry | undefined> {
+  const removed = await readSnooze(messageId);
+  await chrome.storage.local.remove(snoozeKey(messageId));
   await chrome.alarms.clear(snoozeAlarm(messageId));
   return removed;
 }

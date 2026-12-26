@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  EMPTY_GLANCE, firstName, isSettled, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
+  EMPTY_GLANCE, firstName, isSettled, mailbox, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
 } from "../../src/shared/glance.ts";
 import { ENGLISH } from "../../src/i18n/index.ts";
 import type { GlanceContext, Message } from "../../src/shared/types.ts";
@@ -10,7 +10,7 @@ globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
   identity: { getRedirectURL: () => "" },
 } as unknown as typeof chrome;
-const { parseAddresses } = await import("../../src/gmail/client.ts");
+const { isAutomated, parseAddresses } = await import("../../src/gmail/client.ts");
 const { contextFrom, emptyCache, markOf, withMark } = await import("../../src/gmail/glance.ts");
 
 const ME = "alex@lumen.studio";
@@ -123,4 +123,18 @@ test("while a sender's history is unknown, Needs you lets direct mail from a per
   assert.equal(shouldNotify(mail("lee@gmail.com"), "needs", unknown), true);
   assert.equal(shouldNotify(mail("lee@gmail.com", { to: ["team@lumen.studio"] }), "needs", unknown), false, "not sent to the user");
   assert.equal(shouldNotify(mail("orders@shop.com", { automated: true }), "needs", unknown), false);
+});
+
+test("addresses that deliver to the same mailbox compare equal", () => {
+  assert.equal(mailbox("Al.Ex+news@googlemail.com"), mailbox("alex@gmail.com"));
+  assert.equal(mailbox("alex+news@lumen.studio"), ME);
+  assert.notEqual(mailbox("al.ex@lumen.studio"), ME, "dots only mean nothing at Gmail");
+  assert.equal(mailbox("not an address"), "not an address");
+});
+
+test("every common spelling of a no-reply address is automated", () => {
+  for (const user of ["noreply", "no-reply", "no_reply", "no.reply", "donotreply", "do-not-reply", "do_not_reply"]) {
+    assert.equal(isAutomated(user + "@x.com"), true, user);
+  }
+  assert.equal(isAutomated("dana@reply.example"), false);
 });

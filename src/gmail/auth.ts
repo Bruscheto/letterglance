@@ -5,7 +5,7 @@
  * to Google in this browser, a new token comes back without any window.
  */
 
-import { ReconnectError } from "../shared/errors.ts";
+import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
 
@@ -19,7 +19,12 @@ export interface Grant {
   expires: number;
 }
 
+/** What Chrome reports when the hidden sign-in page didn't load, as opposed to Google asking for the user. */
+const PAGE_NOT_LOADED = /could not be loaded/i;
+
 const reconnectError = (): Error => new ReconnectError();
+/** Google couldn't be reached, which says nothing about the sign-in. */
+const unreachableError = (): Error => new LocalizedError("errors.gmailFailed");
 const grantKey = (email: string): string => "grant:" + email;
 
 /** The Web OAuth client accounts sign in with, written into the build by scripts/package-extension.mjs. */
@@ -89,13 +94,16 @@ async function silentGrant(email: string): Promise<Grant> {
       abortOnLoadForNonInteractive: false,
       timeoutMsForNonInteractive: SILENT_TIMEOUT_MS,
     });
-  } catch {
+  } catch (error) {
+    if (navigator.onLine === false || PAGE_NOT_LOADED.test((error as Error | undefined)?.message ?? "")) throw unreachableError();
     throw reconnectError(); // Google needs the user: signed out, access revoked, or a different session.
   }
   const grant = redirect ? parseAuthRedirect(redirect, state) : null;
   if (!grant) throw reconnectError();
   // Never let a token for one Google account stand in for another.
-  const actual = await profileEmail(grant.token).catch(() => null);
+  const actual = await profileEmail(grant.token).catch(() => {
+    throw unreachableError();
+  });
   if (!actual || actual.toLowerCase() !== email.toLowerCase()) throw reconnectError();
   await saveGrant(email, grant);
   return grant;

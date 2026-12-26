@@ -11,19 +11,60 @@ const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT_MS = 15_000;
 const UNAUTHORIZED = 401;
 const FORBIDDEN = 403;
+const NOT_FOUND = 404;
+const TOO_MANY_REQUESTS = 429;
+const SERVER_ERROR = 500;
 export const INBOX_PAGE_SIZE = 10;
+/** Unread listed per inbox, by the popup and the worker alike: deep enough that a burst of newsletters can't bury mail that needs the user. */
+export const INBOX_SCAN_SIZE = 50;
+/** Gmail also limits how many requests one user has open at once. */
+const DETAIL_BATCH = 10;
+/** Waits before asking again after a rate limit or a server error, plus up to a second at random, as Gmail's guide asks. */
+const RETRY_DELAYS_MS = [1000, 2000];
+const RETRY_JITTER_MS = 1000;
+/** Gmail answers 403 for these too, which says nothing about access. */
+const RATE_LIMIT_REASONS = ["rateLimitExceeded", "userRateLimitExceeded"];
+const DAILY_LIMIT_REASON = "dailyLimitExceeded";
 
 /** An error from Gmail's API, carrying the HTTP status so callers can tell "no access" from "try again". */
 export class GmailError extends LocalizedError {
   readonly status: number;
-  constructor(key: MessageKey, status: number) {
+  /** Gmail named this reason in its answer, if it gave one. */
+  readonly reason?: string;
+  constructor(key: MessageKey, status: number, reason?: string) {
     super(key);
     this.status = status;
+    this.reason = reason;
+  }
+
+  /** Gmail refused because of a usage limit, whatever status it chose. */
+  get limited(): boolean {
+    return this.status === TOO_MANY_REQUESTS
+      || (this.status === FORBIDDEN && [...RATE_LIMIT_REASONS, DAILY_LIMIT_REASON].includes(this.reason ?? ""));
+  }
+
+  /** The account may not read this at all: asking again won't help. */
+  get denied(): boolean {
+    return this.status === FORBIDDEN && !this.limited;
   }
 }
 
+async function errorFrom(response: Response): Promise<GmailError> {
+  const body = (await response.json().catch(() => null)) as { error?: { errors?: { reason?: string }[] } } | null;
+  const error = new GmailError("errors.gmailFailed", response.status, body?.error?.errors?.[0]?.reason);
+  return error.denied ? new GmailError("errors.gmailDenied", error.status, error.reason) : error;
+}
+
+const canRetry = (error: GmailError): boolean =>
+  error.status >= SERVER_ERROR || (error.limited && error.reason !== DAILY_LIMIT_REASON);
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Calls Gmail. Reads that hit a rate limit or a server error are tried again; changes are not, since they may have gone through. */
 export async function gmail<T>(path: string, options: RequestInit, account: string): Promise<T> {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  let isRenewed = false;
+  let retries = 0;
+  for (;;) {
     const { token } = await accountToken(account);
     options.signal?.throwIfAborted();
     // A caller's signal cancels requests nobody waits for anymore (a search that was typed over).
@@ -45,15 +86,17 @@ export async function gmail<T>(path: string, options: RequestInit, account: stri
       const text = await response.text();
       return (text ? JSON.parse(text) : undefined) as T;
     }
-    if (response.status === UNAUTHORIZED && attempt === 0) {
+    if (response.status === UNAUTHORIZED) {
+      if (isRenewed) throw new ReconnectError();
       // A token can be revoked before it expires: drop it once and fetch a fresh one.
+      isRenewed = true;
       await forgetAccountToken(account);
       continue;
     }
-    if (response.status === UNAUTHORIZED) throw new ReconnectError();
-    throw new GmailError(response.status === FORBIDDEN ? "errors.gmailDenied" : "errors.gmailFailed", response.status);
+    const error = await errorFrom(response);
+    if (options.method || !canRetry(error) || retries === RETRY_DELAYS_MS.length) throw error;
+    await wait(RETRY_DELAYS_MS[retries++] + Math.random() * RETRY_JITTER_MS);
   }
-  throw new ReconnectError();
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
@@ -69,7 +112,7 @@ export function decodeEntities(text: string): string {
   });
 }
 
-const AUTOMATED = /no-?reply|notifications?@|updates?@|news(letter)?@|mailer|orders?@|billing@|receipts?@/i;
+const AUTOMATED = /(no|do[-_.]?not)[-_.]?reply|notifications?@|updates?@|news(letter)?@|mailer|orders?@|billing@|receipts?@/i;
 
 /** A rough "not from a person" check, used for the From people badge and notification modes. */
 export function isAutomated(email = ""): boolean {
@@ -103,7 +146,7 @@ export async function listIds(params: string, account: string, max: number, sign
   return page.messages || [];
 }
 
-export function listUnread(account: string, max = INBOX_PAGE_SIZE): Promise<MessageRef[]> {
+export function listUnread(account: string, max = INBOX_SCAN_SIZE): Promise<MessageRef[]> {
   return listIds("labelIds=INBOX&labelIds=UNREAD", account, max);
 }
 
@@ -179,15 +222,42 @@ export async function loadList(query: ListQuery, account: string, known: Map<str
   }));
 }
 
+/** One message Gmail can't serve right now, or that was just deleted, rather than trouble with the whole account. */
+const isUnreadable = (error: unknown): boolean =>
+  error instanceof GmailError && (error.status === NOT_FOUND || error.status >= SERVER_ERROR);
+
+/** Loads these messages a few at a time. One that can't be read is left out, so the next load tries it again. */
+async function loadDetails(ids: string[], account: string): Promise<LoadedMessage[]> {
+  const look = async (id: string): Promise<LoadedMessage[]> => {
+    try {
+      return [await loadMessage(id, account)];
+    } catch (error) {
+      if (!isUnreadable(error)) throw error;
+      console.warn("Letterglance could not read a message", error);
+      return [];
+    }
+  };
+  const loaded: LoadedMessage[] = [];
+  for (let start = 0; start < ids.length; start += DETAIL_BATCH) {
+    loaded.push(...(await Promise.all(ids.slice(start, start + DETAIL_BATCH).map(look))).flat());
+  }
+  return loaded;
+}
+
 /** A message's sender, subject and snippet never change, so only ids missing from `known` are fetched. */
-export async function loadInbox(account: string, known: { messages: Message[] } | null = null, max = INBOX_PAGE_SIZE): Promise<Inbox> {
+export async function loadInbox(account: string, known: { messages: Message[] } | null = null, max = INBOX_SCAN_SIZE): Promise<Inbox> {
   const [counts, refs] = await Promise.all([loadCounts(account), listUnread(account, max)]);
   const cached = new Map((known?.messages ?? []).map((m) => [m.id, m]));
-  // Listed messages carry the UNREAD label, so a cached copy is unread too.
-  const messages = await Promise.all(refs.map(({ id }) => {
+  const missing = refs.map(({ id }) => id).filter((id) => !cached.has(id));
+  const loaded = new Map((await loadDetails(missing, account)).map((m) => [m.id, m]));
+  const messages = refs.flatMap(({ id }) => {
     const hit = cached.get(id);
-    return hit ? { ...hit, unread: true } : loadMessage(id, account);
-  }));
+    // Listed messages carry the UNREAD label, so a cached copy is unread too.
+    const message = hit ? { ...hit, unread: true } : loaded.get(id);
+    return message ? [message] : [];
+  });
+  // Nothing readable at all is an outage, not an empty inbox.
+  if (refs.length && !messages.length) throw new GmailError("errors.gmailFailed", SERVER_ERROR);
   return { email: account, total: counts.unread, messages };
 }
 

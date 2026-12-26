@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { messageKey } from "../shared/messageKey.ts";
 import { INBOX_PAGE_SIZE, isAutomated, loadInbox } from "./client.ts";
 import { ReconnectError } from "../shared/errors.ts";
-import { readInbox, readKnown, updateShared, writeInbox, writeKnown } from "../shared/store.ts";
+import { readInbox, readKnown, updateShared, withKnown, writeInbox, writeKnown } from "../shared/store.ts";
 import type { InboxSnapshot } from "../shared/store.ts";
 import type { Account, Message } from "../shared/types.ts";
 
 const CACHE_MS = 86_400_000;
 /** The worker refreshes snapshots every 30 seconds; one this recent is shown as is when the popup opens. */
 const FRESH_MS = 30_000;
-/** Older mail comes in larger steps than the first page, so scrolling waits on Gmail less often. */
+/** How much older mail each scroll to the end adds. */
 const LOAD_MORE_STEP = INBOX_PAGE_SIZE * 2;
 
 export type Inboxes = Record<string, InboxSnapshot | null>;
@@ -95,7 +95,7 @@ export function useInboxes(accounts: Account[], enabled: boolean, initial: Inbox
         // Mail already seen here should not trigger a background notification later.
         const known = await readKnown();
         const seen = Object.fromEntries(loaded.filter((r) => r.current()).map(({ accountId, snapshot }) => [
-          accountId, Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }])),
+          accountId, withKnown(known[accountId], Object.fromEntries(snapshot.messages.map((m) => [m.id, { automated: isAutomated(m.from.email) }]))),
         ]));
         await writeKnown({ ...known, ...seen });
       }
