@@ -20,23 +20,23 @@
     "test:browser": "node --test --test-concurrency=1 tests/*.browser.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "@vitejs/plugin-react": "6.4.0",
-    "openai": "^7.71.0",
-    "react": "19.2.0",
-    "react-dom": "19.2.0",
+    "openai": "^7.82.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "vite": "8.4.5"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "@types/chrome": "^0.3.10",
-    "@types/node": "26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "happy-dom": "^21.0.4",
-    "playwright": "1.66.0",
-    "typescript": "^7.0.2"
+    "playwright": "1.66.1",
+    "typescript": "^7.1.2"
   }
 }
