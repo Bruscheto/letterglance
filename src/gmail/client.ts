@@ -156,8 +156,15 @@ export function parseUnsubscribe(value = ""): string | undefined {
   return targets.find((href) => href.startsWith("https:")) ?? targets.find((href) => href.startsWith("mailto:"));
 }
 
-const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "List-Unsubscribe", "List-Id"]
+const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "In-Reply-To", "Auto-Submitted", "List-Unsubscribe", "List-Id"]
   .map((name) => "metadataHeaders=" + name).join("&");
+
+/** Outlook marks these only in the subject; Gmail and others also say so in Auto-Submitted. */
+const AUTO_REPLY_SUBJECT = /^\s*(automatic reply|auto-?reply|out of office|自动(回复|答复))\s*[:：]/i;
+
+/** An out-of-office note or another automatic answer. Notifications say "auto-generated" instead, which means nothing here. */
+export const isAutoReply = (autoSubmitted = "", subject = ""): boolean =>
+  /^\s*auto-replied\b/i.test(autoSubmitted) || AUTO_REPLY_SUBJECT.test(subject);
 
 /** Gmail's tabs other than Primary. */
 const FILED_CATEGORIES = ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS"];
@@ -186,7 +193,10 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
     to: parseAddresses(header("to")),
     bulk: Boolean(unsubscribe || header("list-id")),
     filed: labels.some((l) => FILED_CATEGORIES.includes(l)),
+    promotion: labels.includes("CATEGORY_PROMOTIONS"),
     important: labels.includes("IMPORTANT"),
+    reply: Boolean(header("in-reply-to") || header("references")),
+    autoReply: isAutoReply(header("auto-submitted"), header("subject")),
     unsubscribe,
     replyTo: header("reply-to"),
     rfcId: header("message-id"),

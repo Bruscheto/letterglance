@@ -31,23 +31,21 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
   const { glance } = nav;
   // With the glance, mail folded away still counts: Mark all means everything listed, not only what needs you.
   const unreadShown = (glance ? listed : visible).filter(isUnread);
-  const unseenIds = glance?.settled ? glance.needs.filter((m) => !mail.glanced.includes(m.id)).map((m) => m.id).join("\n") : "";
+  const unseenIds = glance?.settled ? glance.seenIds.filter((id) => !mail.glanced.includes(id)).join("\n") : "";
   const hasRows = glance ? listed.length > 0 : visible.length > 0;
   const freshCount = visible.filter((m) => mail.freshIds.includes(m.id)).length;
   // Older unread loads into Inbox and People; Starred and search results come whole.
   const moreIn = mode === "starred" || term ? [] : mail.moreIn.filter((id) => activeFilter === "all" || id === activeFilter);
   const signedOut = accounts.filter((a) => a.status === "reconnect" && (activeFilter === "all" || a.id === activeFilter));
 
-  // With "Explain what needs me" on, opening the popup asks Assist about needs-you mail it hasn't explained yet.
-  const explainIds = glance?.settled && assist.explainReady ? glance.needs.map((m) => m.id).join("\n") : "";
-  const explainNeeds = useEffectEvent(() => {
-    if (glance) assist.explainAsks(glance.needs);
-  });
+  // With "Let Assist judge what needs me" on, opening the popup asks Assist about unread mail it hasn't judged yet.
+  const judgeIds = glance?.settled && assist.judgeReady ? listed.map((m) => m.id).join("\n") : "";
+  const judgeListed = useEffectEvent(() => assist.judge(listed, mail.glance));
   useEffect(() => {
-    if (explainIds) explainNeeds();
-  }, [explainIds]);
+    if (judgeIds) judgeListed();
+  }, [judgeIds]);
   const asks = Object.fromEntries((glance?.needs ?? []).flatMap((m) => {
-    const line = assist.explainOn ? assist.ask(m.id) : undefined;
+    const line = assist.judgement(m.id)?.ask;
     return line ? [[m.id, line]] : [];
   }));
 
@@ -133,7 +131,7 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
           <Skeleton />
         ) : hasRows ? (
           <MessageList messages={glance ? glance.others : listed} spam={spam} remote={remote}
-            glance={glance && { ...glance, asks, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
+            glance={glance && { ...glance, asks, checking: !glance.settled || assist.judging, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}

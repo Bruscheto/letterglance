@@ -55,8 +55,8 @@ test("plurals follow each language's rules; a missing key falls back to the key"
 
 test("English reads exactly as before", () => {
   const now = at("2026-12-08T10:00:00");
-  assert.equal(verdictText(ENGLISH, 0), "Nothing needs you.");
-  assert.equal(othersText(ENGLISH, 28), "28 others can wait");
+  assert.equal(verdictText(ENGLISH, 0, true), "Nothing needs you.");
+  assert.equal(othersText(ENGLISH, 28, true), "28 others can wait");
   assert.equal(fullTime(ENGLISH, at("2026-12-24T09:00:00")), "Thu, Dec 24 at 9:00 AM");
   assert.equal(relativeTime(ENGLISH, now - 20_000, now), "just now");
   assert.equal(relativeTime(ENGLISH, now - 5 * 60_000, now), "5 min ago");
@@ -156,10 +156,10 @@ test("About your data describes the user's own setup, in every language", async 
   const { aboutSections } = await import("../../src/popup/about.ts");
   for (const i18n of [ENGLISH, createI18n("zh-Hans", "en-US")]) {
     const text = (state: Parameters<typeof aboutSections>[1]) => aboutSections(i18n.t, state).flatMap((s) => s.lines).join(" ");
-    const off = text({ provider: null, explainOn: false });
+    const off = text({ provider: null, judgeOn: false });
     assert.ok(!off.includes("OpenAI") && !off.includes("Claude"), `${i18n.lang}: no provider without Assist`);
-    const openai = text({ provider: "openai", explainOn: true });
-    assert.ok(openai.includes("OpenAI") && openai.includes("5"), `${i18n.lang}: names OpenAI and the 5-message limit`);
-    assert.ok(text({ provider: "anthropic", explainOn: false }).includes("Claude"), `${i18n.lang}: names Claude`);
+    const openai = text({ provider: "openai", judgeOn: true });
+    assert.ok(openai.includes("OpenAI") && openai.includes("50"), `${i18n.lang}: names OpenAI and the 50-message limit`);
+    assert.ok(text({ provider: "anthropic", judgeOn: false }).includes("Claude"), `${i18n.lang}: names Claude`);
   }
 });

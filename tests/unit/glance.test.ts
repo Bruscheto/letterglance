@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  EMPTY_GLANCE, firstName, isSettled, mailbox, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
+  EMPTY_GLANCE, MAIL_KINDS, firstName, isJudgeable, isPromotion, isSettled, mailbox, needsYou, othersText, pendingLookups, reasonText, shouldNotify, unseenNeeds, verdictText,
+  withJudgement,
 } from "../../src/shared/glance.ts";
 import { ENGLISH } from "../../src/i18n/index.ts";
+import type { Judgement } from "../../src/shared/glance.ts";
 import type { GlanceContext, Message } from "../../src/shared/types.ts";
 
 globalThis.chrome = {
   runtime: { getURL: (path: string) => path },
   identity: { getRedirectURL: () => "" },
 } as unknown as typeof chrome;
-const { isAutomated, parseAddresses } = await import("../../src/gmail/client.ts");
+const { isAutoReply, isAutomated, parseAddresses } = await import("../../src/gmail/client.ts");
 const { contextFrom, emptyCache, markOf, withMark } = await import("../../src/gmail/glance.ts");
 
 const ME = "alex@lumen.studio";
@@ -56,6 +58,87 @@ test("a stranger needs the user only if starred before or marked important", () 
     { needs: true, reason: "starred" });
 });
 
+const code = (patch: Partial<Message> = {}) => mail("no-reply@fieldnote.example", {
+  subject: "Your verification code", snippet: "482913 expires in 10 minutes", automated: true, filed: true, to: ["hidden@x.com"], ...patch,
+});
+
+test("a code needs the user whoever sent it, until it expires or they say otherwise", () => {
+  assert.deepEqual(needsYou(code(), context(), 60_000), { needs: true, reason: "code" });
+  assert.equal(needsYou(code(), context(), 11 * 60_000).needs, false);
+  assert.equal(needsYou(code({ unread: false }), context(), 60_000).needs, false);
+  assert.equal(needsYou(code(), context({ never: ["no-reply@fieldnote.example"] }), 60_000).needs, false);
+  assert.equal(shouldNotify(code(), "needs", context(), 60_000), true, "it notifies at once");
+});
+
+test("something to confirm needs the user even from an automated sender", () => {
+  const verify = mail("no-reply@fieldnote.example", { subject: "Verify your account", automated: true, filed: true });
+  assert.deepEqual(needsYou(verify, context(), 0), { needs: true, reason: "action" });
+});
+
+test("a reply in the inbox needs the user, unless a machine sent it", () => {
+  const reply = mail("new@x.com", { reply: true });
+  assert.deepEqual(needsYou(reply, context()), { needs: true, reason: "reply" });
+  assert.equal(needsYou({ ...reply, filed: true }, context()).needs, false, "ticket systems thread their notices");
+  const away = { ...reply, autoReply: true, important: true };
+  assert.equal(needsYou(away, context({ sent: { "new@x.com": true } })).needs, false);
+  assert.deepEqual(pendingLookups([away], context()), { sent: [], starred: [] });
+});
+
+test("automatic replies are told apart from notifications", () => {
+  assert.equal(isAutoReply("auto-replied", "Re: Lunch"), true);
+  assert.equal(isAutoReply("auto-generated", "Your verification code"), false);
+  assert.equal(isAutoReply("", "Automatic reply: Lunch"), true);
+  assert.equal(isAutoReply("", "自动回复：午饭"), true);
+  assert.equal(isAutoReply("", "Re: automatic reply settings"), false);
+});
+
+const yes: Judgement = { kind: "change", ask: "Says class is on Zoom today" };
+const no: Judgement = { kind: "other" };
+
+test("Assist can add any message and drop one that only Gmail's importance mark put forward", () => {
+  const notice = mail("courses@school.example", { automated: true, filed: true });
+  assert.deepEqual(withJudgement(notice, context(), 0, yes), { needs: true, reason: "change" });
+  assert.equal(withJudgement(notice, context(), 0, undefined).needs, false, "without a judgement the local rule decides");
+  const important = mail("new@x.com", { important: true });
+  assert.equal(withJudgement(important, context(), 0, no).needs, false);
+  assert.deepEqual(withJudgement(important, context(), 0, yes), { needs: true, reason: "important" }, "the local reason is the one the user can check");
+});
+
+test("Assist can't hide people the user knows, replies, codes or things to confirm, nor bring back a sender they dismissed", () => {
+  const dana = mail("dana@lumen.studio");
+  assert.equal(withJudgement(dana, context({ sent: { "dana@lumen.studio": true } }), 0, no).needs, true);
+  assert.equal(withJudgement(dana, context({ starred: { "dana@lumen.studio": true } }), 0, no).needs, true);
+  assert.equal(withJudgement(dana, context({ always: ["dana@lumen.studio"] }), 0, no).needs, true);
+  assert.equal(withJudgement({ ...dana, reply: true }, context(), 0, no).needs, true);
+  assert.equal(withJudgement(code(), context(), 60_000, no).needs, true);
+  assert.equal(withJudgement({ ...dana, subject: "Verify your account" }, context(), 0, no).needs, true);
+  assert.equal(withJudgement(dana, context({ never: ["dana@lumen.studio"] }), 0, yes).needs, false);
+  assert.equal(withJudgement({ ...dana, unread: false }, context(), 0, yes).needs, false);
+});
+
+test("Assist can drop an office's announcement, but not its replies, nor what a known person sends", () => {
+  const known = context({ sent: { "admissions@school.example": true } });
+  const notice = mail("admissions@school.example", { filed: true });
+  assert.equal(withJudgement(notice, known, 0, { kind: "done" }).needs, false);
+  assert.equal(withJudgement(notice, known, 0, no).needs, false);
+  assert.deepEqual(withJudgement(notice, known, 0, { kind: "todo" }), { needs: true, reason: "correspondent" });
+  assert.equal(withJudgement(notice, known, 0, undefined).needs, true, "without a judgement the local rule decides");
+  assert.equal(withJudgement({ ...notice, reply: true }, known, 0, no).needs, true, "an answer to the user");
+  assert.equal(withJudgement({ ...notice, filed: false }, known, 0, no).needs, true, "Gmail kept it in Primary");
+  assert.equal(withJudgement({ ...notice, subject: "Verify your account" }, context(), 0, no).needs, true, "something to confirm");
+  assert.equal(withJudgement(notice, context({ starred: { "admissions@school.example": true } }), 0, no).needs, true, "starred");
+});
+
+test("codes, dismissed senders, automatic replies and the user's own mail are never offered to Assist", () => {
+  assert.equal(isJudgeable(mail("dana@lumen.studio"), context()), true);
+  assert.equal(isJudgeable(mail("news@shop.com", { bulk: true, filed: true }), context()), true);
+  assert.equal(isJudgeable(code(), context()), false, "also long after it expired");
+  assert.equal(isJudgeable(mail("dana@lumen.studio"), context({ never: ["dana@lumen.studio"] })), false);
+  assert.equal(isJudgeable(mail("dana@lumen.studio", { autoReply: true }), context()), false);
+  assert.equal(isJudgeable(mail(ME), context()), false);
+  assert.equal(isJudgeable(mail("dana@lumen.studio", { unread: false }), context()), false);
+});
+
 test("the user's own choices come before every rule", () => {
   const never = context({ sent: { "dana@lumen.studio": true }, never: ["dana@lumen.studio"] });
   assert.equal(needsYou(mail("dana@lumen.studio", { important: true }), never).needs, false);
@@ -78,11 +161,14 @@ test("the badge leaves out needs-you mail already seen", () => {
 });
 
 test("verdict, others and reason copy", () => {
-  assert.equal(verdictText(ENGLISH, 0), "Nothing needs you.");
-  assert.equal(verdictText(ENGLISH, 1), "1 needs you.");
-  assert.equal(verdictText(ENGLISH, 3), "3 need you.");
-  assert.equal(othersText(ENGLISH, 1), "1 other can wait");
-  assert.equal(othersText(ENGLISH, 28), "28 others can wait");
+  assert.equal(verdictText(ENGLISH, 0, true), "Nothing needs you.");
+  assert.equal(verdictText(ENGLISH, 0, false), "Nothing clearly needs you.");
+  assert.equal(verdictText(ENGLISH, 1, false), "1 needs you.");
+  assert.equal(verdictText(ENGLISH, 3, true), "3 need you.");
+  assert.equal(othersText(ENGLISH, 1, true), "1 other can wait");
+  assert.equal(othersText(ENGLISH, 28, true), "28 others can wait");
+  assert.equal(othersText(ENGLISH, 1, false), "1 other unread message");
+  assert.equal(othersText(ENGLISH, 28, false), "28 other unread messages");
   assert.equal(reasonText(ENGLISH, "correspondent", { name: "Dana Okafor", email: "d@x.com" }), "You've written to Dana before");
   assert.equal(reasonText(ENGLISH, "always", { name: "Stripe", email: "receipts@stripe.com" }), "You asked to always see Stripe");
   assert.equal(reasonText(ENGLISH, "starred", { name: "Sam Lee", email: "s@x.com" }), "You starred Sam's mail before");
@@ -137,4 +223,18 @@ test("every common spelling of a no-reply address is automated", () => {
     assert.equal(isAutomated(user + "@x.com"), true, user);
   }
   assert.equal(isAutomated("dana@reply.example"), false);
+});
+
+test("the kind alone decides: the same kind always ends the same way", () => {
+  const notice = mail("courses@school.example", { automated: true, filed: true });
+  const reasons = MAIL_KINDS.flatMap((kind) => withJudgement(notice, context(), 0, { kind }).reason ?? []);
+  assert.deepEqual(reasons, ["person", "todo", "change", "result", "risk"]);
+  for (const reason of reasons) assert.match(reasonText(ENGLISH, reason, notice.from), /^Assist says /);
+});
+
+test("promotions are not worth asking about, unless a person sent one to the user directly", () => {
+  assert.equal(isPromotion(mail("news@shop.com", { promotion: true, bulk: true }), context()), true);
+  assert.equal(isPromotion(mail("no-reply@shop.com", { promotion: true, automated: true }), context()), true);
+  assert.equal(isPromotion(mail("dana@lumen.studio", { promotion: true }), context()), false);
+  assert.equal(isPromotion(mail("news@shop.com", { bulk: true, filed: true }), context()), false);
 });

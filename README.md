@@ -30,7 +30,16 @@ The interface follows the browser language by default. English and Simplified Ch
 
 ### What needs you
 
-The verdict at the top of the inbox uses [local rules](src/shared/glance.ts). For direct mail from a person, any one of three signals qualifies the message. You’ve written to the sender, you’ve starred their mail, or Gmail marked the message important. The rule excludes automated and bulk mail. Expand the remaining messages to see what was set aside.
+The verdict at the top of the inbox uses [local rules](src/shared/glance.ts), and Assist’s judgement if you turn that on.
+
+The local rules pick only what they can be sure about:
+
+- A sign-in code, until it expires (30 minutes if the message doesn’t say), or something to confirm or act on. These are found by [their wording](src/shared/cues.ts), in English and Chinese, whoever sent them.
+- Direct mail from a person when you’ve written to them, you’ve starred their mail, they’re answering an earlier message, or Gmail marked the message important. Automated mail, bulk mail and automatic replies don’t count here.
+
+They miss a good part of what matters, such as a changed class time or a bill with an unusual subject, so without Assist the verdict says “Nothing clearly needs you.” Expand the remaining messages to see what was set aside.
+
+**Let Assist judge what needs me** (under **Settings → Assist**, off by default, with its own consent) reads the preview of new unread mail while the popup is open. The model only sorts each message into a kind: a person writing to you, something to do, a change of plans, a result you were waiting for, a problem with an account or payment, a confirmation, or anything else. [Code](src/shared/glance.ts) decides that the first five need you. It can add any message, and drop one put forward only by Gmail’s importance mark, or an announcement from an office you once wrote to (Gmail filed it outside Primary, and it isn’t a reply). It can’t drop codes, things to confirm, replies or other mail from people you know. The badge and notifications always use the local rules.
 
 Use a message’s **…** menu to choose **Always show** or **Doesn’t need me**. Letterglance records the choice in Gmail using hidden labels. Remove a choice under the account in Settings. The default **Needs you** badge counts qualifying messages you haven’t seen in the popup yet.
 
@@ -58,9 +67,9 @@ Assist starts off. In **Settings → Assist**, choose OpenAI or Claude, grant ac
 | --- | --- |
 | Summarize or suggest replies | Sender, subject and message text with quoted history trimmed, plus any additional instructions |
 | Ask in search (Cmd/Ctrl+Enter) | The words you typed |
-| Explain what needs me | Sender, subject and preview of up to five qualifying messages when the popup opens, if you enable this separate switch |
+| Let Assist judge what needs me | Sender, subject, preview and arrival date of up to 50 of the newest unread messages while the popup is open, and whether each was addressed to you, is a reply or comes from someone you’ve written to, if you enable this separate switch. Recognized sign-in codes are left out, and so is mail in Gmail’s Promotions unless a person sent it straight to you |
 
-Requests go directly from the popup to the selected provider. The background worker never calls Assist. Summaries and reply suggestions last until the popup closes. One-line explanations can be reused during the browser session. **Remove key and turn off** deletes the stored key and releases the provider permission.
+Requests go directly from the popup to the selected provider. The background worker never calls Assist. Summaries and reply suggestions last until the popup closes. What Assist judged about new mail is reused during the browser session. **Remove key and turn off** deletes the stored key and releases the provider permission.
 
 ## Run the demo locally
 

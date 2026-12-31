@@ -204,6 +204,8 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
 /** The glance as the list shows it, with what Assist wrote about each needs-you message. */
 interface ListGlance extends GlanceSplit {
   asks: Record<string, string>;
+  /** The verdict may still change. */
+  checking: boolean;
   onToggleOthers: () => void;
   onMark: OnMark;
 }
@@ -290,12 +292,12 @@ export function MessageList({ messages, spam, glance, remote, searching, selecte
       )}
       {glance && (
         <section className="glance" aria-label={t("glance.label")}>
-          <h2 className="verdict" aria-live="polite">{glance.settled || glance.needs.length ? verdictText(i18n, glance.needs.length) : t("glance.checking")}</h2>
+          <h2 className="verdict" aria-live="polite">{glance.checking && !glance.needs.length ? t("glance.checking") : verdictText(i18n, glance.needs.length, glance.sure)}</h2>
           {spam}
           {glance.needs.length > 0 && <ul className="rows">{glance.needs.map((m) => row(m, true))}</ul>}
           {glance.othersCount > 0 && (
             <button type="button" className={"others-row" + (glance.othersOpen ? " is-open" : "")} aria-expanded={glance.othersOpen} onClick={glance.onToggleOthers}>
-              <span>{othersText(i18n, glance.othersCount)}</span>
+              <span>{othersText(i18n, glance.othersCount, glance.sure)}</span>
               <CaretDown size={12} weight="bold" aria-hidden="true" />
             </button>
           )}

@@ -1,23 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BUSY_PAUSE_MS, EMPTY_MEMORY, isPaused, parseMemory, pickToExplain, withAnswer, withFailure } from "../../src/ai/explain.ts";
-import { MAX_ASKS } from "../../src/ai/prompts.ts";
+import { BUSY_PAUSE_MS, EMPTY_MEMORY, JUDGE_BATCH, inBatches, isPaused, parseMemory, pickToJudge, withAnswer, withFailure } from "../../src/ai/judge.ts";
+import { MAX_JUDGED } from "../../src/ai/prompts.ts";
+import type { Judgement } from "../../src/shared/glance.ts";
 
 const SETUP = "anthropic:claude-haiku-5-5:1";
 const NOW = 1_000_000;
 const keyOf = (id: string) => "anthropic:claude-haiku-5-5:" + id;
 const mail = (n: number) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, receivedAt: i }));
 const pick = (memory = EMPTY_MEMORY, inFlight = new Set<string>(), now = NOW, setup = SETUP) =>
-  pickToExplain(mail(3), keyOf, memory, inFlight, setup, now).map((m) => m.id);
+  pickToJudge(mail(3), keyOf, memory, inFlight, setup, now).map((m) => m.id);
 
-test("only the newest few are sent", () => {
-  assert.deepEqual(pickToExplain(mail(8), keyOf, EMPTY_MEMORY, new Set(), SETUP, NOW).map((m) => m.id), ["m7", "m6", "m5", "m4", "m3"]);
-  assert.equal(MAX_ASKS, 5);
+const yes: Judgement = { kind: "person", ask: "Asks if Saturday works" };
+
+test("only the newest 50 are ever sent, 25 per request", () => {
+  const picked = pickToJudge(mail(80), keyOf, EMPTY_MEMORY, new Set(), SETUP, NOW).map((m) => m.id);
+  assert.equal(MAX_JUDGED, 50);
+  assert.deepEqual([picked.length, picked[0], picked.at(-1)], [50, "m79", "m30"]);
+  const judged = withAnswer(EMPTY_MEMORY, picked.map(keyOf), picked.map(() => yes));
+  assert.deepEqual(pickToJudge(mail(80), keyOf, judged, new Set(), SETUP, NOW), [], "older mail doesn't follow on the next opening");
+  assert.deepEqual(inBatches(picked).map((batch) => batch.length), [25, 25]);
+  assert.deepEqual(inBatches(picked.slice(0, JUDGE_BATCH + 1)).flat(), picked.slice(0, JUDGE_BATCH + 1));
+  assert.deepEqual(inBatches([]), []);
 });
 
-test("messages with a line, already tried, or in flight are not sent again", () => {
-  const memory = withAnswer(EMPTY_MEMORY, [keyOf("m2"), keyOf("m1")], ["Asks if Saturday works", null]);
-  assert.deepEqual(memory.lines, { [keyOf("m2")]: "Asks if Saturday works" });
+test("messages already judged, tried, or in flight are not sent again", () => {
+  const memory = withAnswer(EMPTY_MEMORY, [keyOf("m2"), keyOf("m1")], [yes, null]);
+  assert.deepEqual(memory.judged, { [keyOf("m2")]: yes });
   assert.deepEqual(memory.tried, [keyOf("m1")]);
   assert.deepEqual(pick(memory), ["m0"]);
   assert.deepEqual(pick(EMPTY_MEMORY, new Set([keyOf("m0"), keyOf("m1"), keyOf("m2")])), []);
@@ -45,7 +54,8 @@ test("unusable answers mark the messages tried; offline tries again next time", 
 test("stored memory is read defensively", () => {
   assert.deepEqual(parseMemory(null), EMPTY_MEMORY);
   assert.deepEqual(parseMemory({ "anthropic:x:m1": "old shape" }), EMPTY_MEMORY);
-  const stored = { lines: { a: "Line", b: 3 }, tried: ["c", 4], pause: { kind: "busy", setup: SETUP, until: 5 } };
-  assert.deepEqual(parseMemory(stored), { lines: { a: "Line" }, tried: ["c"], pause: { kind: "busy", setup: SETUP, until: 5 } });
+  const judged = { a: yes, b: 3, c: { kind: "urgent" }, d: { needs: true, reason: "asked" }, e: { kind: "other", ask: 4 } };
+  const stored = { judged, tried: ["c", 4], pause: { kind: "busy", setup: SETUP, until: 5 } };
+  assert.deepEqual(parseMemory(stored), { judged: { a: yes, e: { kind: "other" } }, tried: ["c"], pause: { kind: "busy", setup: SETUP, until: 5 } });
   assert.equal(parseMemory({ pause: { kind: "forever" } }).pause, null);
 });

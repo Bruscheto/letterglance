@@ -22,10 +22,10 @@ export function Popup({ mail }: { mail: MailSource }) {
   const { status, accounts, settings, capabilities, actions, toast } = mail;
   const i18n = useI18nFor(settings.interfaceLanguage);
   useArrivalChime(mail);
-  const nav = useInboxNavigation(mail);
+  const now = useNow();
   const assist = useAssist(mail.source,
     { language: settings.summaryLanguage, detail: settings.summaryDetail, instructions: settings.assistInstructions }, i18n);
-  const now = useNow();
+  const nav = useInboxNavigation(mail, { now, judgement: assist.judgement });
   useInboxShortcuts(mail, nav);
   useToastTimeout(toast, actions.dismissToast, UNDO_MS, NOTICE_MS);
 

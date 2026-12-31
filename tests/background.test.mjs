@@ -472,6 +472,20 @@ test("Needs you notifications: mail from a correspondent notifies, other direct 
   assert.equal(env.badge, "1");
 });
 
+test("a sign-in code and a person's reply notify and count; an automatic reply doesn't", async () => {
+  reset({ mail: { [ME]: [] }, local: { "lg:accounts": [ACCOUNTS[0]], "lg:settings": { badge: "needs", notify: "needs" } }, sent: ["office@school.example"] });
+  await checkMail();
+  const now = Date.now();
+  env.mail[ME] = [
+    { ...message("51", "Fieldnote", "no-reply@fieldnote.example", "Your verification code"), labels: ["CATEGORY_UPDATES"], receivedAt: now },
+    { ...message("52", "Lee", "lee@gmail.com", "Re: Coffee"), headers: [{ name: "In-Reply-To", value: "<a@mail>" }], receivedAt: now },
+    { ...message("53", "Office", "office@school.example", "Re: Form"), headers: [{ name: "Auto-Submitted", value: "auto-replied" }], receivedAt: now },
+  ];
+  await checkMail();
+  assert.deepEqual(env.notifications.map((n) => n.title).sort(), ["Fieldnote", "Lee"]);
+  assert.equal(env.badge, "2");
+});
+
 test("Needs you is the default, and a pinned automated sender still notifies", async () => {
   const order = message("7", "Shop", "orders@shop.com", "Order shipped");
   reset({

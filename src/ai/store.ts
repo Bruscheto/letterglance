@@ -32,7 +32,8 @@ export function parseStored(value: unknown): StoredAssist | null {
     sealedKey: v.sealedKey as SealedText,
     consentVersion: v.consentVersion as number,
     consentedAt: v.consentedAt as number,
-    ...(v.explain === true ? { explain: true } : {}),
+    // Its predecessor, "explain", was consent to send far less, so it doesn't carry over.
+    ...(v.judge === true ? { judge: true } : {}),
   };
 }
 

@@ -16,16 +16,21 @@ function subjectOf(user: string): string {
   return user.split("\n").find((line) => line.startsWith("Subject: "))?.slice(9) ?? "this message";
 }
 
-/** One sample line per numbered email: the first sentence of its preview, standing in for the model's line. */
-function sampleAsks(user: string): { asks: { n: number; ask: string }[] } {
+/** Stands in for the model: sample mail that asks a question or names a day needs the user, with its first sentence as the line. */
+function sampleJudgements(user: string): unknown {
   const previews = user.split("\n").filter((line) => line.startsWith("Preview: ")).map((line) => line.slice(9));
   const firstSentence = (text: string) => (text.match(/^.*?[.?!](\s|$)/)?.[0] ?? text).trim();
-  return { asks: previews.map((preview, i) => ({ n: i + 1, ask: firstSentence(preview).slice(0, 120) })) };
+  return {
+    emails: previews.map((preview, i) => {
+      const kind = preview.includes("?") ? "person" : /\buntil \w+day\b/.test(preview) ? "todo" : "other";
+      return { n: i + 1, kind, ask: kind === "other" ? "" : firstSentence(preview).slice(0, 120) };
+    }),
+  };
 }
 
 function answer({ task, system, user }: CompletionRequest): unknown {
   if (task === "query") return { query: description(user).trim() };
-  if (task === "asks") return sampleAsks(user);
+  if (task === "judge") return sampleJudgements(user);
   if (task === "replies") return { replies: SAMPLE_REPLIES };
   if (system.includes("up to five short points")) {
     return { summary: `- A sample detailed summary of “${subjectOf(user)}”.\n- With your own key, the provider you chose writes these points.\n- Dates and amounts stay exact.` };

@@ -265,7 +265,7 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
           <span>{t("about.title")}</span>
           <CaretRight size={12} weight="bold" aria-hidden="true" className="about-caret" />
         </button>
-        {aboutOpen && <AboutSheet provider={assist.view?.provider ?? null} explainOn={assist.explainOn} onClose={() => setAboutOpen(false)} />}
+        {aboutOpen && <AboutSheet provider={assist.view?.provider ?? null} judgeOn={assist.judgeOn} onClose={() => setAboutOpen(false)} />}
         <Credits />
       </div>
     </div>

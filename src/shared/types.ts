@@ -63,8 +63,14 @@ export interface Message {
   bulk?: boolean;
   /** Gmail filed it under promotions, social, updates or forums. It often files personal replies there too. */
   filed?: boolean;
+  /** Gmail filed it under promotions. */
+  promotion?: boolean;
   /** Gmail's Important label. */
   important?: boolean;
+  /** It answers an earlier message: it has an In-Reply-To or References header. */
+  reply?: boolean;
+  /** Sent by an autoresponder, such as an out-of-office note. */
+  autoReply?: boolean;
   /** Headers a reply needs to land in the same thread. */
   replyTo?: string;
   rfcId?: string;

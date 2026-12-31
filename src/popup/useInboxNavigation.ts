@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchesQuery } from "../shared/model.ts";
 import { ReplyCancelledError } from "../shared/errors.ts";
-import { EMPTY_GLANCE, isSettled, needsYou } from "../shared/glance.ts";
-import type { GlanceReason } from "../shared/glance.ts";
+import { EMPTY_GLANCE, isJudgeable, isSettled, needsYou, withJudgement } from "../shared/glance.ts";
+import type { GlanceReason, Judgement } from "../shared/glance.ts";
 import type { AccountView, ListMode, MailSource, Message } from "../shared/types.ts";
 
 export type RowAction = "read" | "archive" | "snooze" | "star" | "unstar";
@@ -37,6 +37,16 @@ export interface GlanceSplit {
   reasons: Record<string, GlanceReason>;
   /** False while a sender's history is still being looked up. */
   settled: boolean;
+  /** All unread mail is listed and judged, so "nothing needs you" can be said plainly. */
+  sure: boolean;
+  /** Needs-you mail by the rule the badge counts with, or by this list: seeing the list settles both. */
+  seenIds: string[];
+}
+
+/** Assist's judgements, and the clock that ends a code's time. */
+interface GlanceInput {
+  now: number;
+  judgement: (messageId: string) => Judgement | undefined;
 }
 
 const INBOX: View = { name: "inbox" };
@@ -58,7 +68,7 @@ function step(list: Message[], id: string | null, delta: number): string | null 
  * Which view and list are open, which account is shown, the search, the selection, where the keyboard cursor is,
  * and how actions move between messages.
  */
-export function useInboxNavigation(mail: MailSource) {
+export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceInput) {
   const { accounts, messages, settings, actions } = mail;
   const [view, setView] = useState<View>(INBOX);
   const [filter, setFilter] = useState("all");
@@ -104,17 +114,21 @@ export function useInboxNavigation(mail: MailSource) {
 
   function splitGlance(list: Message[]): GlanceSplit {
     const contextOf = (m: Message) => mail.glance[m.accountId] ?? EMPTY_GLANCE;
-    const results = list.map((m) => ({ message: m, result: needsYou(m, contextOf(m)) }));
+    const results = list.map((m) => ({ message: m, result: withJudgement(m, contextOf(m), now, judgement(m.id)) }));
     const needs = results.filter((r) => r.result.needs).map((r) => r.message);
     const others = results.filter((r) => !r.result.needs).map((r) => r.message);
     const unread = activeFilter === "all" ? mail.total : filterAccount?.unread ?? 0;
+    const settled = list.every((m) => isSettled([m], contextOf(m)));
+    const othersCount = Math.max(others.length, unread - needs.length);
     return {
       needs,
       others,
-      othersCount: Math.max(others.length, unread - needs.length),
+      othersCount,
       othersOpen,
       reasons: Object.fromEntries(results.flatMap((r) => (r.result.reason ? [[r.message.id, r.result.reason]] : []))),
-      settled: list.every((m) => isSettled([m], contextOf(m))),
+      settled,
+      sure: settled && othersCount === others.length && list.every((m) => !isJudgeable(m, contextOf(m)) || judgement(m.id)),
+      seenIds: results.filter((r) => r.result.needs || needsYou(r.message, contextOf(r.message), now).needs).map((r) => r.message.id),
     };
   }
 

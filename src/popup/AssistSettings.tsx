@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Sparkle } from "@phosphor-icons/react";
 import { SelectField, FieldLabel, Segmented, SwitchRow } from "./ui.tsx";
 import { AboutSheet, ConsentSheet } from "./DataSheets.tsx";
-import { MAX_ASKS, MODELS, PROVIDER_NAMES, defaultModel } from "../ai/prompts.ts";
+import { MAX_JUDGED, MODELS, PROVIDER_NAMES, defaultModel } from "../ai/prompts.ts";
 import type { Assist, AssistView } from "../ai/useAssist.ts";
 import type { AssistProvider } from "../ai/types.ts";
 import { SUMMARY_LANGUAGES } from "../shared/model.ts";
@@ -137,7 +137,7 @@ interface SavedCardProps {
 function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
   const { t } = useI18n();
   const provider = PROVIDER_NAMES[view.provider];
-  const [sheet, setSheet] = useState<"consent" | "explain" | "about" | null>(null);
+  const [sheet, setSheet] = useState<"consent" | "judge" | "about" | null>(null);
   const close = () => setSheet(null);
   return (
     <div className="card card-pad">
@@ -152,8 +152,8 @@ function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
         {SUMMARY_LANGUAGES.map((id) => <option key={id} value={id}>{t(`summaryLanguage.${id}`)}</option>)}
       </SelectField>
       {!assist.needsConsent && (
-        <SwitchRow className="assist-explain" label={t("assist.explain")} info={t("assist.explainShort")} checked={assist.explainOn}
-          onChange={(on) => (on ? setSheet("explain") : assist.setExplain(false))} />
+        <SwitchRow className="assist-judge" label={t("assist.judge")} info={t("assist.judgeShort")} checked={assist.judgeOn}
+          onChange={(on) => (on ? setSheet("judge") : assist.setJudge(false))} />
       )}
       {assist.needsConsent && (
         <button type="button" className="primary-btn wide" onClick={() => setSheet("consent")}>{t("assist.agree")}</button>
@@ -166,11 +166,11 @@ function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
         <ConsentSheet title={t("assist.consentTitle", { provider })} text={[t("assist.consent", { provider }), t("assist.keyStored", { provider })]}
           onAgree={() => { assist.agree(); close(); }} onClose={close} />
       )}
-      {sheet === "explain" && (
-        <ConsentSheet title={t("assist.explain")} text={[t("assist.explainDetail", { count: MAX_ASKS, provider })]}
-          onAgree={() => { assist.setExplain(true); close(); }} onClose={close} />
+      {sheet === "judge" && (
+        <ConsentSheet title={t("assist.judge")} text={[t("assist.judgeSends", { count: MAX_JUDGED, provider }), t("assist.judgeScope"), t("assist.judgeCost", { provider })]}
+          onAgree={() => { assist.setJudge(true); close(); }} onClose={close} />
       )}
-      {sheet === "about" && <AboutSheet provider={view.provider} explainOn={assist.explainOn} onClose={close} />}
+      {sheet === "about" && <AboutSheet provider={view.provider} judgeOn={assist.judgeOn} onClose={close} />}
     </div>
   );
 }

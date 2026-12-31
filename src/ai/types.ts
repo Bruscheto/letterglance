@@ -1,9 +1,10 @@
 /** Assist: bring-your-own-key language model help for search, summaries and replies. */
+import type { Judgement } from "../shared/glance.ts";
 import type { SummaryDetail, SummaryLanguage } from "../shared/types.ts";
 
 export type AssistProvider = "openai" | "anthropic";
 
-export type AssistTask = "query" | "summary" | "replies" | "asks";
+export type AssistTask = "query" | "summary" | "replies" | "judge";
 
 /** What a provider may receive about one message: never ids, labels or other mail. */
 export interface AssistMessage {
@@ -12,11 +13,15 @@ export interface AssistMessage {
   body: string;
 }
 
-/** What "Explain what needs me" sends per message: the preview Gmail already made, never the body. */
-export interface AskInput {
+/** What "Let Assist judge what needs me" sends per message: the preview Gmail already made, never the body. */
+export interface JudgeInput {
   from: string;
   subject: string;
   preview: string;
+  /** "2026-12-11, 3 days ago". */
+  arrived: string;
+  /** How the message relates to the user, in fixed words. */
+  facts: string[];
 }
 
 export interface CompletionRequest {
@@ -43,8 +48,8 @@ export interface Assistant {
   summarize(message: AssistMessage, prefs: AssistPrefs): Promise<string>;
   /** Replies always match the email's language, since they go to its sender. */
   suggestReplies(message: AssistMessage, instructions: string): Promise<string[]>;
-  /** One line per message about what it asks of the user, in order; null where the answer was unusable. */
-  explainAsks(messages: AskInput[], language: SummaryLanguage): Promise<(string | null)[]>;
+  /** The kind of each message, in order; null where the answer was unusable. */
+  judge(messages: JudgeInput[], language: SummaryLanguage): Promise<(Judgement | null)[]>;
 }
 
 /** "model": the account can't use the chosen model. "request": the provider rejected the request; the message says why. */
@@ -68,6 +73,6 @@ export interface AssistConfig {
   /** The consent text version the user agreed to. */
   consentVersion: number;
   consentedAt: number;
-  /** "Explain what needs me" is on: turning it on is the consent to its own text. */
-  explain?: boolean;
+  /** "Let Assist judge what needs me" is on: turning it on is the consent to its own text. */
+  judge?: boolean;
 }

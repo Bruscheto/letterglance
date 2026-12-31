@@ -54,13 +54,13 @@ In this order:
 ```text
 You have a few Gmail accounts, and most of what lands in them can wait. Letterglance tells you when something can't.
 
-Click the icon and read the first line. "Nothing needs you." Close it and get back to what you were doing. "2 need you." Those two are right at the top, whichever account they came to, and you can answer them without opening Gmail.
+Click the icon and read the first line. "Nothing clearly needs you." Close it and get back to what you were doing. "2 need you." Those two are right at the top, whichever account they came to, and you can answer them without opening Gmail.
 
 How does it know?
 
-It looks for mail a real person sent straight to you: someone you've written to before, someone whose mail you've starred, or a message Gmail marked important. Newsletters, receipts and the rest stay folded underneath. If it gets someone wrong, tell it once with "Always show" or "Doesn't need me". There's no AI in this part.
+It looks for sign-in codes that still work and things you have to confirm, and for mail a real person sent straight to you: someone you've written to before, someone whose mail you've starred, a reply, or a message Gmail marked important. Newsletters, receipts and the rest stay folded underneath. If it gets someone wrong, tell it once with "Always show" or "Doesn't need me". This part runs in your browser, without AI. It keeps to what it can be sure of, so it will miss some things. If you want it to catch more, you can let AI judge new mail too.
 
-The number on the icon and the notifications follow the same rule unless you change it, so a newsletter won't interrupt you. While Chrome is open, new mail is checked every 30 seconds.
+The number on the icon and the notifications follow that rule unless you change it, so a newsletter won't interrupt you. While Chrome is open, new mail is checked every 30 seconds.
 
 It looks in spam too. If a note from someone you've written to ends up there, or a personal email about an interview, Letterglance points it out. You decide whether to move it.
 
@@ -77,7 +77,7 @@ Mail goes straight from Google to your browser. Letterglance has no servers and 
 
 Want AI? It's there, but off.
 
-Add your own OpenAI or Claude key and Letterglance can summarize a long email, suggest replies, search in plain words, or tell you in one line what each message wants from you. The provider you pick gets the message when you ask for a summary or replies, and your words when you ask it to search. The one-line explanations have their own switch. With that on, opening the popup sends the sender, subject and preview of up to five messages that need you.
+Add your own OpenAI or Claude key and Letterglance can summarize a long email, suggest replies, search in plain words, or judge which new messages need you and tell you in one line what each wants. The provider you pick gets the message when you ask for a summary or replies, and your words when you ask it to search. Judging new mail has its own switch. With that on, opening the popup sends the sender, subject, preview and arrival date of up to 50 of your newest unread messages, and whether each was addressed to you, is a reply or comes from someone you've written to. Messages recognized as holding a sign-in code are left out, and so are most of Gmail's Promotions.
 
 Works in English and Simplified Chinese.
 ```
@@ -96,11 +96,11 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 ```text
 好几个 Gmail 账号，来回点开看，大多是简报、收据和通知。Letterglance 帮你先看一眼：到底有没有需要你处理的。
 
-点一下工具栏图标，看第一行就够了。“没有需要你处理的邮件。”关掉，接着忙你的。“2 封需要你处理。”这两封就排在最上面，不管来自哪个账号，直接回就行，不用打开 Gmail。
+点一下工具栏图标，看第一行就够了。“没有明显需要你处理的邮件。”关掉，接着忙你的。“2 封需要你处理。”这两封就排在最上面，不管来自哪个账号，直接回就行，不用打开 Gmail。
 
 它怎么知道哪些需要我？
 
-它会找真人直接写给你的邮件：你给对方写过信，给对方的邮件加过星标，或者 Gmail 把这封标成了重要。简报、收据这些都收在下面，想看再展开。如果它判断错了，告诉它一次就好：“始终显示”或“不需要我处理”。这一步不用 AI。
+它会找还没过期的验证码、需要你确认的事，还有真人直接写给你的邮件：你给对方写过信，给对方的邮件加过星标，对方在回复之前的邮件，或者 Gmail 把这封标成了重要。简报、收据这些都收在下面，想看再展开。如果它判断错了，告诉它一次就好：“始终显示”或“不需要我处理”。这一步在你的浏览器里完成，不用 AI。它只挑有把握的，所以会漏掉一些。想让它多抓一些，可以让 AI 也来判断新邮件。
 
 图标上的数字和新邮件通知默认也按这个规则来，所以不会因为一封简报打扰你。Chrome 打开时，每 30 秒检查一次新邮件。
 
@@ -119,7 +119,7 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 
 想用 AI 也可以，默认是关的。
 
-填上你自己的 OpenAI 或 Claude 密钥，它可以总结长邮件、建议怎么回、用平常说话的方式搜索，或者用一句话告诉你每封邮件想让你做什么。你要总结或回复建议时，那封邮件会发给你选的服务商；你让它搜索时，发送的是你输入的文字。一句话说明有单独的开关，开启后，每次打开弹出窗口会发送最多五封需要你处理的邮件的发件人、主题和预览。
+填上你自己的 OpenAI 或 Claude 密钥，它可以总结长邮件、建议怎么回、用平常说话的方式搜索，或者判断哪些新邮件需要你处理，用一句话告诉你每封想让你做什么。你要总结或回复建议时，那封邮件会发给你选的服务商；你让它搜索时，发送的是你输入的文字。判断新邮件有单独的开关，开启后，打开弹出窗口时会发送最多 50 封最新未读邮件的发件人、主题、预览和收到日期，以及每封是否直接发给你、是否为回复、你是否给发件人写过信。识别出含有验证码的邮件不会发送。
 
 支持英文和简体中文。
 ```
@@ -190,10 +190,10 @@ address redirects there).
 | `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
 | `offscreen` | Plays the short new-mail sound the user picked in Settings. A service worker cannot play audio, so a hidden offscreen page plays it and nothing else. |
 | Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages, including unread spam when the spam check is on, to mark them read, archive, star or snooze them or move them out of spam when the user asks, to send the replies the user writes (kept briefly as a Gmail draft so Undo works), and to read the user's Gmail signature for those replies. |
-| Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Explain what needs me, the sender, subject and preview of up to five messages that need them when they open the popup. Removed when Assist is turned off. |
+| Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Let Assist judge what needs me, the sender, subject, preview and arrival date of up to 50 of their newest unread messages while the popup is open, with whether each was addressed to them, is a reply or comes from someone they have written to. Removed when Assist is turned off. |
 | Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
 
-**Disclosure and consent:** before Assist sends anything, and before Explain what needs me turns on, a confirmation
+**Disclosure and consent:** before Assist sends anything, and before Let Assist judge what needs me turns on, a confirmation
 sheet in the popup shows what is sent, to which provider and when; the feature turns on only from its "Agree and
 turn on" button. Settings, About your data repeats it at any time.
 
@@ -268,13 +268,17 @@ team says when an assessment is needed; don't buy one before that.
 > Summarize or Suggest replies on a message, that one message's sender, subject and text are sent directly
 > from the browser to the chosen provider's API (api.openai.com or api.anthropic.com) under the user's own key.
 > Search's Ask button sends only the words the user typed. Optional additional instructions the user writes in
-> Settings are sent with summaries and reply suggestions only. A separate, opt-in switch, Explain what needs me,
-> sends the sender, subject and Gmail snippet (never the body) of up to five messages that need the user when
-> they open the popup, and shows one line about each. Nothing is sent in the background, summaries and
-> suggestions are kept only while the popup is open, explanations stay in chrome.storage.session (memory) until
+> Settings are sent with summaries and reply suggestions only. A separate, opt-in switch with its
+> own consent statement, Let Assist judge what needs me, sends the sender, subject, Gmail snippet (never the body)
+> and arrival date of up to 50 of the newest unread messages while the popup is open, with whether each was
+> addressed to the user, is a reply or comes from someone they have written to. The answer picks the messages that
+> need the user and gives one line about each. Messages recognized as holding a sign-in code are not sent, nor is
+> mail Gmail filed under Promotions unless a person sent it straight to the user. Nothing is sent in the background, summaries and
+> suggestions are kept only while the popup is open, these judgements stay in chrome.storage.session (memory) until
 > the browser closes, and Gmail data is never used to train models by Letterglance.
 >
-> The glance (what needs the user) runs locally without AI. It searches Gmail for whether the user has written
+> Unless that switch is on, the glance (what needs the user) runs locally without AI. The badge and notifications
+> always do. It searches Gmail for whether the user has written
 > to or starred a sender, and saves the user's "Doesn't need me" and "Always show" choices as two hidden labels
 > in the user's own Gmail, added only when the user chooses one. The Assist API key is
 > stored encrypted (AES-GCM, non-extractable key in the extension's IndexedDB) in chrome.storage.local on the
@@ -292,8 +296,8 @@ team says when an assessment is needed; don't buy one before that.
    provider and nothing else leaving the browser besides googleapis.com.
 7. Open the reply box, click Suggest replies, pick one and edit it before sending.
 8. Back in the inbox, show the verdict, choose "Doesn't need me" on a row and show the hidden label in Gmail.
-   Turn on Explain what needs me, reopen the popup and show the one request carrying only senders, subjects and
-   previews.
+   Turn on Let Assist judge what needs me, read its consent statement, reopen the popup and show the requests
+   carrying only senders, subjects, previews, arrival dates and the listed facts.
 9. Show Settings > Remove key and turn off, and Settings > remove account.
 
 **Other requirements:** app homepage and privacy policy on a verified domain (`diegozhou.com`, see "Custom domain" below), the app name and logo on the
