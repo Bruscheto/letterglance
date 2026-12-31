@@ -40,7 +40,7 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
 
   // With "Let Assist judge what needs me" on, opening the popup asks Assist about unread mail it hasn't judged yet.
   const judgeIds = glance?.settled && assist.judgeReady ? listed.map((m) => m.id).join("\n") : "";
-  const judgeListed = useEffectEvent(() => assist.judge(listed, mail.glance));
+  const judgeListed = useEffectEvent(() => assist.judge(listed, mail.messages, mail.glance));
   useEffect(() => {
     if (judgeIds) judgeListed();
   }, [judgeIds]);

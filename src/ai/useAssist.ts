@@ -67,8 +67,8 @@ export interface Assist {
   /** Messages are on their way, so the verdict may still change. */
   judging: boolean;
   setJudge(on: boolean): void;
-  /** Asks about the newest unread messages not judged yet. Call only from the open popup. */
-  judge(messages: Message[], contexts: Record<string, GlanceContext>): void;
+  /** Asks about the listed messages not judged yet, if they are among the newest of all unread mail. Call only from the open popup. */
+  judge(listed: Message[], unread: Message[], contexts: Record<string, GlanceContext>): void;
   /** What Assist said about a message; nothing while the switch is off. */
   judgement(messageId: string): Judgement | undefined;
 }
@@ -130,6 +130,8 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
   const [memoryLoaded, setMemoryLoaded] = useState(!live);
   /** Requests on their way, so a render while one runs can't send the same messages again. */
   const inFlight = useRef(new Set<string>());
+  /** Counts how often judgements were cleared, so an answer still on its way then isn't remembered. */
+  const cleared = useRef(0);
   const replies = useRef(new Map<string, string[]>());
   const assistant = useRef<{ key: string; value: Assistant } | null>(null);
   const noticeKey = useRef(0);
@@ -172,8 +174,9 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
   }, [live, memoryLoaded, memory]);
 
   const forgetJudged = () => {
+    cleared.current += 1;
     setMemory(EMPTY_MEMORY);
-    inFlight.current.clear();
+    inFlight.current = new Set();
   };
 
   // Error and info notices fade; progress stays until its request ends.
@@ -338,12 +341,13 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist setting", error));
   }
 
-  function judge(messages: Message[], contexts: Record<string, GlanceContext>) {
+  function judge(listed: Message[], unread: Message[], contexts: Record<string, GlanceContext>) {
     if (!judgeReady) return;
     const contextOf = (m: Message) => contexts[m.accountId] ?? EMPTY_GLANCE;
     const now = Date.now();
-    const worthAsking = messages.filter((m) => isJudgeable(m, contextOf(m)) && !isPromotion(m, contextOf(m)));
-    const wanted = pickToJudge(worthAsking, judgeKey, memory, inFlight.current, setupId, now);
+    const worthAsking = unread.filter((m) => isJudgeable(m, contextOf(m)) && !isPromotion(m, contextOf(m)));
+    const sent = inFlight.current;
+    const wanted = pickToJudge(worthAsking, new Set(listed.map((m) => m.id)), judgeKey, memory, sent, setupId, now);
     if (!wanted.length) return;
     const { language } = prefs;
     const setup = setupId;
@@ -352,17 +356,21 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
       input: batch.map((m) => judgeInput(m, contextOf(m), now)),
     }));
     const sending = batches.flatMap((batch) => batch.keys);
-    sending.forEach((key) => inFlight.current.add(key));
+    sending.forEach((key) => sent.add(key));
+    const asked = cleared.current;
+    const remember = (update: (current: JudgeMemory) => JudgeMemory) => {
+      if (cleared.current === asked) setMemory(update);
+    };
     setJudging((count) => count + 1);
     /** Each batch is remembered as it answers, whatever happens to the others; then the first failure is reported. */
     const work = async (assist: Assistant) => {
       const results = await Promise.allSettled(batches.map(async ({ keys, input }) => {
         try {
           const judgements = await assist.judge(input, language);
-          setMemory((current) => withAnswer(current, keys, judgements));
+          remember((current) => withAnswer(current, keys, judgements));
         } catch (error) {
           const kind = error instanceof AssistError ? error.kind : "failed";
-          setMemory((current) => withFailure(current, keys, kind, setup, Date.now()));
+          remember((current) => withFailure(current, keys, kind, setup, Date.now()));
           throw error;
         }
       }));
@@ -370,7 +378,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
       if (failure) throw failure.reason;
     };
     void run("judge", t("assist.progress.judge"), work, true).then(() => {
-      sending.forEach((key) => inFlight.current.delete(key));
+      sending.forEach((key) => sent.delete(key));
       setJudging((count) => count - 1);
     });
   }

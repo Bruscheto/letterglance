@@ -8,20 +8,28 @@ const SETUP = "anthropic:claude-haiku-5-5:1";
 const NOW = 1_000_000;
 const keyOf = (id: string) => "anthropic:claude-haiku-5-5:" + id;
 const mail = (n: number) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, receivedAt: i }));
+const idsOf = (messages: { id: string }[]) => new Set(messages.map((m) => m.id));
 const pick = (memory = EMPTY_MEMORY, inFlight = new Set<string>(), now = NOW, setup = SETUP) =>
-  pickToJudge(mail(3), keyOf, memory, inFlight, setup, now).map((m) => m.id);
+  pickToJudge(mail(3), idsOf(mail(3)), keyOf, memory, inFlight, setup, now).map((m) => m.id);
 
 const yes: Judgement = { kind: "person", ask: "Asks if Saturday works" };
 
 test("only the newest 50 are ever sent, 25 per request", () => {
-  const picked = pickToJudge(mail(80), keyOf, EMPTY_MEMORY, new Set(), SETUP, NOW).map((m) => m.id);
+  const all = idsOf(mail(80));
+  const picked = pickToJudge(mail(80), all, keyOf, EMPTY_MEMORY, new Set(), SETUP, NOW).map((m) => m.id);
   assert.equal(MAX_JUDGED, 50);
   assert.deepEqual([picked.length, picked[0], picked.at(-1)], [50, "m79", "m30"]);
   const judged = withAnswer(EMPTY_MEMORY, picked.map(keyOf), picked.map(() => yes));
-  assert.deepEqual(pickToJudge(mail(80), keyOf, judged, new Set(), SETUP, NOW), [], "older mail doesn't follow on the next opening");
+  assert.deepEqual(pickToJudge(mail(80), all, keyOf, judged, new Set(), SETUP, NOW), [], "older mail doesn't follow on the next opening");
   assert.deepEqual(inBatches(picked).map((batch) => batch.length), [25, 25]);
   assert.deepEqual(inBatches(picked.slice(0, JUDGE_BATCH + 1)).flat(), picked.slice(0, JUDGE_BATCH + 1));
   assert.deepEqual(inBatches([]), []);
+});
+
+test("one account's list doesn't get its own 50", () => {
+  const send = (listed: string[]) => pickToJudge(mail(80), new Set(listed), keyOf, EMPTY_MEMORY, new Set(), SETUP, NOW).map((m) => m.id);
+  assert.deepEqual(send(["m79", "m30", "m29", "m0"]), ["m79", "m30"], "older than the newest 50 of all mail stays here");
+  assert.deepEqual(send(["m29", "m0"]), []);
 });
 
 test("messages already judged, tried, or in flight are not sent again", () => {

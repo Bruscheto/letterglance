@@ -26,8 +26,12 @@ const CODE = [
 /** Also printed on tickets, coupons and doors, so these need a second sign that the user is signing in. */
 const MAYBE_CODE = /\b(confirmation|security|access|activation|temporary)\s+(pass)?(code|pin)\b|\b(your|this) (\w+ ){0,3}(code|pin) (is|expires)\b|确认码|安全码/i;
 const SIGNING_IN = /\b(enter|expires?|valid for|didn['’]t request|did not request|sign(ing)?[- ]in|log(ging)?[- ]in|log[- ]?in page|verify)\b|输入|有效|过期|登录/i;
+/** Unlike access or activation codes, hardly ever a coupon, so these count in list mail too. */
+const CONFIRMATION_CODE = /\b(confirmation|security)\s+(pass)?(code|pin)\b|确认码|安全码/i;
 /** Four to eight digits that aren't a year, or two groups of three. */
 const CODE_DIGITS = /\b(?!(?:19|20)\d\d\b)\d{4,8}\b|\b\d{3}[ -]\d{3}\b/;
+/** Capitals and digits mixed, as in E7K42M or KQZ-4TR. */
+const CODE_MIXED = /\b(?=[A-Z-]*\d)(?=[\d-]*[A-Z])(?:[A-Z\d]{5,8}|[A-Z\d]{3}-[A-Z\d]{3})\b/;
 
 const ACTION = [
   /\b(verify|confirm|activate|validate)\s+(your|this)\s+(\w+\s+)?(e-?mail|account|identity|business|address|registration|phone|status|eligibility|device)\b/i,
@@ -58,8 +62,11 @@ const textOf = (message: CueMessage): string => `${message.subject}\n${message.s
 /** Holds a code, used up or not. Such a message is judged here and never sent to an Assist provider. */
 export function hasCode(message: CueMessage): boolean {
   const text = textOf(message);
-  if (CODE.some((pattern) => pattern.test(text))) return !message.bulk || CODE_DIGITS.test(text);
-  return !message.bulk && MAYBE_CODE.test(text) && SIGNING_IN.test(text);
+  const named = CODE.some((pattern) => pattern.test(text));
+  if (!message.bulk) return named || (MAYBE_CODE.test(text) && SIGNING_IN.test(text));
+  // List mail also writes about codes, so it has to show one.
+  if (named) return CODE_DIGITS.test(text) || CODE_MIXED.test(text);
+  return CONFIRMATION_CODE.test(text) && SIGNING_IN.test(text) && CODE_DIGITS.test(text);
 }
 
 /** Why the message's own words say it needs the user now, or null once the time it gives is over. */

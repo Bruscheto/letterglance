@@ -37,6 +37,20 @@ test("an expired code is still recognized, so it is never sent to a provider", (
   assert.equal(hasCode(mail("Lunch on Friday?", "Does 12:30 work?")), false);
 });
 
+test("codes count in list mail when it shows one", () => {
+  for (const [subject, snippet] of [
+    ["Your verification code", "Your code is 482913."],
+    ["Fieldnote: E7K42M is your verification code", "Enter it to verify your email."],
+    ["Your sign-in code", "KQZ-4TR"],
+    ["482913 is your confirmation code", "Enter this code to confirm your school. It expires in 10 minutes."],
+  ]) assert.equal(cue(subject, snippet, MINUTE, true), "code", subject);
+  for (const [subject, snippet] of [
+    ["How verification codes get stolen", "This week in security"],
+    ["Your access code SAVE20 expires tonight", "20% off everything"],
+    ["Your confirmation code is HX7Q2L", "Log in to manage your booking"],
+  ]) assert.equal(cue(subject, snippet, MINUTE, true), null, subject);
+});
+
 test("other kinds of codes don't count", () => {
   for (const [subject, snippet] of [
     ["Your booking", "Your confirmation code is HX7Q2L. See you at the gate."],
@@ -45,7 +59,6 @@ test("other kinds of codes don't count", () => {
     ["New building access", "The front door code changes next week"],
     ["Pin your favourites", "Pin 2026 goals to the top of your board"],
   ]) assert.equal(cue(subject, snippet), null, subject);
-  assert.equal(cue("How verification codes get stolen", "This week in security", MINUTE, true), null, "a newsletter about codes");
 });
 
 test("something to confirm counts until its link runs out, but not in list mail", () => {

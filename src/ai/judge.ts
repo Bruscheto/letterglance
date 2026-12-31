@@ -69,14 +69,15 @@ interface Candidate {
 }
 
 /**
- * The messages to send now: of the newest MAX_JUDGED, those not judged, tried or in flight yet. Nothing while paused.
+ * The messages to send now: of the newest MAX_JUDGED across all accounts, those listed and not judged, tried or in
+ * flight yet. Counting per listed account instead would send that many again for each one. Nothing while paused.
  */
-export function pickToJudge<T extends Candidate>(messages: T[], keyOf: (id: string) => string, memory: JudgeMemory,
+export function pickToJudge<T extends Candidate>(unread: T[], listed: ReadonlySet<string>, keyOf: (id: string) => string, memory: JudgeMemory,
   inFlight: ReadonlySet<string>, setup: string, now: number): T[] {
   if (isPaused(memory, setup, now)) return [];
-  return [...messages].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, MAX_JUDGED).filter((m) => {
+  return [...unread].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, MAX_JUDGED).filter((m) => {
     const key = keyOf(m.id);
-    return !memory.judged[key] && !memory.tried.includes(key) && !inFlight.has(key);
+    return listed.has(m.id) && !memory.judged[key] && !memory.tried.includes(key) && !inFlight.has(key);
   });
 }
 

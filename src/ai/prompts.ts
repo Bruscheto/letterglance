@@ -182,12 +182,12 @@ const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 const emailBlock = (message: AssistMessage): string =>
   `<email>\nFrom: ${message.from}\nSubject: ${message.subject}\n\n${message.body}\n</email>`;
 
-/** Without angle brackets, one email can't close its own block and speak for the next. */
-const unbracketed = (text: string): string => text.replace(/[<>]/g, " ");
+/** Without angle brackets or line breaks, one email can't close its own block or add facts of its own. */
+const oneLine = (text: string): string => text.replace(/[<>\r\n]/g, " ");
 
 const judgeBlock = (messages: JudgeInput[]): string => messages.map((m, i) => [
-  `<email n="${i + 1}">`, `From: ${unbracketed(m.from)}`, `Arrived: ${m.arrived}`, `Facts: ${m.facts.join("; ")}`,
-  `Subject: ${unbracketed(m.subject)}`, `Preview: ${unbracketed(m.preview)}`, "</email>",
+  `<email n="${i + 1}">`, `From: ${oneLine(m.from)}`, `Arrived: ${m.arrived}`, `Facts: ${m.facts.join("; ")}`,
+  `Subject: ${oneLine(m.subject)}`, `Preview: ${oneLine(m.preview)}`, "</email>",
 ].join("\n")).join("\n");
 
 const DAY_MS = 86_400_000;
