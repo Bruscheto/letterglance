@@ -7,7 +7,7 @@ import { LocalizedError, ReplyCancelledError } from "../shared/errors.ts";
 import type { I18n } from "../i18n/index.ts";
 import { OUTBOX_WAKE, REPLY_FAILED, REPLY_SENT, addPending, listPending, takePending } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
-import { addSnooze, removeSnooze, writeBodies } from "../shared/store.ts";
+import { addSnooze, connectedAccounts, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { withSignature } from "../shared/signature.ts";
@@ -174,7 +174,14 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
       const kept = Object.entries(savedBodies.current).filter(([key]) => listed.has(key));
       savedBodies.current = { ...Object.fromEntries(kept), [id]: body };
       setBodies(savedBodies.current);
-      writeBodies(savedBodies.current).catch((error: unknown) => console.warn("Letterglance could not keep a message body", error));
+      writeConnectedBodies().catch((error: unknown) => console.warn("Letterglance could not keep a message body", error));
+    }
+
+    /** Another open popup page may have removed an account while this one waited for a body. */
+    async function writeConnectedBodies() {
+      const prefixes = (await connectedAccounts()).map((a) => knownKey(a.id, ""));
+      const kept = Object.entries(savedBodies.current).filter(([key]) => prefixes.some((prefix) => key.startsWith(prefix)));
+      await writeBodies(Object.fromEntries(kept));
     }
 
     async function forgetAccount(accountId: string) {
