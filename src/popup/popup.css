@@ -386,15 +386,23 @@
   right: 10px;
   min-width: 200px;
   padding: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--surface);
+  /* A shade at the bottom edge while more items wait below; the first layer scrolls with the items and covers it at the end. */
+  background:
+    linear-gradient(var(--surface), var(--surface)) bottom / 100% 16px no-repeat local,
+    linear-gradient(transparent, color-mix(in oklab, var(--ink) 14%, transparent)) bottom / 100% 16px no-repeat,
+    var(--surface);
   box-shadow: var(--shadow);
 }
 .menu button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: transparent; text-align: left; }
 .menu button:hover, .menu button:focus-visible { background: var(--hover); outline: none; }
 .menu-detail { color: var(--ink-3); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .menu.menu-up { top: auto; bottom: 36px; }
+/* A row is taller than its buttons, which sit at its top: clear the whole row, not the button's height. */
+.row > .menu.menu-up { bottom: calc(100% + 2px); }
 .menu-anchor { position: relative; }
 .menu-sep { display: block; height: 1px; margin: 4px 6px; background: var(--line); }
 .menu-form { display: grid; gap: 8px; padding: 6px; }

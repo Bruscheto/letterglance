@@ -122,6 +122,32 @@ test("concurrent body reads share a request and removal invalidates late respons
   await hook.close();
 });
 
+test("a body that arrives after another popup page removed its account is not kept", async () => {
+  const response = Promise.withResolvers<Response>();
+  globalThis.fetch = async () => (await response.promise).clone();
+  const other = { ...account, id: "other@example.invalid", email: "other@example.invalid" };
+  const kept = { [knownKey(other.id, "1")]: { paragraphs: ["Kept"], attachments: [] } };
+  const inboxes = { [account.id]: snapshot, [other.id]: { ...snapshot, email: other.email, messages: [{ ...message, accountId: other.id }] } };
+  Object.assign(session, { "lg:accounts": [account, other], ["grant:" + other.id]: { token: "test", expires: Date.now() + 3600000 } });
+  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, kept, ENGLISH));
+  await act(async () => {
+    const late = hook.value.actions.loadBody({ ...message, id: knownKey(account.id, message.id) });
+    Object.assign(session, { "lg:accounts": [other], "lg:bodies": { version: 3, bodies: kept } });
+    response.resolve(Response.json({ payload: { mimeType: "text/plain", body: { data: "SGVsbG8" } } }));
+    await late;
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+  assert.deepEqual(session["lg:bodies"], { version: 3, bodies: kept });
+  // Mail of an account that is still connected is kept as before.
+  await act(async () => {
+    await hook.value.actions.loadBody({ ...message, id: knownKey(other.id, "2") });
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+  assert.deepEqual(Object.keys((session["lg:bodies"] as { bodies: object }).bodies), [knownKey(other.id, "1"), knownKey(other.id, "2")]);
+  await hook.close();
+  for (const key of ["lg:accounts", "lg:bodies", "grant:" + other.id]) delete session[key];
+});
+
 test("star and undo use the chosen account and send the bare ID to Gmail", async () => {
   const other = { ...message, accountId: "me@gmail.com" };
   const inboxes = { primary: { ...snapshot, messages: [other] }, [account.id]: snapshot };

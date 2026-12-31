@@ -8,6 +8,8 @@ import type { AccountColor } from "../shared/types.ts";
 import { useI18n } from "../i18n/react.tsx";
 
 const MENU_EDGE_PX = 4;
+/** The most space the stylesheet leaves between an upward menu and its anchor. */
+const MENU_GAP_PX = 8;
 
 export function SelectField(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
@@ -62,18 +64,31 @@ export function Menu({ label, onClose, up = false, children }: MenuProps) {
   const close = useRef(onClose);
   close.current = onClose;
   const [flipped, setFlipped] = useState(up);
+  const [maxHeight, setMaxHeight] = useState<number>();
 
-  // Open upward when the menu would run past the bottom of the scrolling area.
+  // A menu that would run past the bottom of the scrolling area opens on the side with more room. If it doesn't fit
+  // there either (large popup sizes), it scrolls inside that room, so it never covers its own button.
   useLayoutEffect(() => {
     const menu = ref.current;
     const bounds = menu?.closest(".scroll, .peek, .settings-scroll")?.getBoundingClientRect();
-    if (menu && bounds && menu.getBoundingClientRect().bottom > bounds.bottom - MENU_EDGE_PX) setFlipped(true);
+    const anchor = menu?.offsetParent?.getBoundingClientRect();
+    if (!menu || !bounds || !anchor) return;
+    const { top, bottom, height } = menu.getBoundingClientRect();
+    if (bottom <= bounds.bottom - MENU_EDGE_PX) return;
+    const zoom = height / menu.offsetHeight;
+    const below = bounds.bottom - MENU_EDGE_PX - top;
+    const above = anchor.top - MENU_GAP_PX * zoom - bounds.top - MENU_EDGE_PX;
+    const room = Math.max(above, below);
+    setFlipped(above > below);
+    if (room < height) setMaxHeight(room / zoom);
   }, []);
 
   // Focus once on open; read onClose through a ref so parent re-renders don't steal focus back.
   useEffect(() => {
     const menu = ref.current;
-    (menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? menu?.querySelector("button"))?.focus();
+    const first = menu?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]') ?? menu?.querySelector("button");
+    // React runs this effect before a flip is on the page, and focusing then would scroll the list to the old place.
+    queueMicrotask(() => first?.focus());
     function onPointer(event: PointerEvent) {
       if (!ref.current?.contains(event.target as Node)) close.current();
     }
@@ -91,7 +106,7 @@ export function Menu({ label, onClose, up = false, children }: MenuProps) {
   }, []);
 
   return (
-    <div className={"menu" + (flipped ? " menu-up" : "")} role="menu" aria-label={label} ref={ref}>
+    <div className={"menu" + (flipped ? " menu-up" : "")} role="menu" aria-label={label} style={{ maxHeight }} ref={ref}>
       {children}
     </div>
   );

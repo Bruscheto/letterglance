@@ -35,13 +35,28 @@ function fixture() {
   return { session, local: { "lg:accounts": accounts, "lg:settings": { interfaceLanguage: "en" } } };
 }
 
+const WAIT_MS = 8000;
+
+/** Polls an async condition in the page. page.waitForFunction doesn't await one: it takes the promise as a yes. */
+async function waitUntil(page, condition, arg) {
+  const deadline = Date.now() + WAIT_MS;
+  while (!(await page.evaluate(condition, arg))) {
+    assert.ok(Date.now() < deadline, "Timed out waiting for " + condition);
+    await page.waitForTimeout(50);
+  }
+}
+
+async function load(worker, { local, session }) {
+  await worker.evaluate(async (data) => {
+    await chrome.storage.session.set(data.session);
+    await chrome.storage.local.set(data.local);
+  }, { local, session });
+}
+
 test("popup startup, account isolation and menu interactions", async (t) => {
   const { context, worker } = await launchExtension(t, { offline: true });
   const url = new URL("/index.html", worker.url()).href;
-  await worker.evaluate(async ({ local, session }) => {
-    await chrome.storage.session.set(session);
-    await chrome.storage.local.set(local);
-  }, fixture());
+  await load(worker, fixture());
   await context.addInitScript(() => {
     const observer = new MutationObserver(() => {
       if (!document.querySelector("#root .lg")) return;
@@ -60,7 +75,7 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     return { page, ms };
   };
   const first = await open();
-  await first.page.waitForFunction(async () => Boolean((await chrome.storage.session.get("lg:paint"))["lg:paint"]));
+  await waitUntil(first.page, async () => Boolean((await chrome.storage.session.get("lg:paint"))["lg:paint"]));
   await first.page.close();
   const samples = [];
   for (let i = 0; i < 5; i++) {
@@ -117,7 +132,7 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   await popup.locator(".account-more button").last().click();
   await popup.locator(".menu-danger").click();
   await popup.locator(".confirm .danger-btn").click();
-  await page.waitForFunction(async (id) => {
+  await waitUntil(page, async (id) => {
     const data = await chrome.storage.session.get(null);
     return !data["lg:inbox:" + id] && !data["lg:spam:" + id] && data["lg:starred"].messages.length === 1 &&
       Object.keys(data["lg:bodies"].bodies).length === 5;
@@ -125,4 +140,44 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   const retained = await page.evaluate(async () => (await chrome.storage.session.get("lg:bodies"))["lg:bodies"].bodies);
   assert.deepEqual(Object.keys(retained).sort(), [1, 2, 3, 4, 5].map((id) => knownKey(accounts[0].id, String(id))));
   assert.deepEqual(errors, []);
+});
+
+test("the snooze menu stays in the list and clear of its button", async (t) => {
+  const { context, worker } = await launchExtension(t, { offline: true });
+  const data = fixture();
+  await load(worker, data);
+  const page = await context.newPage();
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const button = page.locator("#root .row").nth(4).locator(".row-actions > [aria-expanded]");
+  await button.waitFor({ state: "attached" });
+  const directions = new Set();
+  for (const interfaceLanguage of ["en", "zh-Hans"]) {
+    for (const [size, zoom] of [["small", 1], ["xlarge", 1.35]]) {
+      const settings = { ...data.local["lg:settings"], interfaceLanguage, size };
+      await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), settings);
+      await page.locator(`#root .lg[style*="zoom: ${zoom};"]`).waitFor();
+      await page.locator(`#root .lg:lang(${interfaceLanguage})`).waitFor();
+      // From the top of the list to its last visible pixels, including where the largest size has no room on either side.
+      for (const place of [0, 0.25, 0.5, 0.75, 1]) {
+        const at = `${interfaceLanguage}, ${size}, ${place} of the way down`;
+        const spots = await button.evaluate(async (element, share) => {
+          const row = element.closest(".row");
+          const list = row.closest(".scroll");
+          const rect = (target) => target.getBoundingClientRect().toJSON();
+          const space = rect(list).height - rect(element).height;
+          list.scrollTop += (rect(element).top - rect(list).top - space * share) / (rect(row).height / row.offsetHeight);
+          element.click();
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const menu = row.querySelector(".menu");
+          return { button: rect(element), menu: rect(menu), list: rect(list), up: menu.classList.contains("menu-up") };
+        }, place);
+        directions.add(spots.up);
+        assert.ok(spots.menu.top >= spots.list.top && spots.menu.bottom <= spots.list.bottom, "outside the list: " + at);
+        assert.ok(spots.menu.bottom <= spots.button.top || spots.menu.top >= spots.button.bottom, "over its button: " + at);
+        await page.mouse.click(spots.button.x + spots.button.width / 2, spots.button.y + spots.button.height / 2);
+        await page.locator("#root .menu").waitFor({ state: "detached" });
+      }
+    }
+  }
+  assert.deepEqual([...directions].sort(), [false, true], "both directions were tried");
 });
