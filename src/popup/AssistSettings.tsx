@@ -146,15 +146,15 @@ function SavedCard({ assist, view, language, onLanguage }: SavedCardProps) {
         <span className="setting-detail">{t("assist.keyEnding", { hint: view.keyHint })}</span>
       </div>
       {assist.keyRejected && <p className="setting-detail">{t("assist.keyRejectedDetail", { provider })}</p>}
+      {!assist.needsConsent && (
+        <SwitchRow className="assist-judge" label={t("assist.judge")} info={t("assist.judgeShort")} checked={assist.judgeOn}
+          onChange={(on) => (on ? setSheet("judge") : assist.setJudge(false))} />
+      )}
       <FieldLabel label={t("assist.summaryLanguage")} info={t("assist.summaryLanguageDetail")} />
       <SelectField aria-label={t("assist.summaryLanguage")} value={language}
         onChange={(e) => onLanguage(e.target.value as SummaryLanguage)}>
         {SUMMARY_LANGUAGES.map((id) => <option key={id} value={id}>{t(`summaryLanguage.${id}`)}</option>)}
       </SelectField>
-      {!assist.needsConsent && (
-        <SwitchRow className="assist-judge" label={t("assist.judge")} info={t("assist.judgeShort")} checked={assist.judgeOn}
-          onChange={(on) => (on ? setSheet("judge") : assist.setJudge(false))} />
-      )}
       {assist.needsConsent && (
         <button type="button" className="primary-btn wide" onClick={() => setSheet("consent")}>{t("assist.agree")}</button>
       )}

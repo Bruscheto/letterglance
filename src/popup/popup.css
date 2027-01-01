@@ -681,7 +681,9 @@
 .about-caret { color: var(--ink-3); }
 .assist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 2px 0; }
 .assist-head .setting-label { font-size: var(--text-md); font-weight: var(--weight-strong); }
-.assist-foot { display: flex; align-items: center; justify-content: space-between; margin: 0 -4px; }
+.assist-foot { position: relative; display: flex; align-items: center; justify-content: space-between; margin: 4px -4px 0; padding-top: 8px; }
+/* The same edges as the fields above: the row itself reaches 4px further for its text buttons. */
+.assist-foot::before { content: ""; position: absolute; top: 0; right: 4px; left: 4px; height: 1px; background: var(--settings-divider); }
 .assist-access-help { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
 .assist-error { color: var(--ink); }
 
