@@ -41,6 +41,8 @@ They miss a good part of what matters, such as a changed class time or a bill wi
 
 **Let Assist judge what needs me** (under **Settings → Assist**, off by default, with its own consent) reads the preview of new unread mail while the popup is open. The model only sorts each message into a kind: a person writing to you, something to do, a change of plans, a result you were waiting for, a problem with an account or payment, a confirmation, or anything else. [Code](src/shared/glance.ts) decides that the first five need you. It can add any message, and drop one put forward only by Gmail’s importance mark, or an announcement from an office you once wrote to (Gmail filed it outside Primary, and it isn’t a reply). It can’t drop codes, things to confirm, replies or other mail from people you know. The badge and notifications always use the local rules.
 
+When a message holds a sign-in code, its row offers **Copy** with the code, so you don’t have to open it. The code is [found locally](src/shared/cues.ts). If the preview doesn’t show it, Letterglance reads that message’s text while the popup is open. When more than one number could be the code, it offers none.
+
 Use a message’s **…** menu to choose **Always show** or **Doesn’t need me**. Letterglance records the choice in Gmail using hidden labels. Remove a choice under the account in Settings. The default **Needs you** badge counts qualifying messages you haven’t seen in the popup yet.
 
 ### Notifications

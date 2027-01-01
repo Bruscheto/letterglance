@@ -26,7 +26,7 @@ const MESSAGES: SampleMessage[] = [
     id: "m0", automated: true, accountId: "personal", ago: 6 * MIN, unsubscribe: "https://fieldnote.app/email-preferences",
     from: { name: "Fieldnote Accounts", email: "no-reply@fieldnote.app" },
     subject: "Verify your email",
-    snippet: "Welcome to Fieldnote! To finish setting up your account, verify your email address.",
+    snippet: "Welcome to Fieldnote! To finish setting up your account, verify your email address or enter the verification code: 915492",
     body: [
       "Hi Alex,",
       "Welcome to Fieldnote! To finish setting up your account, please verify your email address by clicking the link below.",

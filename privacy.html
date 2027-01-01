@@ -31,7 +31,7 @@
 <main>
   <p class="brand"><img src="icon.svg" alt="" width="20" height="20"> <a href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">Letterglance</a></p>
   <h1>Privacy policy</h1>
-  <p class="updated">Last updated December 31, 2026</p>
+  <p class="updated">Last updated January 1, 2027</p>
 
   <p>Letterglance is a Chrome extension that shows unread mail from the Gmail accounts you connect, so you can read and clear it from the toolbar. This policy explains what it reads, where that data stays, and how to remove it.</p>
 
@@ -41,6 +41,7 @@
     <li>The account's email address and its number of unread messages in the inbox.</li>
     <li>The sender, recipients, subject, preview, arrival time and labels of unread messages. The inbox starts with up to 50 of the newest unread messages per account and loads older messages as you scroll.</li>
     <li>When you open a message, Letterglance loads its text and attachment names and sizes. It can also load the messages on either side so you can move between them quickly.</li>
+    <li>When an unread message that needs you holds a sign-in code that still works, but its subject and preview don't show the code, Letterglance loads that message's text while the popup is open, without you opening it, to offer a Copy button. This happens in your browser, without AI, and the message stays unread.</li>
     <li>Unread mail in your spam folder, when the spam check described below is on: the sender, recipients, subject, preview, arrival time and the headers that show whether Gmail could confirm the sender.</li>
     <li>Your starred messages, when you open the Starred list, and messages matching a search, when you search.</li>
     <li>Your send-as addresses and Gmail signature, to recognize mail you sent and to add your signature to replies.</li>
@@ -78,7 +79,7 @@
     <li><strong>In your browser's extension storage:</strong> the addresses, names and colors of connected accounts, your settings, and the arrival time of the newest message in each account, so mail that arrives while Chrome is closed still notifies. For the spam check, the arrival time of the newest spam checked in each account and when it last notified you, so it does not repeat itself. For each snoozed message, only its id, its conversation id, its account and when it should come back, so a snooze outlasts a browser restart. Never a sender, subject or any other message content.</li>
     <li><strong>In the popup's own storage:</strong> only the popup's size and background color, so it opens at the right size.</li>
     <li><strong>If you turn Assist on:</strong> your provider, model and API key are also kept in the extension storage on this device. The key is stored encrypted, with an encryption key that cannot be exported from this extension. That keeps it out of plain view in your browser's files and backups, but it cannot protect against malicious software that can read your whole browser profile, so we recommend a key made just for Letterglance with a spending limit. Nothing is synced to other devices, and <strong>Remove key and turn off</strong> deletes it.</li>
-    <li><strong>In memory only, cleared when the browser closes:</strong> the sender, subject and preview of unread and starred messages, the sender and subject of matches in spam and the ids of spam already checked, the text and attachment details of opened and prefetched messages, the last inbox view, your Gmail signature, the ids of messages Letterglance has already told you about, which senders you have written to or starred, the IDs, recipient name, signature length and send time for a pending reply, what Assist judged about new mail and its one-line explanations, and Google sign-in tokens.</li>
+    <li><strong>In memory only, cleared when the browser closes:</strong> the sender, subject and preview of unread and starred messages, the sender and subject of matches in spam and the ids of spam already checked, the text and attachment details of opened and prefetched messages and of messages read to find a sign-in code, the last inbox view, your Gmail signature, the ids of messages Letterglance has already told you about, which senders you have written to or starred, the IDs, recipient name, signature length and send time for a pending reply, what Assist judged about new mail and its one-line explanations, and Google sign-in tokens.</li>
     <li><strong>While the popup is open:</strong> recent search results, Assist summaries and suggested replies.</li>
   </ul>
 
