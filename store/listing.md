@@ -7,7 +7,7 @@ Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification 
 
 Use the existing item `eoobaofkejchldbiglegniejoolabdjp`. Upload `letterglance-0.4.0.zip` under **Package**. Replace both long descriptions below and update the single purpose and permission explanations under **Privacy practices**. The previous listing describes explanations for up to five messages. That switch does not enable the new feature. The new switch requires separate consent.
 
-Keep the name, localized summaries, category, images, [homepage](https://letterglance.diegozhou.com/), [support link](https://github.com/Bruscheto/letterglance/issues) and [privacy policy URL](https://letterglance.diegozhou.com/privacy.html). Confirm the live policy includes the corrected description of sender history before submission. No new Chrome permissions or Gmail scopes were added. Chrome 120 is now the minimum. Keep the current distribution settings. The testing setup below is for a new test deployment only.
+Replace the icon, all five screenshots and both promo tiles with the files listed under “Images” below. Keep the name, localized summaries, category, [homepage](https://letterglance.diegozhou.com/), [support link](https://github.com/Bruscheto/letterglance/issues) and [privacy policy URL](https://letterglance.diegozhou.com/privacy.html). Confirm the live policy includes the corrected description of sender history before submission. No new Chrome permissions or Gmail scopes were added. Chrome 120 is now the minimum. Keep the current distribution settings. The testing setup below is for a new test deployment only.
 
 See Google's guides to [updating an item](https://developer.chrome.com/docs/webstore/update), [localized listings](https://developer.chrome.com/docs/webstore/cws-dashboard-listing), [privacy practices](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) and [reviewer instructions](https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions).
 
@@ -176,8 +176,8 @@ address redirects there).
 | Asset | Size | Notes |
 | --- | --- | --- |
 | Icon | 128×128 | `public/icons/icon-128.png`: the mark in the 96×96 safe area with 16px transparent padding (source `store/icon-128.svg`) |
-| Screenshots (1–5) | 1280×800 | `store/screenshots/1-glance.png` to `5-settings.png`, a caption on the left and the popup on the right |
-| Small promo tile | 440×280 | `store/promo/small-440x280.png`: icon, name and "Does anything need you?", with the inbox popup on the right (24-bit PNG, no alpha) |
+| Screenshots (1–5) | 1280×800 | `store/screenshots/1-glance.png` to `5-accounts.png`, a caption on the left and the popup on the right |
+| Small promo tile | 440×280 | `store/promo/small-440x280.png`: the folded paper plane and the name on the sky (24-bit PNG, no alpha) |
 | Marquee promo tile | 1400×560 | `store/promo/marquee-1400x560.png`: the 1-glance headline with the inbox popup (24-bit PNG, no alpha) |
 
 ## Privacy practices tab

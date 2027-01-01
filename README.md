@@ -4,7 +4,7 @@ Letterglance is a Chrome toolbar popup for Gmail. It puts unread mail from your 
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp) · [Try the demo](https://letterglance.diegozhou.com/) · [Privacy policy](https://letterglance.diegozhou.com/privacy.html) · [MIT License](LICENSE)
 
-![The Letterglance popup with sample mail: "4 need you." above unread messages from three Gmail accounts](store/screenshots/1-glance.png)
+![The Letterglance popup with sample mail: "5 need attention" above unread messages from three Gmail accounts](store/screenshots/1-glance.png)
 
 ## Using the popup
 
