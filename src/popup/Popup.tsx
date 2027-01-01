@@ -14,6 +14,7 @@ import { useInboxShortcuts } from "./useInboxShortcuts.ts";
 import { useArrivalChime } from "./useArrivalChime.ts";
 import { gmailUrl, sizeStyle } from "../shared/model.ts";
 import { useAssist } from "../ai/useAssist.ts";
+import type { AssistStart } from "../ai/session.ts";
 import type { MailSource, Theme } from "../shared/types.ts";
 import { I18nProvider, useI18nFor } from "../i18n/react.tsx";
 
@@ -34,11 +35,13 @@ const SIGNED_OUT = new Set(["onboarding", "connecting", "unconfigured"]);
 
 interface PopupProps {
   mail: MailSource;
+  /** What Assist had saved when the popup opened; the prototype starts without. */
+  assistStart?: AssistStart;
   onFold?: (total: number, remaining: number) => void;
   onExternal?: () => void;
 }
 
-export function Popup({ mail, onFold, onExternal }: PopupProps) {
+export function Popup({ mail, assistStart, onFold, onExternal }: PopupProps) {
   const [preview, setPreview] = useState<{total: number; remaining: number} | null>(null);
   const { status, accounts, settings, capabilities, actions, toast } = mail;
   const theme = useResolvedTheme(settings.theme);
@@ -46,7 +49,7 @@ export function Popup({ mail, onFold, onExternal }: PopupProps) {
   useArrivalChime(mail);
   const now = useNow();
   const assist = useAssist(mail.source,
-    { language: settings.summaryLanguage, detail: settings.summaryDetail, instructions: settings.assistInstructions }, i18n);
+    { language: settings.summaryLanguage, detail: settings.summaryDetail, instructions: settings.assistInstructions }, i18n, assistStart);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const nav = useInboxNavigation(mail, { now, judgement: assist.judgement });

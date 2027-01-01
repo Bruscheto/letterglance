@@ -4,6 +4,7 @@ import {
   CONSENT_VERSION, MAX_BODY_CHARS, MAX_REPLIES, checkJudgements, checkQuery, checkReplies, checkSummary,
   instructionsTag, judgeInput, judgeSystem, makeAssistant, prepareMessage, repliesSystem, stripQuoted, summarySystem,
 } from "../../src/ai/prompts.ts";
+import { directCompletion } from "../../src/ai/direct.ts";
 import { fromStored, keyHint, parseStored, toStored } from "../../src/ai/store.ts";
 import { generateVaultKey, open, seal } from "../../src/ai/vault.ts";
 import { AssistError } from "../../src/ai/types.ts";
@@ -214,4 +215,35 @@ test("the instructions tag tells versions apart", () => {
   assert.equal(instructionsTag("a"), instructionsTag("a"));
   assert.notEqual(instructionsTag("a"), instructionsTag("b"));
   assert.notEqual(instructionsTag(""), instructionsTag(" "));
+});
+
+test("the worker's request reads both providers' streams and names their failures", async (t) => {
+  const request: CompletionRequest = { task: "judge", system: "s", user: "u", schema: {} };
+  const stream = (...events: object[]) => new Response(events.map((e) => `event: x\ndata: ${JSON.stringify(e)}\n\n`).join(""));
+  const ask = async (provider: "openai" | "anthropic", answer: Response) => {
+    const sent = t.mock.method(globalThis, "fetch", async () => answer);
+    let allowed = 1;
+    try {
+      return await directCompletion({ provider, model: "m", apiKey: "k" }, () => allowed-- > 0)(request);
+    } catch (error) {
+      return (error as AssistError).kind;
+    } finally {
+      assert.equal(sent.mock.callCount(), 1);
+      sent.mock.restore();
+    }
+  };
+  const openai = (part: object) => ({ type: "response.completed", response: { output: [{ type: "reasoning" }, { type: "message", content: [part] }] } });
+  assert.deepEqual(await ask("openai", stream({ type: "response.created" }, openai({ type: "output_text", text: '{"a":1}' }))), { a: 1 });
+  assert.equal(await ask("openai", stream(openai({ type: "refusal", refusal: "no" }))), "refused");
+  assert.equal(await ask("openai", stream({ type: "response.incomplete" })), "invalid");
+  assert.equal(await ask("openai", stream({ type: "response.failed" })), "busy");
+  const text = (part: string) => ({ type: "content_block_delta", delta: { type: "text_delta", text: part } });
+  const end = (reason: string) => [{ type: "message_delta", delta: { stop_reason: reason } }, { type: "message_stop" }];
+  assert.deepEqual(await ask("anthropic", stream(text('{"a"'), text(":1}"), ...end("end_turn"))), { a: 1 });
+  assert.equal(await ask("anthropic", stream(...end("refusal"))), "refused");
+  assert.equal(await ask("anthropic", stream(text('{"a"'), ...end("max_tokens"))), "invalid");
+  assert.equal(await ask("anthropic", stream(text('{"a"'), { type: "error" })), "busy");
+  for (const [status, kind] of [[401, "auth"], [404, "model"], [400, "request"], [429, "busy"]] as const) {
+    assert.equal(await ask("openai", Response.json({ error: { message: "why" } }, { status })), kind);
+  }
 });

@@ -1,21 +1,24 @@
 /**
  * Assist state for the popup: setup and consent, the actions, an in-memory cache and footer notices.
  * Results and message text live only in this hook's memory and go when the popup closes, except what Assist judged
- * about new mail, which stays in session memory (never on disk) so reopening the popup sends nothing again.
+ * about new mail. The background worker asks for that and keeps it in session memory (never on disk), so reopening
+ * the popup, even before the answer came, sends nothing again.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EMPTY_MEMORY, eligibleForJudging, inBatches, isPaused, newestForPopup, parseMemory, pickToJudge, withAnswer, withFailure } from "./judge.ts";
-import type { Candidate, JudgeMemory } from "./judge.ts";
+import { EMPTY_MEMORY, eligibleForJudging, inBatches, isPaused, newestForPopup, pickToJudge, withAnswer } from "./judge.ts";
+import type { Candidate } from "./judge.ts";
 import { CONSENT_VERSION, PROVIDER_HOSTS, PROVIDER_NAMES, instructionsTag, judgeInput, makeAssistant, prepareMessage } from "./prompts.ts";
-import { clearAssist, keyHint, readAssist, saveAssist } from "./store.ts";
+import { NO_ASSIST, hostAllowed, isEnabled, readMemory, setupIdOf, subscribeMemory } from "./session.ts";
+import type { AssistStart } from "./session.ts";
+import { clearAssist, keyHint, saveAssist } from "./store.ts";
 import { AssistError } from "./types.ts";
 import type { AssistConfig, AssistErrorKind, AssistPrefs, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
+import { requestForgetJudged, requestJudging } from "../extension/messages.ts";
 import type { Judgement } from "../shared/glance.ts";
 import type { GlanceContext, MailSource, Message, Paragraph } from "../shared/types.ts";
 import type { I18n, MessageKey, Translate } from "../i18n/index.ts";
 
 const NOTICE_MS = 4000;
-const JUDGED_KEY = "lg:judged";
 const KEY_CHECK_TEXT = "unread mail";
 
 export interface AssistNotice {
@@ -109,77 +112,41 @@ async function loadCompletion(source: MailSource["source"], config: Pick<AssistC
 
 const hostName = (provider: AssistProvider): string => new URL(PROVIDER_HOSTS[provider].replace("/*", "/")).host;
 
-const hostAllowed = (provider: AssistProvider): Promise<boolean> =>
-  chrome.permissions.contains({ origins: [PROVIDER_HOSTS[provider]] });
-
 const dropHost = (provider: AssistProvider): Promise<boolean> =>
   chrome.permissions.remove({ origins: [PROVIDER_HOSTS[provider]] });
 
 const mockAccessGranted = async () => true;
 
-export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t }: I18n): Assist {
+export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t }: I18n, start: AssistStart = NO_ASSIST): Assist {
   const live = source === "gmail";
-  const [config, setConfig] = useState<AssistConfig | null>(null);
-  const [allowed, setAllowed] = useState(!live);
+  const [config, setConfig] = useState(start.config);
+  const [allowed, setAllowed] = useState(!live || start.allowed);
   const [keyRejected, setKeyRejected] = useState(false);
   const [saving, setSaving] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
   const [notice, setNotice] = useState<AssistNotice | null>(null);
   const [summaries, setSummaries] = useState<Record<string, SummaryEntry>>({});
-  const [memory, setMemory] = useState<JudgeMemory>(EMPTY_MEMORY);
+  const [memory, setMemory] = useState(start.memory);
   const [judging, setJudging] = useState(0);
-  /** Judgements from earlier openings are read before anything is sent, so they are never sent again. */
-  const [memoryLoaded, setMemoryLoaded] = useState(!live);
   /** Requests on their way, so a render while one runs can't send the same messages again. */
   const inFlight = useRef(new Set<string>());
   const newest = useRef<Candidate[]>([]);
   /** Counts how often judgements were cleared, so an answer still on its way then isn't remembered. */
   const cleared = useRef(0);
+  /** The last change to the saved setup, so the worker reads the one shown here. */
+  const saved = useRef<Promise<unknown>>(Promise.resolve());
   const replies = useRef(new Map<string, string[]>());
   const assistant = useRef<{ key: string; value: Assistant } | null>(null);
   const noticeKey = useRef(0);
 
-  useEffect(() => {
-    if (!live) return;
-    let active = true;
-    readAssist()
-      .then(async (stored) => {
-        const permitted = stored ? await hostAllowed(stored.provider) : false;
-        if (!active) return;
-        setConfig(stored);
-        setAllowed(permitted);
-      })
-      .catch((error: unknown) => console.warn("Letterglance could not read Assist settings", error));
-    return () => {
-      active = false;
-    };
-  }, [live]);
-
-  useEffect(() => {
-    if (!live) return;
-    chrome.storage.session.get(JUDGED_KEY)
-      .then((stored) => {
-        const saved = parseMemory(stored[JUDGED_KEY]);
-        setMemory((current) => ({
-          judged: { ...saved.judged, ...current.judged },
-          tried: [...new Set([...saved.tried, ...current.tried])],
-          pause: current.pause ?? saved.pause,
-        }));
-      })
-      .catch((error: unknown) => console.warn("Letterglance could not read Assist judgements", error))
-      .finally(() => setMemoryLoaded(true));
-  }, [live]);
-
-  // Kept in session memory, so reopening the popup neither resends mail nor retries what failed.
-  useEffect(() => {
-    if (!live || !memoryLoaded) return;
-    chrome.storage.session.set({ [JUDGED_KEY]: memory }).catch((error: unknown) => console.warn("Letterglance could not keep Assist judgements", error));
-  }, [live, memoryLoaded, memory]);
+  // Answers show as the worker stores them, including to a request from an earlier opening.
+  useEffect(() => (live ? subscribeMemory(setMemory) : undefined), [live]);
 
   const forgetJudged = () => {
     cleared.current += 1;
     setMemory(EMPTY_MEMORY);
     inFlight.current = new Set();
+    if (live) requestForgetJudged();
   };
 
   // Error and info notices fade; progress stays until its request ends.
@@ -196,7 +163,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
   }, []);
   const clearBusy = (key: number) => setNotice((current) => (current?.key === key ? null : current));
 
-  const enabled = Boolean(config && allowed && config.consentVersion === CONSENT_VERSION);
+  const enabled = isEnabled({ config, allowed });
   // Results depend on the options they were made with, so a changed option asks again instead of reusing them.
   const setupKey = config ? `${config.provider}:${config.model}` : "";
   const tag = instructionsTag(prefs.instructions);
@@ -217,11 +184,11 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
    * Runs one request with a footer progress line; failures become one quiet footer message. With `quietInvalid`,
    * an unusable answer shows nothing: the list just keeps what it had.
    */
-  async function run<T>(task: AssistTask, progress: string, work: (assist: Assistant) => Promise<T>, quietInvalid = false): Promise<T | null> {
+  async function run<T>(task: AssistTask, progress: string, work: () => Promise<T>, quietInvalid = false): Promise<T | null> {
     if (!config || !enabled) return null;
     const busyKey = show(progress, true);
     try {
-      const result = await work(await current());
+      const result = await work();
       clearBusy(busyKey);
       return result;
     } catch (error) {
@@ -303,17 +270,17 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     if (!config || model === config.model) return;
     const next = { ...config, model };
     setConfig(next);
-    if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist model", error));
+    if (live) saved.current = saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist model", error));
   }
 
-  const toQuery = (text: string) => run("query", t("assist.progress.query"), (assist) => assist.toQuery(text, new Date()));
+  const toQuery = (text: string) => run("query", t("assist.progress.query"), async () => (await current()).toQuery(text, new Date()));
 
   function summarize(message: Message, paragraphs: Paragraph[]) {
     const key = summaryKey(message.id);
     if (summaries[key] || !enabled) return;
     const { input, truncated } = prepareMessage(message, paragraphs);
     setSummaries((all) => ({ ...all, [key]: { state: "loading" } }));
-    void run("summary", t("assist.progress.summary"), (assist) => assist.summarize(input, prefs)).then((text) => {
+    void run("summary", t("assist.progress.summary"), async () => (await current()).summarize(input, prefs)).then((text) => {
       setSummaries((all) => {
         const { [key]: _pending, ...rest } = all;
         return text ? { ...rest, [key]: { state: "ready", text } } : rest;
@@ -326,22 +293,21 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     const key = repliesKey(message.id);
     const cached = replies.current.get(key);
     if (cached) return cached;
-    const result = await run("replies", t("assist.progress.replies"), (assist) => assist.suggestReplies(prepareMessage(message, paragraphs).input, prefs.instructions));
+    const result = await run("replies", t("assist.progress.replies"), async () => (await current()).suggestReplies(prepareMessage(message, paragraphs).input, prefs.instructions));
     if (result) replies.current.set(key, result);
     return result;
   }
 
   const judgeOn = enabled && Boolean(config?.judge);
-  /** Which setup a "key not accepted" pause belongs to: a new key, model or consent lifts it. */
-  const setupId = config ? `${config.provider}:${config.model}:${config.consentedAt}` : "";
-  const judgeReady = judgeOn && memoryLoaded && !isPaused(memory, setupId, Date.now());
+  const setupId = setupIdOf(config);
+  const judgeReady = judgeOn && !isPaused(memory, setupId, Date.now());
 
   function setJudge(on: boolean) {
     if (!config || on === Boolean(config.judge)) return;
     const next = { ...config, judge: on };
     setConfig(next);
     if (!on) forgetJudged();
-    if (live) saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist setting", error));
+    if (live) saved.current = saveAssist(next).catch((error: unknown) => console.warn("Letterglance could not save the Assist setting", error));
   }
 
   function judge(listed: Message[], unread: Message[], contexts: Record<string, GlanceContext>) {
@@ -355,34 +321,29 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
     if (!wanted.length) return;
     const { language } = prefs;
     const setup = setupId;
-    const batches = inBatches(wanted).map((batch) => ({
-      keys: batch.map((m) => judgeKey(m.id)),
-      input: batch.map((m) => judgeInput(m, contexts[m.accountId], now)),
-    }));
-    const sending = batches.flatMap((batch) => batch.keys);
-    sending.forEach((key) => sent.add(key));
+    const items = wanted.map((m) => ({ key: judgeKey(m.id), input: judgeInput(m, contexts[m.accountId], now) }));
+    items.forEach(({ key }) => sent.add(key));
     const asked = cleared.current;
-    const remember = (update: (current: JudgeMemory) => JudgeMemory) => {
-      if (cleared.current === asked) setMemory(update);
-    };
     setJudging((count) => count + 1);
-    /** Each batch is remembered as it answers, whatever happens to the others; then the first failure is reported. */
-    const work = async (assist: Assistant) => {
-      const results = await Promise.allSettled(batches.map(async ({ keys, input }) => {
-        try {
-          const judgements = await assist.judge(input, language);
-          remember((current) => withAnswer(current, keys, judgements));
-        } catch (error) {
-          const kind = error instanceof AssistError ? error.kind : "failed";
-          remember((current) => withFailure(current, keys, kind, setup, Date.now()));
-          throw error;
-        }
-      }));
-      const failure = results.find((result) => result.status === "rejected");
-      if (failure) throw failure.reason;
+    const askWorker = async () => {
+      await saved.current;
+      try {
+        await requestJudging({ setup, language, items });
+      } finally {
+        // The worker's answer can get here before the storage event, and the verdict must not change twice.
+        if (cleared.current === asked) setMemory(await readMemory());
+      }
     };
-    void run("judge", t("assist.progress.judge"), work, true).then(() => {
-      sending.forEach((key) => sent.delete(key));
+    /** The prototype has no worker. */
+    const askHere = async () => {
+      const assist = await current();
+      await Promise.all(inBatches(items).map(async (batch) => {
+        const judgements = await assist.judge(batch.map(({ input }) => input), language);
+        if (cleared.current === asked) setMemory((memory) => withAnswer(memory, batch.map(({ key }) => key), judgements));
+      }));
+    };
+    void run("judge", t("assist.progress.judge"), live ? askWorker : askHere, true).then(() => {
+      items.forEach(({ key }) => sent.delete(key));
       setJudging((count) => count - 1);
     });
   }

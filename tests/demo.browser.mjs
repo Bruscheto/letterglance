@@ -102,7 +102,9 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
     // Fresh text, check circle and hover actions share one surface, even during the arrival animation.
     await page.locator(".dock > button").nth(1).click();
     await expectCount(16);
-    const fresh = page.locator(".priority.is-fresh").first();
+    // By place, not by class: the row stops being fresh once it moves from under the pointer, as it can while it expands.
+    const fresh = page.locator(".priority").first();
+    assert.match(await fresh.getAttribute("class"), /is-fresh/);
     const text = fresh.locator(".row-main");
     assert.equal(await text.getAttribute("aria-description"), lang === "zh-Hans" ? "新邮件" : "New message");
     assert.equal(await fresh.locator(".new-tag").count(), 0);

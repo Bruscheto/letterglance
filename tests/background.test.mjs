@@ -44,6 +44,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...g
   env.batched = [];
   env.onLookup = null;
   env.offline = false;
+  env.asked = []; // subjects in each request to the AI provider
+  env.assistant = null; // () => the provider's answer
   env.chimes = 0;
   env.sentDrafts = [];
   env.draftStatus = 200; // what drafts/send answers
@@ -59,6 +61,10 @@ const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: asy
 globalThis.fetch = async (url, options = {}) => {
   env.hosts.add(new URL(url, "chrome-extension://ext/").host);
   if (url.endsWith("account-picker.json")) return ok({ clientId: "web-client" });
+  if (url.startsWith("https://api.openai.com/")) {
+    env.asked.push([...JSON.parse(options.body).input.matchAll(/^Subject: (.*)$/gm)].map(([, subject]) => subject));
+    return env.assistant();
+  }
   if (env.offline) throw new TypeError("Failed to fetch");
   const token = options.headers.Authorization.slice("Bearer ".length);
   if (token === "stale") return { ok: false, status: 401, json: async () => ({}) };
@@ -151,8 +157,10 @@ globalThis.chrome = {
       env.chimes += 1;
       return true;
     },
-    onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener() {} },
+    onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener() {} }, onConnect: { addListener() {} },
+    getPlatformInfo: async () => ({}),
   },
+  permissions: { contains: async () => true },
   storage: {
     session: {
       getKeys: async () => Object.keys(env.session),
@@ -196,6 +204,9 @@ const { addSnooze } = await import("../src/shared/store.ts");
 const { contextFrom, setSenderMark } = await import("../src/gmail/glance.ts");
 const { runOutbox } = await import("../src/extension/outbox.ts");
 const { checkSpam } = await import("../src/extension/spamCheck.ts");
+const { forgetJudged, judgeForPopup } = await import("../src/extension/judging.ts");
+const { toStored } = await import("../src/ai/store.ts");
+const { generateVaultKey } = await import("../src/ai/vault.ts");
 const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
 
 const ACCOUNTS = [
@@ -564,6 +575,72 @@ test("background checks never reach an AI provider, even with Assist set up", as
   await checkMail();
   assert.equal(env.notifications.length, 1);
   assert.deepEqual([...env.hosts].filter((host) => !host.endsWith("googleapis.com") && host !== "ext"), []);
+});
+
+// Node has no IndexedDB; the vault only ever holds this one key.
+const vault = await generateVaultKey();
+const settled = (result) => {
+  const request = { result };
+  queueMicrotask(() => request.onsuccess());
+  return request;
+};
+globalThis.indexedDB = { open: () => settled({ close() {}, transaction: () => ({ objectStore: () => ({ get: () => settled(vault) }) }) }) };
+
+const judging = { setup: "openai:gpt-6-luna:1", language: "en", items: ["a", "b"].map((id) => ({
+  key: "k:" + id, input: { from: "Office", subject: id, preview: "", arrived: "2027-01-01, today", facts: [] },
+})) };
+const ASSIST = await toStored({ provider: "openai", model: "gpt-6-luna", apiKey: "sk-test", consentVersion: 1, consentedAt: 1, judge: true }, vault);
+const sorted = (kinds) => ({ ...ok({}), text: async () => "event: response.completed\ndata: " + JSON.stringify({ type: "response.completed", response: {
+  output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify({ emails: kinds.map((kind, i) => ({ n: i + 1, kind, ask: "" })) }) }] }],
+} }) + "\n\n" });
+const until = async (isDone) => { while (!isDone()) await new Promise((resolve) => setImmediate(resolve)); };
+
+test("an answer that comes after the popup closed is kept, and a popup opened meanwhile waits for it", async () => {
+  reset({ local: { "lg:assist": ASSIST } });
+  const answer = Promise.withResolvers();
+  env.assistant = () => answer.promise;
+  let isOpen = true;
+  const first = judgeForPopup(judging, () => isOpen);
+  await until(() => env.asked.length);
+  isOpen = false;
+  const second = judgeForPopup(judging, () => true);
+  answer.resolve(sorted(["todo", "other"]));
+  await Promise.all([first, second]);
+  await judgeForPopup(judging, () => true);
+  assert.deepEqual(env.asked, [["a", "b"]]);
+  assert.deepEqual(env.session["lg:judged"].judged, { "k:a": { kind: "todo" }, "k:b": { kind: "other" } });
+});
+
+test("nothing is sent once the popup has closed, not even a retry", async () => {
+  reset({ local: { "lg:assist": ASSIST } });
+  let isOpen = true;
+  env.assistant = () => {
+    isOpen = false;
+    return { ok: false, status: 503 };
+  };
+  await assert.rejects(judgeForPopup(judging, () => isOpen));
+  assert.equal(env.asked.length, 1);
+  reset({ local: { "lg:assist": ASSIST } });
+  await assert.rejects(judgeForPopup(judging, () => false));
+  assert.equal(env.asked.length, 0);
+  assert.deepEqual(env.session["lg:judged"].tried, [], "asked again the next time the popup opens");
+});
+
+test("judging sends nothing when it is off or set up differently, and an answer to cleared mail is dropped", async () => {
+  for (const assist of [{ ...ASSIST, judge: undefined }, { ...ASSIST, consentedAt: 2 }, { ...ASSIST, consentVersion: 0 }]) {
+    reset({ local: { "lg:assist": assist } });
+    await judgeForPopup(judging, () => true);
+    assert.equal(env.asked.length, 0);
+  }
+  reset({ local: { "lg:assist": ASSIST } });
+  const answer = Promise.withResolvers();
+  env.assistant = () => answer.promise;
+  const asked = judgeForPopup(judging, () => true);
+  await until(() => env.asked.length);
+  await forgetJudged();
+  answer.resolve(sorted(["todo", "other"]));
+  await asked;
+  assert.deepEqual(env.session["lg:judged"].judged, {});
 });
 
 test("Assist waits for aliases and a complete, current list of excluded senders", async () => {

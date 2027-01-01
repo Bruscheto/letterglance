@@ -7,5 +7,5 @@ export function GmailInbox({ start }: { start: PopupStart }) {
   const mail = useGmailMail(start);
   useDropBootPaint();
   useSaveBootPaint(mail.status, mail.settings.size, mail.settings.theme);
-  return <Popup mail={mail} />;
+  return <Popup mail={mail} assistStart={start.assist} />;
 }

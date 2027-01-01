@@ -12,8 +12,9 @@ New snooze records and alarms use scoped keys. Older alarms still contain a bare
 
 1. [boot.js](../public/boot.js) applies saved dimensions and background color. When available, it shows the previous inbox from session storage until React mounts.
 2. [startup.ts](../src/gmail/startup.ts) reads shared state, bodies, starred mail and seen IDs. Once it knows the accounts, it reads each inbox and its sender cache in parallel.
-3. [useInboxes](../src/gmail/useInboxes.ts) can show snapshots younger than 24 hours. On first open it skips a refresh for snapshots younger than 30 seconds. The initial Gmail page requests ten unread messages per account. Loading older mail increases that account’s limit.
-4. Refresh and pagination share a request token per account in the popup. A superseded response cannot replace a newer page. The background worker queues another check if a check is already running.
+3. [useInboxes](../src/gmail/useInboxes.ts) can show snapshots younger than 24 hours. On first open it skips a refresh for snapshots younger than 45 seconds, one background check and its requests. While a refresh runs, a verdict from mail less than five minutes old stays on screen; the footer says Gmail is being checked. A refresh lists message IDs and only loads messages it has not seen. The initial Gmail page requests ten unread messages per account. Loading older mail increases that account’s limit.
+4. With "Let Assist judge what needs me" on, the popup reads earlier judgements before its first frame and asks only about messages without one. [The worker](../src/extension/judging.ts) sends the request and keeps the answer in session memory, so closing the popup early does not send the same mail again. Nothing, a retry included, is sent once the popup has closed.
+5. Refresh and pagination share a request token per account in the popup. A superseded response cannot replace a newer page. The background worker queues another check if a check is already running.
 
 ## Storage lifetime
 
@@ -32,5 +33,6 @@ Removing an account clears its inbox, body and starred cache entries, signature,
 - [Hook tests](../tests/unit/mailCache.test.ts) control completion order, exercise eviction and check that Gmail receives bare IDs.
 - [Worker tests](../tests/background.test.mjs) cover duplicate IDs, legacy alarms, badge isolation and removal during a check.
 - [Popup test](../tests/popup.browser.mjs) opens both bodies with the same provider ID and checks that removing one account preserves the other account’s cache.
+- [Judging test](../tests/judging.browser.mjs) counts what opening the popup asks Gmail and the AI provider for, including after closing it before the answer.
 
 See [verification commands](../README.md#verify-changes). Keep fixtures synthetic and use a temporary browser profile.
