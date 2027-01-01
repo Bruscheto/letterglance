@@ -132,10 +132,19 @@ const MESSAGES: SampleMessage[] = [
   },
   {
     id: "m10", automated: true, accountId: "personal", ago: 2 * DAY + 3 * HOUR, unsubscribe: "https://greenleaf.farm/newsletter/leave",
+    oneClick: { kind: "post", url: "https://greenleaf.farm/newsletter/leave" }, bulk: true, promotion: true,
     from: { name: "Greenleaf Farm Share", email: "hello@greenleaf.farm" },
     subject: "This week's harvest box",
     snippet: "Delicata squash, chard, apples, and the last of the honey. Pickup is Thursday 4–7.",
     body: ["Delicata squash, chard, apples, and the last of the honey.", "Pickup is Thursday from 4 to 7pm."],
+  },
+  {
+    id: "m11", automated: true, accountId: "shop", ago: 2 * DAY + 5 * HOUR, unsubscribe: "mailto:leave@paperandpine.example?subject=unsubscribe",
+    oneClick: { kind: "mail", to: "leave@paperandpine.example", subject: "unsubscribe", body: "" }, bulk: true, promotion: true,
+    from: { name: "Paper & Pine", email: "news@paperandpine.example" },
+    subject: "20% off gift boxes this week",
+    snippet: "Kraft boxes, tissue and ribbon for small shops. The offer ends Sunday.",
+    body: ["Kraft boxes, tissue and ribbon for small shops.", "Take 20% off every gift box until Sunday."],
   },
   {
     id: "r1", read: true, starred: true, accountId: "personal", ago: 4 * DAY,

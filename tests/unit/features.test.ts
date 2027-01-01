@@ -12,7 +12,8 @@ globalThis.chrome = {
   // Every account is signed in.
   storage: { session: { get: async (key: string) => ({ [key]: { token: "t", expires: Date.now() + 3_600_000 } }) } },
 } as unknown as typeof chrome;
-const { STARRED_QUERY, knownKey, loadList, parseUnsubscribe, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
+const { STARRED_QUERY, knownKey, loadList, loadMessage, parseUnsubscribe, sendUnsubscribe, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
+const { isMarketing, oneClickFrom } = await import("../../src/shared/unsubscribe.ts");
 const { withSignature } = await import("../../src/shared/signature.ts");
 const { parsePending } = await import("../../src/shared/outbox.ts");
 
@@ -41,6 +42,53 @@ test("unsubscribe prefers a web page, falls back to mail, and ignores unsafe lin
   assert.equal(parseUnsubscribe("<mailto:off@list.example?subject=unsubscribe>"), "mailto:off@list.example?subject=unsubscribe");
   assert.equal(parseUnsubscribe("<javascript:alert(1)>"), undefined);
   assert.equal(parseUnsubscribe(""), undefined);
+});
+
+test("one-click unsubscribe takes the sender's request address, then mail, and never a local or unsafe address", () => {
+  const post = "List-Unsubscribe=One-Click";
+  assert.deepEqual(oneClickFrom("<mailto:off@list.example>, <https://list.example/u?x=1>", post), { kind: "post", url: "https://list.example/u?x=1" });
+  assert.deepEqual(oneClickFrom("<https://list.example/u>, <mailto:off@list.example>"), { kind: "mail", to: "off@list.example", subject: "unsubscribe", body: "" });
+  assert.equal(oneClickFrom("<https://list.example/u>"), undefined, "a page alone needs the user");
+  for (const url of ["http://list.example/u", "https://127.0.0.1/u", "https://2130706433/u", "https://[::1]/u", "https://router/u", "https://nas.local/u", "https://a:b@list.example/u"]) {
+    assert.equal(oneClickFrom(`<${url}>`, post), undefined, url);
+  }
+  assert.deepEqual(oneClickFrom("<mailto:off%2Ba@list.example?Subject=stop%0D%0ABcc:%20x@y.example&cc=z@y.example&body=id+1>"),
+    { kind: "mail", to: "off+a@list.example", subject: "stop Bcc: x@y.example", body: "id+1" });
+  assert.equal(oneClickFrom("<mailto:a@x.example,b@x.example>"), undefined);
+  assert.equal(oneClickFrom("<mailto:a@x.example?subject=%E0%A4%A>"), undefined);
+});
+
+test("marketing is what Gmail files under Promotions or takes one-click requests, never a conversation or a code", () => {
+  const mail = { unsubscribe: "https://list.example/u", subject: "Winter sale", snippet: "", bulk: true, receivedAt: 0 };
+  const oneClick = { kind: "post", url: "https://list.example/u" } as const;
+  assert.equal(isMarketing(mail), false);
+  assert.equal(isMarketing({ ...mail, promotion: true }), true);
+  assert.equal(isMarketing({ ...mail, oneClick }), true);
+  assert.equal(isMarketing({ ...mail, unsubscribe: undefined, promotion: true }), false);
+  assert.equal(isMarketing({ ...mail, oneClick, reply: true }), false);
+  assert.equal(isMarketing({ ...mail, oneClick, subject: "Your verification code is 493021" }), false);
+});
+
+test("one-click is offered only for a sender Gmail confirmed, and the email goes to the listed address", async (t) => {
+  let auth = "mx.google.com; dmarc=pass (p=NONE) header.from=shop.example";
+  const sent: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (options.method) {
+      assert.match(url, /messages\/send$/);
+      sent.push(atob(JSON.parse(String(options.body)).raw.replace(/-/g, "+").replace(/_/g, "/")));
+      return new Response("{}");
+    }
+    const headers = { From: "Shop <news@shop.example>", "List-Unsubscribe": "<mailto:off@shop.example>", "Authentication-Results": auth };
+    return Response.json({ threadId: "1", internalDate: "0", payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) } });
+  });
+  const { oneClick } = await loadMessage("1", "me@gmail.com");
+  assert.ok(oneClick);
+  await sendUnsubscribe(oneClick, "me@gmail.com", "me@gmail.com");
+  assert.match(sent[0], /^From: me@gmail.com\r\nTo: off@shop.example\r\nSubject: unsubscribe\r\n/);
+  auth = "mx.google.com; dmarc=fail (p=NONE) header.from=shop.example";
+  const forged = await loadMessage("1", "me@gmail.com");
+  assert.equal(forged.oneClick, undefined);
+  assert.equal(forged.unsubscribe, "mailto:off@shop.example");
 });
 
 test("a reply is threaded, addressed to Reply-To, and encodes non-ASCII safely", () => {

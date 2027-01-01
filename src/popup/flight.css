@@ -309,6 +309,10 @@
 .lg .peek-body {padding:16px var(--edge) 22px;animation:lg-open .19s ease-out}
 .lg .peek-subject {font-size:22px;font-weight:590;line-height:1.19;letter-spacing:-.038em;overflow-wrap:anywhere;margin:0 0 12px;text-wrap:pretty}
 .lg .peek-sender {gap:5px;padding-bottom:15px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.lg .author-row {align-items:center;gap:10px}
+.author-row .peek-unsub {flex:none;margin:0}
+button.peek-unsub {padding:0;border:0;background:none}
+span.peek-unsub,span.peek-unsub:hover {color:var(--ink-3);text-decoration:none}
 .author-line {display:flex;align-items:center;gap:7px;min-width:0;width:100%;background:none;border:none;padding:3px 0;text-align:left;color:var(--ink-2)}
 .author-line .swatch {border-radius:50%;width:7px;height:7px}
 .author-line .peek-name {font-size:13px;font-weight:510;color:var(--ink-2)}

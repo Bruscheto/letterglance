@@ -131,6 +131,8 @@ export function useGmailMail(start: PopupStart): MailSource {
     reply: (message: Message, text: string) =>
       mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
         liveSignatures.current[message.accountId] ?? "", sendDelay.current),
+    unsubscribe: (message: Message) =>
+      mail.actions.unsubscribe(message, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
     loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
     search: (query: string) => {
       const trimmed = query.trim();

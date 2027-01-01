@@ -81,6 +81,8 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   const [keysOpen, setKeysOpen] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  /** Messages whose sender was asked to stop while the popup is open. */
+  const [unsubscribed, setUnsubscribed] = useState<string[]>([]);
   /** Each opening starts with the mail that can wait folded away. */
   const [othersOpen, setOthersOpen] = useState(false);
   const viewRef = useRef(view);
@@ -252,6 +254,11 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     });
   }
 
+  async function unsubscribe(message: Message): Promise<void> {
+    await actions.unsubscribe(message);
+    setUnsubscribed((prev) => [...prev, message.id]);
+  }
+
   function setDraft(id: string, text: string) {
     setDrafts((prev) => ({ ...prev, [id]: text }));
   }
@@ -320,6 +327,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     peek: peekMessage ? {
       message: peekMessage, neighbors: peekNeighbors, position: peekPosition,
       isUnread: isUnread(peekMessage) && isVisible(peekMessage.id),
+      unsubscribed: unsubscribed.includes(peekMessage.id), unsubscribe: () => unsubscribe(peekMessage),
       step: peekStep, act: peekAct, toggleStar: () => toggleStar(peekMessage),
     } : null,
   };

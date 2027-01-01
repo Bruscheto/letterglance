@@ -40,6 +40,11 @@ export interface Attachment {
   size?: number;
 }
 
+/** A way to unsubscribe without opening a page: a request to the sender's site, or an email to the sender. */
+export type OneClick =
+  | { kind: "post"; url: string }
+  | { kind: "mail"; to: string; subject: string; body: string };
+
 export interface Message {
   id: string;
   threadId?: string;
@@ -57,6 +62,8 @@ export interface Message {
   body?: Paragraph[];
   /** The List-Unsubscribe target: a web page when the sender offers one, otherwise a mailto: address. */
   unsubscribe?: string;
+  /** Set only when Gmail confirmed the sender, so a forged message can't choose where the request goes. */
+  oneClick?: OneClick;
   /** Addresses in To, lowercased: tells mail sent to the user from Cc, Bcc and list mail. */
   to?: string[];
   /** List mail: it has a List-Id or List-Unsubscribe header. */
@@ -203,6 +210,8 @@ export interface MailActions {
   setStarred(ids: string[], starred: boolean): void;
   /** Sends after a short delay that Undo can cancel; rejects with ReplyCancelledError when it does. */
   reply(message: Message, text: string): Promise<void>;
+  /** Asks the sender to stop, through `message.oneClick`. Rejects when the request could not be sent. */
+  unsubscribe(message: Message): Promise<void>;
   /** Shows Starred from cache and reloads it when stale; `force` reloads regardless. */
   loadStarred(force?: boolean): void;
   /** Searches all of Gmail; an empty query clears the results. */

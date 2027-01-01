@@ -195,7 +195,7 @@ address redirects there).
 | `alarms` | Schedules Gmail checks about every 30 seconds while Chrome is running, wakes snoozed messages and handles delayed replies after the Undo window. |
 | `notifications` | Shows alerts for new mail, snooze reminders, optional spam matches, sign-in problems and replies that could not be sent. Users can also request a test notification. |
 | `offscreen` | Plays the selected notification sound in a bundled offscreen document because the extension service worker cannot play audio. |
-| Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages out of spam, saves sender preferences as hidden labels, and creates, sends or cancels reply drafts. Snooze timing is local. |
+| Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages out of spam, saves sender preferences as hidden labels, creates, sends or cancels reply drafts, and sends an unsubscribe email the user confirmed. Snooze timing is local. |
 | Optional host `https://api.openai.com/*` | Requested when the user selects OpenAI in Assist settings. After consent, Letterglance validates the user’s API key and calls api.openai.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
 | Optional host `https://api.anthropic.com/*` | Requested when the user selects Claude in Assist settings. After consent, Letterglance validates the user’s API key and calls api.anthropic.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
 
@@ -269,7 +269,8 @@ team says when an assessment is needed; don't buy one before that.
 > Undo. It sends a message only
 > when the user writes a reply in the extension and sends it: the reply is saved as a draft in the user's Gmail
 > for its Undo window (5 seconds by default) and then sent. Undo cancels the send and attempts to restore the
-> text and delete the draft. The scopes gmail.readonly and
+> text and delete the draft. The one other message it can send is the unsubscribe email a marketing sender asks for,
+> after the user sees its recipient and text and confirms. The scopes gmail.readonly and
 > gmail.metadata cannot change labels, draft or send, so they cannot mark mail as read, archive it or reply,
 > which is the extension's core function. gmail.modify is the narrowest single scope that allows all of this.
 > Letterglance never deletes mail, apart from the draft of a reply the user undoes.
@@ -277,7 +278,8 @@ team says when an assessment is needed; don't buy one before that.
 **Data handling** (security questions):
 
 > The extension reads and manages mail in the browser. Gmail requests go directly from the extension to
-> gmail.googleapis.com over HTTPS. The developer operates no servers and never receives or stores Gmail data.
+> gmail.googleapis.com over HTTPS. When the user confirms an unsubscribe, the browser may also send the standard one-click
+> request (RFC 8058) to the address the sender gave, with no cookies and no mail content. The developer operates no servers and never receives or stores Gmail data.
 > The extension keeps inbox and starred previews, cached message bodies, sender lookups, signatures,
 > pending reply metadata, matches found in spam and account-picker tokens in browser session memory. Search results stay in the
 > open popup. Persistent data includes account configuration, settings, the popup frame, newest arrival

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
-import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply, sendUnsubscribe } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { LocalizedError, ReplyCancelledError } from "../shared/errors.ts";
@@ -240,6 +240,11 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
             reject(new ReplyCancelledError());
           });
         });
+      },
+      async unsubscribe(message: Message, from: string): Promise<void> {
+        if (!message.oneClick) return;
+        await sendUnsubscribe(message.oneClick, from, message.accountId);
+        setToast({ key: ++toastKey, label: t("status.unsubscribeSent"), info: true });
       },
       async undo() {
         const last = history.current.at(-1);
