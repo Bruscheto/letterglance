@@ -73,7 +73,7 @@ An interview invitation can land in spam. The optional spam check flags mail tha
 What you can do from the toolbar
 
 - Read, reply and undo a send during the delay you choose.
-- Mark mail as read, archive it, star it or snooze it for later.
+- Mark mail as read, archive it, delete it, star it or snooze it for later.
 - Search across accounts and use keyboard shortcuts to move through mail.
 
 Who can see your mail?
@@ -111,7 +111,7 @@ Chrome 打开时，Letterglance 大约每 30 秒检查一次新邮件。图标�
 
 面试邀请有时会被误归到垃圾邮件。开启垃圾邮件检查后，Letterglance 会提示你留意可能有用的邮件，只有你选择“不是垃圾邮件”才会把它移回收件箱。
 
-在工具栏里，你可以直接读信、回复，在设定的时间内撤消发送，也可以把邮件标为已读、归档、加星标或延后再看。搜索可以一次查找所有账号的邮件，常用操作也能用键盘完成。
+在工具栏里，你可以直接读信、回复，在设定的时间内撤消发送，也可以把邮件标为已读、归档、删除、加星标或延后再看。搜索可以一次查找所有账号的邮件，常用操作也能用键盘完成。
 
 谁能看到我的邮件？
 
@@ -195,7 +195,7 @@ address redirects there).
 | `alarms` | Schedules Gmail checks about every 30 seconds while Chrome is running, wakes snoozed messages and handles delayed replies after the Undo window. |
 | `notifications` | Shows alerts for new mail, snooze reminders, optional spam matches, sign-in problems and replies that could not be sent. Users can also request a test notification. |
 | `offscreen` | Plays the selected notification sound in a bundled offscreen document because the extension service worker cannot play audio. |
-| Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages out of spam, saves sender preferences as hidden labels, creates, sends or cancels reply drafts, and sends an unsubscribe email the user confirmed. Snooze timing is local. |
+| Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages to Trash, moves messages out of spam, saves sender preferences as hidden labels, creates, sends or cancels reply drafts, and sends an unsubscribe email the user confirmed. Snooze timing is local. |
 | Optional host `https://api.openai.com/*` | Requested when the user selects OpenAI in Assist settings. After consent, Letterglance validates the user’s API key and calls api.openai.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
 | Optional host `https://api.anthropic.com/*` | Requested when the user selects Claude in Assist settings. After consent, Letterglance validates the user’s API key and calls api.anthropic.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
 
@@ -265,7 +265,7 @@ team says when an assessment is needed; don't buy one before that.
 > and attachment metadata and can prefetch adjacent messages for navigation. Unless the user turns it off, it also reads
 > the headers and preview of unread spam to list mail that may be for them, such as an interview request.
 > At the user's request it changes labels, removing UNREAD to mark a message as read,
-> removing INBOX to archive it, adding or removing STARRED, and moving a message from SPAM to INBOX, plus the reverse for
+> removing INBOX to archive it, adding TRASH to delete it, adding or removing STARRED, and moving a message from SPAM to INBOX, plus the reverse of each for
 > Undo. It sends a message only
 > when the user writes a reply in the extension and sends it: the reply is saved as a draft in the user's Gmail
 > for its Undo window (5 seconds by default) and then sent. Undo cancels the send and attempts to restore the
@@ -273,7 +273,8 @@ team says when an assessment is needed; don't buy one before that.
 > after the user sees its recipient and text and confirms. The scopes gmail.readonly and
 > gmail.metadata cannot change labels, draft or send, so they cannot mark mail as read, archive it or reply,
 > which is the extension's core function. gmail.modify is the narrowest single scope that allows all of this.
-> Letterglance never deletes mail, apart from the draft of a reply the user undoes.
+> Mail the user deletes moves to Gmail's Trash, where it can be restored. Letterglance deletes nothing permanently,
+> apart from the draft of a reply the user undoes.
 
 **Data handling** (security questions):
 
@@ -310,7 +311,7 @@ team says when an assessment is needed; don't buy one before that.
 
 1. Show the OAuth consent screen with the app name and the Gmail scope.
 2. Open the popup: the unread list from the connected account.
-3. Mark a message as read, then show it read in Gmail; archive one and show it archived; use Undo.
+3. Mark a message as read, then show it read in Gmail; archive one and show it archived; delete one and show it in Trash; use Undo.
 4. Open a message to show its text being displayed.
 5. Show Settings > Assist: choose a provider, paste a key, read the consent statement, Agree and turn on, and
    Chrome's permission prompt for the provider's site.

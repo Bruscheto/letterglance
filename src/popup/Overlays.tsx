@@ -13,6 +13,7 @@ const SHORTCUTS: readonly [label: MessageKey, keys: string[]][] = [
   ["shortcuts.open", ["Enter"]],
   ["shortcuts.read", ["R"]],
   ["shortcuts.archive", ["E"]],
+  ["shortcuts.trash", ["#"]],
   ["shortcuts.snooze", ["S"]],
   ["shortcuts.select", ["X"]],
   ["shortcuts.star", ["*"]],
@@ -41,7 +42,7 @@ export function Shortcuts({ capabilities, assist, onClose }: ShortcutsProps) {
     && (label !== "shortcuts.snooze" || capabilities.snooze) && (label !== "shortcuts.summarize" || assist));
   const groups: [MessageKey,MessageKey[]][]=[
     ["sky.navigation",["shortcuts.move","shortcuts.open","shortcuts.search","shortcuts.lists","shortcuts.back"]],
-    ["sky.mail",["shortcuts.read","shortcuts.archive","shortcuts.snooze","shortcuts.select","shortcuts.star","shortcuts.reply","shortcuts.summarize","shortcuts.undo"]],
+    ["sky.mail",["shortcuts.read","shortcuts.archive","shortcuts.trash","shortcuts.snooze","shortcuts.select","shortcuts.star","shortcuts.reply","shortcuts.summarize","shortcuts.undo"]],
     ["sky.more",["shortcuts.gmail","shortcuts.oneAccount","shortcuts.allAccounts","shortcuts.size","shortcuts.openAnywhere"]]
   ];
   return (

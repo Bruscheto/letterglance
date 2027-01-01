@@ -155,6 +155,7 @@ export const en = {
   // Footer status
   "status.markedRead": { one: "Marked as read", other: "{count} messages marked as read" },
   "status.archived": { one: "Archived", other: "{count} messages archived" },
+  "status.trashed": { one: "Moved to Trash", other: "{count} messages moved to Trash" },
   "status.starred": { one: "Starred", other: "{count} messages starred" },
   "status.starRemoved": { one: "Star removed", other: "{count} messages star removed" },
   "status.movedToInbox": "Moved to inbox",
@@ -238,8 +239,8 @@ export const en = {
   "login.chooseAccount": "Choose a Google account",
   "login.canLabel": "Letterglance will be able to",
   "login.canSee": "See the sender, subject and preview of unread mail",
-  "login.canMark": "Mark messages as read and archive them",
-  "login.fine": "It sends only the replies you write and never deletes mail. Mail goes straight from Google to this browser, never through a Letterglance server.",
+  "login.canMark": "Mark messages as read, archive them or move them to Trash",
+  "login.fine": "It sends only what you write or confirm. Mail you delete moves to Gmail's Trash. Mail goes straight from Google to this browser, never through a Letterglance server.",
   "common.back": "Back",
   "common.withShortcut": "{label} ({shortcut})",
   "snooze.until": "Snooze until",
@@ -256,6 +257,7 @@ export const en = {
   "shortcuts.open": "Open message",
   "shortcuts.read": "Mark as read",
   "shortcuts.archive": "Archive",
+  "shortcuts.trash": "Delete (move to Trash)",
   "shortcuts.snooze": "Snooze",
   "shortcuts.select": "Select message",
   "shortcuts.star": "Star",
@@ -309,6 +311,7 @@ export const en = {
   "status.checked": "Checked {time}",
   "action.markRead": "Mark as read",
   "action.archive": "Archive",
+  "action.trash": "Delete",
 
   // Lists and the header
   "list.inbox": "Inbox",

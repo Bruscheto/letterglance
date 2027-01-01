@@ -308,6 +308,13 @@ export async function readStarred(): Promise<ListSnapshot | null> {
   return { messages: stored.messages, updated: stored.updated };
 }
 
+/** Takes messages (by messageKey) out of the kept Starred list. */
+export async function dropStarred(keys: string[]): Promise<void> {
+  const starred = await readStarred();
+  if (!starred?.messages.some((m) => keys.includes(messageKey(m)))) return;
+  await writeStarred({ ...starred, messages: starred.messages.filter((m) => !keys.includes(messageKey(m))) });
+}
+
 export function writeStarred(snapshot: ListSnapshot): Promise<void> {
   return chrome.storage.session.set({ [STARRED_KEY]: { ...snapshot, version: CACHE_VERSION } });
 }

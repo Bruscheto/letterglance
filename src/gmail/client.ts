@@ -323,6 +323,21 @@ export function changeArchived(id: string, archived: boolean, account: string): 
   return modify(id, archived ? { removeLabelIds: ["INBOX"] } : { addLabelIds: ["INBOX"] }, account);
 }
 
+/**
+ * Moves a message to Gmail's Trash; it is never deleted for good here. Resolves to whether it was in the inbox, which
+ * Undo needs: taking a message out of Trash doesn't put it back there. Gmail is asked when `inInbox` isn't known.
+ */
+export async function moveToTrash(id: string, account: string, inInbox?: boolean): Promise<boolean> {
+  const wasInInbox = inInbox
+    ?? Boolean((await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=minimal`, {}, account)).labelIds?.includes("INBOX"));
+  await modify(id, { addLabelIds: ["TRASH"], removeLabelIds: wasInInbox ? ["INBOX"] : [] }, account);
+  return wasInInbox;
+}
+
+export function restoreFromTrash(id: string, toInbox: boolean, account: string): Promise<unknown> {
+  return modify(id, { addLabelIds: toInbox ? ["INBOX"] : [], removeLabelIds: ["TRASH"] }, account);
+}
+
 export function changeStarred(id: string, starred: boolean, account: string): Promise<unknown> {
   return modify(id, starred ? { addLabelIds: ["STARRED"] } : { removeLabelIds: ["STARRED"] }, account);
 }

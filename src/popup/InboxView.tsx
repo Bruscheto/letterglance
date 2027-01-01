@@ -132,7 +132,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
     if (selected.length) {
       return (
         <SelectionHeader count={selected.length} capabilities={capabilities} snoozeOpen={nav.snoozeFor === SELECTION_MENU}
-          onClear={nav.clearSelection} onRead={() => nav.bulk("read")} onArchive={() => nav.bulk("archive")}
+          onClear={nav.clearSelection} onRead={() => nav.bulk("read")} onArchive={() => nav.bulk("archive")} onTrash={() => nav.bulk("trash")}
           onSnoozeMenu={(open) => nav.setSnoozeFor(open ? SELECTION_MENU : null)} onSnooze={(until) => nav.bulk("snooze", until)} />
       );
     }

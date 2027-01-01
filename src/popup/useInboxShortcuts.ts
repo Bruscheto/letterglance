@@ -7,7 +7,7 @@ import type { MailSource } from "../shared/types.ts";
 const MAX_ACCOUNT_KEYS = 9;
 
 /**
- * Keyboard triage: J/K move, Enter opens, R/E/S act (on the selection when there is one), X selects, / searches,
+ * Keyboard triage: J/K move, Enter opens, R/E/#/S act (on the selection when there is one), X selects, / searches,
  * V switches lists, * stars, Shift+R replies, U undoes, 0–9 switch accounts, +/− resize.
  */
 export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation, onExternal?: () => void): void {
@@ -20,7 +20,7 @@ export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation, onExte
 
   /** In the message view acts on the open message, in the list on the selection or the cursor row. */
   function act(kind: RowAction) {
-    if (peek) return peek.isUnread && peek.act(kind);
+    if (peek) return (peek.isUnread || kind === "trash") && peek.act(kind);
     if (selected.length) return nav.bulk(kind);
     const message = cursorMessage();
     if (message && isUnread(message)) nav.actOnRow(kind, message.id);
@@ -48,6 +48,7 @@ export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation, onExte
     o: () => inList && cursorMessage() && nav.openPeek(cursorMessage()!),
     r: () => act("read"),
     e: () => capabilities.archive && act("archive"),
+    "#": () => act("trash"),
     s: () => capabilities.snooze && snooze(),
     x: () => inList && cursorId && nav.toggleSelect(cursorId),
     "/": () => inList && nav.openSearch(),
