@@ -9,9 +9,10 @@ import { OUTBOX_WAKE, REPLY_FAILED, REPLY_SENT, addPending, listPending, takePen
 import type { PendingSend } from "../shared/outbox.ts";
 import { addSnooze, connectedAccounts, dropStarred, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
+import { everyone } from "../shared/recipients.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { withSignature } from "../shared/signature.ts";
-import type { Message, MessageBody, RestoredReply, Toast } from "../shared/types.ts";
+import type { Message, MessageBody, ReplyTarget, RestoredReply, Toast } from "../shared/types.ts";
 
 type Kind = "read" | "archived" | "snoozed" | "starred" | "unstarred" | "reply" | "other";
 type ChangeKind = Exclude<Kind, "reply" | "other">;
@@ -179,7 +180,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
      * Shows "Sending reply…" with Undo for a reply in the outbox and listens for the worker's report. Undo takes the
      * reply out of the outbox first; if the worker already took it, it is too late and the footer says so.
      */
-    function watch(pending: Pick<PendingSend, "draftId" | "accountId">, holdMs: number, onSent: () => void,
+    function watch(pending: Pick<PendingSend, "draftId" | "accountId">, label: string, holdMs: number, onSent: () => void,
       onFailed: (error: Error) => void, onCancelled: () => void) {
       const settle = () => {
         waiters.current.delete(pending.draftId);
@@ -195,7 +196,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
           setToast({ key: ++toastKey, label: t("status.tooLateToUndo"), info: true });
         }).catch((error: unknown) => live.current.onError(error));
       };
-      const entry: HistoryEntry = { key: ++toastKey, label: t("status.sendingReply"), kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
+      const entry: HistoryEntry = { key: ++toastKey, label, kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
       waiters.current.set(pending.draftId, {
         entry,
         sent() {
@@ -260,10 +261,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
        * With a window, the reply waits as a Gmail draft that the worker sends when the window ends, so closing the
        * popup never loses it. Undo deletes the draft. Without one, it is sent at once.
        */
-      async reply(message: Message, text: string, from: string, signature: string, delaySeconds: number): Promise<void> {
+      async reply(message: Message, text: string, from: string, signature: string, delaySeconds: number, target: ReplyTarget): Promise<void> {
         if (!delaySeconds) {
           try {
-            await sendReply(message, text, from, signature);
+            await sendReply(message, text, from, signature, target);
           } catch (error) {
             live.current.onError(error);
             throw error;
@@ -273,9 +274,9 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         }
         let draftId: string;
         try {
-          draftId = await createReplyDraft(message, text, from, signature);
+          draftId = await createReplyDraft(message, text, from, signature, target);
           const signatureChars = withSignature(text, signature).length - text.trimEnd().length;
-          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: message.from.name, messageId: gmailId(message.id),
+          await addPending({ draftId, accountId: message.accountId, threadId: message.threadId, to: target.to[0].name, all: target.all, messageId: gmailId(message.id),
             signatureChars: signature.trim() ? signatureChars : 0, dueAt: Date.now() + delaySeconds * SECOND });
         } catch (error) {
           live.current.onError(error);
@@ -284,7 +285,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         wakeOutbox();
         return new Promise((resolve, reject) => {
           const pending = { draftId, accountId: message.accountId };
-          watch(pending, delaySeconds * SECOND, resolve, (error) => reject(error), () => {
+          const label = target.all ? t("status.sendingReplyAll", { count: everyone(target).length }) : t("status.sendingReply");
+          watch(pending, label, delaySeconds * SECOND, resolve, (error) => reject(error), () => {
             deleteDraft(draftId, message.accountId).catch((error: unknown) => live.current.onError(error));
             reject(new ReplyCancelledError());
           });
@@ -321,13 +323,13 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
        * the text in the reply box again; if Gmail can't give the text back, the reply stays in Drafts.
        */
       resume(pending: PendingSend) {
-        watch(pending, Math.max(0, pending.dueAt - Date.now()), () => {}, () => {}, () => {
+        watch(pending, t("status.sendingReply"), Math.max(0, pending.dueAt - Date.now()), () => {}, () => {}, () => {
           const { messageId } = pending;
           const restore = async () => {
             if (!messageId) throw new Error("No message to restore to");
             const text = await readDraftText(pending.draftId, pending.accountId, pending.signatureChars);
             await deleteDraft(pending.draftId, pending.accountId);
-            setRestored({ key: ++toastKey, messageId: knownKey(pending.accountId, messageId), text });
+            setRestored({ key: ++toastKey, messageId: knownKey(pending.accountId, messageId), text, all: Boolean(pending.all) });
             setToast({ key: ++toastKey, label: t("status.replyRestored"), info: true });
           };
           restore().catch(() => setToast({ key: ++toastKey, label: t("status.replyInDrafts"), info: true }));

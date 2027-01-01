@@ -22,6 +22,7 @@ Select **Choose a Google account** to connect Gmail. Use **+** to add another ac
 | Delete (move to Gmail’s Trash) | `#` |
 | Star or unstar | `*` |
 | Reply in an open message | Shift+R |
+| Reply to everyone in an open message | Shift+A |
 | Undo | U |
 | Search across accounts | / |
 | Change popup size | + / − |
@@ -59,6 +60,8 @@ Letterglance can’t keep mail out of spam. Gmail decides that.
 ### Snooze and replies
 
 Snoozing leaves mail unread in Gmail. Letterglance hides it until the selected time and checks whether it is still unread before reminding you.
+
+A reply goes to the sender. When others got the message too, the reply box offers **Reply all**. It lists everyone who will get the reply, leaves out your own addresses, and the button says how many people it sends to.
 
 Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, check Gmail Drafts. The pending send schedule lives only in the browser session.
 

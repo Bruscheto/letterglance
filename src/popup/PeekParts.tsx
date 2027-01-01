@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Paperclip } from "@phosphor-icons/react";
-import { Kbd } from "./ui.tsx";
+import { Kbd, Segmented } from "./ui.tsx";
 import { fileSize } from "../shared/model.ts";
+import { everyone, hasOthers, replyTarget } from "../shared/recipients.ts";
 import { withSignature } from "../shared/signature.ts";
-import type { AccountView, Attachment, Message } from "../shared/types.ts";
+import type { AccountView, Attachment, Message, ReplyTarget, Sender } from "../shared/types.ts";
 import { isComposing } from "./hooks.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 
@@ -34,7 +35,11 @@ interface ComposerProps {
   account: AccountView | undefined;
   draft: string;
   onDraft: (text: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, target: ReplyTarget) => void;
+  /** The account's own addresses, which a reply to all leaves out. */
+  own: string[];
+  all: boolean;
+  onAll: (all: boolean) => void;
   onCancel: () => void;
   /** Asks Assist for short replies; absent while Assist is off. */
   onSuggest?: () => Promise<string[] | null>;
@@ -51,11 +56,27 @@ function Signature({ text }: { text: string | undefined }) {
   );
 }
 
+/** Every recipient by name, each with its address on hover. */
+function People({ people }: { people: Sender[] }) {
+  const { locale } = useI18n();
+  let next = 0;
+  return new Intl.ListFormat(locale).formatToParts(people.map((p) => p.name)).map((part, i) => {
+    if (part.type === "literal") return part.value;
+    const person = people[next++];
+    return <span key={i} className="composer-person" title={person.email}>{person.name}</span>;
+  });
+}
+
 /** A plain-text reply in the same thread. Esc closes it and keeps the draft; Cmd/Ctrl+Enter sends. */
-export function Composer({ message, account, draft, onDraft, onSend, onCancel, onSuggest }: ComposerProps) {
+export function Composer({ message, account, draft, onDraft, onSend, own, all, onAll, onCancel, onSuggest }: ComposerProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const canSend = draft.trim().length > 0;
+  const addresses = account ? [...own, account.email] : own;
+  const choice = hasOthers(message, addresses);
+  const target = replyTarget(message, addresses, all && choice);
+  const people = everyone(target);
+  const allCount = choice ? everyone(replyTarget(message, addresses, true)).length : 0;
   const [suggestions, setSuggestions] = useState<string[] | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -75,7 +96,7 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel, o
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (canSend) onSend(draft);
+    if (canSend) onSend(draft, target);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -92,9 +113,16 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel, o
 
   return (
     <form className="composer" onSubmit={submit}>
+      {choice && (
+        // After a click the user goes on typing; arrow keys stay in the choice.
+        <div className="composer-choice" onClick={(event) => event.detail > 0 && textRef.current?.focus()}>
+          <Segmented label={t("composer.recipients")} value={target.all ? "all" : "sender"} onChange={(value) => onAll(value === "all")}
+            options={[{ value: "sender", label: t("composer.senderOnly") }, { value: "all", label: t("composer.replyAll", { count: allCount }) }]} />
+        </div>
+      )}
       <p className="composer-to">
-        {tRich(i18n, "composer.to", { name: <span className="composer-name">{message.from.name}</span> })}
-        {account?.email && <span className="composer-from">{t("composer.from", { email: account.email })}</span>}
+        {tRich(i18n, "composer.to", { name: <span className="composer-name"><People people={people} /></span> })}
+        {account?.email && <span className="composer-from" title={account.email}>{t("composer.from", { email: account.email })}</span>}
       </p>
       {suggestions && (
         <div className="suggestions" role="group" aria-label={t("composer.suggested")}>
@@ -103,8 +131,8 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel, o
           ))}
         </div>
       )}
-      <textarea ref={textRef} className="composer-text" autoFocus rows={4} value={draft} placeholder={t("composer.placeholder")}
-        aria-label={t("composer.replyTo", { name: message.from.name })} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} />
+      <textarea ref={textRef} className="composer-text" autoFocus rows={choice ? 3 : 4} value={draft} placeholder={t("composer.placeholder")}
+        aria-label={target.all ? t("composer.replyToAll", { count: people.length }) : t("composer.replyTo", { name: target.to[0].name })} onChange={(e) => onDraft(e.target.value)} onKeyDown={onKeyDown} />
       <Signature text={account?.signature} />
       <div className="composer-actions">
         {onSuggest && !suggestions && (
@@ -113,7 +141,7 @@ export function Composer({ message, account, draft, onDraft, onSend, onCancel, o
           </button>
         )}
         <button type="button" className="text-btn" onClick={onCancel}>{t("common.cancel")}</button>
-        <button type="submit" className="primary-btn compact" disabled={!canSend}>{t("composer.send")} <Kbd>{SEND_KEYS}</Kbd></button>
+        <button type="submit" className="primary-btn compact" disabled={!canSend}>{target.all ? t("composer.sendAll", { count: people.length }) : t("composer.send")} <Kbd>{SEND_KEYS}</Kbd></button>
       </div>
     </form>
   );

@@ -24,7 +24,7 @@ import {
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, ReplyTarget, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
 
 const SIGNIN_PENDING_MS = 15 * 60_000;
 /** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
@@ -130,9 +130,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   const t = useCallback((...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args), []);
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
-    reply: (message: Message, text: string) =>
+    reply: (message: Message, text: string, target: ReplyTarget) =>
       mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
-        liveSignatures.current[message.accountId] ?? "", sendDelay.current),
+        liveSignatures.current[message.accountId] ?? "", sendDelay.current, target),
     unsubscribe: (message: Message) =>
       mail.actions.unsubscribe(message, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
     loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
