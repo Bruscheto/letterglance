@@ -218,9 +218,15 @@ export function writeInbox(accountId: string, snapshot: InboxSnapshot): Promise<
   return chrome.storage.session.set({ [inboxKey(accountId)]: { ...snapshot, version: CACHE_VERSION } });
 }
 
+/** Avoid copying cached bodies and inboxes just to find keys. Older Chrome versions lack getKeys. */
+export async function sessionKeys(): Promise<string[]> {
+  const session = chrome.storage.session;
+  return session.getKeys ? session.getKeys() : Object.keys(await session.get(null));
+}
+
 /** Forgets cached mail (snapshots and bodies) but keeps sign-in tokens; Gmail fills it again on the next load. */
 export async function clearMailCache(): Promise<void> {
-  const keys = Object.keys(await chrome.storage.session.get(null))
+  const keys = (await sessionKeys())
     .filter((key) => key.startsWith("lg:inbox:") || key.startsWith("lg:glance") || [BODIES_KEY, PAINT_KEY, STARRED_KEY].includes(key));
   if (keys.length) await chrome.storage.session.remove(keys);
 }

@@ -7,6 +7,7 @@ import { gmail, isAutomated, listIds, modify, parseAddresses, parseFrom, decodeE
 import { isPersonalSpam, matchSpam } from "../shared/spam.ts";
 import type { SpamCandidate, SpamContext } from "../shared/spam.ts";
 import { senderKey } from "../shared/glance.ts";
+import { sessionKeys } from "../shared/store.ts";
 import type { SpamMatch } from "../shared/types.ts";
 
 /** Unread spam listed per check; older mail than this has had its chance. */
@@ -41,7 +42,7 @@ export function removeSpamCache(accountId: string): Promise<void> {
 }
 
 export async function clearSpamCaches(): Promise<void> {
-  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith(SPAM_PREFIX));
+  const keys = (await sessionKeys()).filter((key) => key.startsWith(SPAM_PREFIX));
   if (keys.length) await chrome.storage.session.remove(keys);
 }
 

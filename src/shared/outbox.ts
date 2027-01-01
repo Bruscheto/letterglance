@@ -2,6 +2,7 @@
  * Replies waiting out their Undo window. Each is a Gmail draft; only its ids and due time are kept, in
  * chrome.storage.session (memory), one key per reply so the popup and the worker never overwrite each other.
  */
+import { sessionKeys } from "./store.ts";
 
 export interface PendingSend {
   draftId: string;
@@ -45,10 +46,11 @@ export function addPending(entry: PendingSend): Promise<void> {
 
 /** Every waiting reply, soonest first. */
 export async function listPending(): Promise<PendingSend[]> {
-  const data = await chrome.storage.session.get(null);
-  return Object.entries(data)
-    .filter(([key]) => key.startsWith(PREFIX))
-    .map(([, value]) => parsePending(value))
+  const keys = (await sessionKeys()).filter((key) => key.startsWith(PREFIX));
+  if (!keys.length) return [];
+  const data = await chrome.storage.session.get(keys);
+  return Object.values(data)
+    .map(parsePending)
     .filter((entry): entry is PendingSend => entry !== null)
     .sort((a, b) => a.dueAt - b.dueAt);
 }

@@ -4,6 +4,10 @@ name: Check
 on:
   pull_request:
   workflow_call:
+    inputs:
+      upload_pages:
+        type: boolean
+        default: false
 
 concurrency:
   group: check-${{ github.event.pull_request.number || github.run_id }}
@@ -27,3 +31,7 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps --no-shell chromium
       - run: npm run test:browser
+      - uses: actions/upload-pages-artifact@v5
+        if: inputs.upload_pages
+        with:
+          path: dist/demo

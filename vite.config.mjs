@@ -8,12 +8,16 @@ import react from "@vitejs/plugin-react";
 const extensionOnly = process.env.VITE_TARGET === "extension";
 
 // Keep local editor metadata out of the extension, Sites and Pages builds.
-const publicAssets = {
-  name: "letterglance-public-assets",
-  async writeBundle({ dir }) {
-    await cp("public", dir, { recursive: true, filter: (path) => !basename(path).startsWith(".") });
-  },
-};
+function publicAssets(demo) {
+  return {
+    name: "letterglance-public-assets",
+    async writeBundle({ dir }) {
+      const options = { recursive: true, filter: (path) => !basename(path).startsWith(".") };
+      if (!demo) return cp("public", dir, options);
+      await Promise.all(["icon.svg", "sounds"].map((name) => cp(`public/${name}`, `${dir}/${name}`, options)));
+    },
+  };
+}
 const DEMO_URL = "https://letterglance.diegozhou.com/";
 const DEMO_TITLE = "Letterglance: does anything need you?";
 const DEMO_DESCRIPTION = "A Chrome toolbar popup that puts unread mail from all your Gmail accounts in one quiet list, with the messages that need you first. Try it with sample mail.";
@@ -28,7 +32,8 @@ const demoMeta = {
     if (!filename.endsWith("/index.html")) return html;
     const og = { type: "website", url: DEMO_URL, title: DEMO_TITLE, description: DEMO_DESCRIPTION, image: DEMO_URL + "og.png", "image:width": "1280", "image:height": "800" };
     return {
-      html: html.replace(/<title>.*<\/title>/, `<title>${DEMO_TITLE}</title>`),
+      html: html.replace(/<script src="\.?\/boot\.js"><\/script>/, "")
+        .replace(/<title>.*<\/title>/, `<title>${DEMO_TITLE}</title>`),
       tags: [
         { tag: "meta", attrs: { name: "description", content: DEMO_DESCRIPTION }, injectTo: "head" },
         { tag: "link", attrs: { rel: "canonical", href: DEMO_URL }, injectTo: "head" },
@@ -40,11 +45,14 @@ const demoMeta = {
     };
   },
 };
-/** The popup's inbox code is a dynamic import; these chunks are preloaded from index.html so it all loads at once. */
+/** Preload the right lazy root for each build, so it loads alongside the entry script. */
 const POPUP_CHUNKS = /src\/(GmailInbox\.tsx|gmail\/startup\.ts)$/;
+const DEMO_CHUNKS = /src\/App\.tsx$/;
 const POPUP_FONT = /atkinson-hyperlegible-next-latin-wght/;
 
-function preloadPopup() {
+function preloadPopup(demo) {
+  const roots = demo ? DEMO_CHUNKS : POPUP_CHUNKS;
+  const base = demo ? "./" : "/";
   return {
     name: "letterglance-preload-popup",
     transformIndexHtml: {
@@ -63,12 +71,12 @@ function preloadPopup() {
           chunk.viteMetadata?.importedCss.forEach((css) => styles.add(css));
           chunk.imports.forEach((file) => visit(byFile.get(file)));
         };
-        chunks.filter((c) => c.isDynamicEntry && POPUP_CHUNKS.test(c.facadeModuleId ?? "")).forEach(visit);
+        chunks.filter((c) => c.isDynamicEntry && roots.test(c.facadeModuleId ?? "")).forEach(visit);
         const font = Object.values(bundle).find((a) => a.type === "asset" && POPUP_FONT.test(a.fileName));
         return [
-          ...[...scripts].map((file) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: "/" + file }, injectTo: "head" })),
-          ...[...styles].map((file) => ({ tag: "link", attrs: { rel: "stylesheet", crossorigin: true, href: "/" + file }, injectTo: "head" })),
-          ...(font ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: "/" + font.fileName }, injectTo: "head" }] : []),
+          ...[...scripts].map((file) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: base + file }, injectTo: "head" })),
+          ...[...styles].map((file) => ({ tag: "link", attrs: { rel: "stylesheet", crossorigin: true, href: base + file }, injectTo: "head" })),
+          ...(font ? [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: true, href: base + font.fileName }, injectTo: "head" }] : []),
         ];
       },
     },
@@ -100,6 +108,5 @@ export default defineConfig(({ mode }) => ({
       clientFiles: ["./src/main.tsx"],
     },
   },
-  // The demo is the web prototype at a relative base: it has no extension popup to preload.
-  plugins: [react(), publicAssets, mode === "demo" ? demoMeta : preloadPopup()],
+  plugins: [react(), publicAssets(mode === "demo"), mode === "demo" && demoMeta, preloadPopup(mode === "demo")],
 }));

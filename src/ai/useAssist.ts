@@ -99,7 +99,10 @@ function errorText(t: Translate, error: unknown, task: AssistTask, provider: Ass
 }
 
 async function loadCompletion(source: MailSource["source"], config: Pick<AssistConfig, "provider" | "model" | "apiKey">): Promise<Complete> {
-  if (import.meta.env.VITE_TARGET !== "extension" && source === "mock") return (await import("./mock.ts")).mockCompletion;
+  // The standalone demo never needs either provider SDK. The shared build supports both sources.
+  if (import.meta.env.MODE === "demo" || (import.meta.env.VITE_TARGET !== "extension" && source === "mock")) {
+    return (await import("./mock.ts")).mockCompletion;
+  }
   if (config.provider === "anthropic") return (await import("./anthropic.ts")).anthropicCompletion(config.apiKey, config.model);
   return (await import("./openai.ts")).openaiCompletion(config.apiKey, config.model);
 }

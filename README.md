@@ -113,7 +113,7 @@ npx playwright install --no-shell chromium
 npm run test:browser
 ```
 
-Install Chromium once per Playwright browser version. The browser tests run separately from `npm test`. The [check workflow](.github/workflows/check.yml) runs both on every pull request, before the [demo](.github/workflows/demo.yml) deploys and before a [release](.github/workflows/release.yml) is packaged.
+Install Chromium once per Playwright browser version. The browser tests run separately from `npm test` and build the standalone demo before testing it. The [check workflow](.github/workflows/check.yml) runs both suites on every pull request, before the [demo](.github/workflows/demo.yml) deploys and before a [release](.github/workflows/release.yml) is packaged. Pages deploys the same `dist/demo/` that passed the browser tests.
 
 | Command | Coverage |
 | --- | --- |
@@ -123,7 +123,7 @@ Install Chromium once per Playwright browser version. The browser tests run sepa
 | `npm run test:unit` | Mail parsing, cache lifetime, overlapping loads, settings, translations and other application logic |
 | `npm run test:extension` | Worker behavior against simulated Chrome and Gmail APIs |
 | `npm run test:sites` | Static assets, routing and Sites build outputs |
-| `npm run test:browser` | The production extension in Chromium: the offline popup with two synthetic accounts, and new mail from a local Gmail stand-in raising a Chrome notification |
+| `npm run test:browser` | Chromium checks for the offline popup with synthetic accounts, notifications from a local Gmail stand-in, the shared sample inbox and the standalone Pages build under a subpath |
 
 The [popup test](tests/popup.browser.mjs) reports time from page navigation to the React popup appearing in the DOM, first on a fresh open and then as the median of five reopens. It uses ten cached messages. It excludes live Gmail latency and does not measure a full browser restart. Timings are diagnostic and have no pass threshold.
 

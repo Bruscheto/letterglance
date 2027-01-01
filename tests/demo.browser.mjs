@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-test("Flight demo runs sample rounds in the shared popup without contacting Gmail", async t => {
+async function openDemo(t, build, base) {
   const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--hide-scrollbars"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
@@ -12,14 +13,30 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
   page.on("pageerror", e => errors.push(e.message));
   await page.context().route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.origin !== "https://sample.invalid") {
-      errors.push(url.origin);
+    if (!url.href.startsWith(base)) {
+      errors.push(url.href);
       return route.abort();
     }
-    const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    return route.fulfill({ path: fileURLToPath(new URL("../dist/client/" + path, import.meta.url)) });
+    const path = url.pathname.slice(new URL(base).pathname.length) || "index.html";
+    return route.fulfill({ path: fileURLToPath(new URL(`../dist/${build}/${path}`, import.meta.url)) });
   });
-  await page.goto("https://sample.invalid/");
+  await page.goto(base);
+  return { page, errors };
+}
+
+test("the Pages artifact runs under a subpath without extension files or provider SDKs", async t => {
+  const files = await readdir(new URL("../dist/demo/", import.meta.url), { recursive: true });
+  assert.deepEqual(files.filter(file => /^(boot\.js|manifest\.json|mail-audio\.|assets[\\/](openai|anthropic)-)/.test(file)), []);
+  const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
+  await page.locator(".priority").nth(2).waitFor();
+  assert.equal(await page.locator(".verdict strong").innerText(), "3");
+  await page.locator(".complete").first().click();
+  await page.waitForFunction(() => document.querySelectorAll(".priority").length === 2);
+  assert.deepEqual(errors, []);
+});
+
+test("Flight demo runs sample rounds in the shared popup without contacting Gmail", async t => {
+  const { page, errors } = await openDemo(t, "client", "https://sample.invalid/");
   const shot = async name => {
     if (!process.env.FLIGHT_SHOTS) return;
     await page.waitForTimeout(380);

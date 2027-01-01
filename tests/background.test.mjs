@@ -155,8 +155,9 @@ globalThis.chrome = {
   },
   storage: {
     session: {
-      get: async (key) => (key === null ? structuredClone(env.session)
-        : key in env.session ? { [key]: structuredClone(env.session[key]) } : {}),
+      getKeys: async () => Object.keys(env.session),
+      get: async (keys) => Object.fromEntries((keys === null ? Object.keys(env.session) : [keys].flat()).filter((k) => k in env.session)
+        .map((k) => [k, structuredClone(env.session[k])])),
       set: async (patch) => Object.assign(env.session, structuredClone(patch)),
       remove: async (keys) => [keys].flat().forEach((key) => delete env.session[key]),
     },
@@ -648,6 +649,23 @@ test("mail the open popup already chimed for notifies silently, and one check ch
 const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 const waiting = (draftId, dueIn, accountId = "work@co.com") =>
   ({ draftId, accountId, threadId: "t9", to: "Priya", dueAt: Date.now() + dueIn });
+
+test("checking waiting replies reads only outbox values and also works without getKeys", async (t) => {
+  reset();
+  const session = chrome.storage.session;
+  const get = t.mock.method(session, "get");
+  assert.deepEqual(await listPending(), []);
+  assert.equal(get.mock.callCount(), 0);
+  await addPending(waiting("later", 5000));
+  await addPending(waiting("first", 1000));
+  const pending = await listPending();
+  assert.deepEqual(pending.map((entry) => entry.draftId), ["first", "later"]);
+  assert.deepEqual(get.mock.calls.map((call) => call.arguments), [[["lg:outbox:later", "lg:outbox:first"]]]);
+  const { getKeys } = session;
+  t.after(() => { session.getKeys = getKeys; });
+  delete session.getKeys;
+  assert.deepEqual(await listPending(), pending);
+});
 
 test("a reply whose window ended while the worker was stopped is sent as soon as it starts", async () => {
   reset({ local: { "lg:accounts": ACCOUNTS } });
