@@ -206,6 +206,8 @@ export interface MailActions {
   retry(): void;
   markRead(ids: string[]): void;
   archive(ids: string[]): void;
+  /** Moves messages to Gmail's Trash, never deleting them for good. */
+  trash(messages: Message[]): void;
   snooze(ids: string[], until: number): void;
   setStarred(ids: string[], starred: boolean): void;
   /** Sends after a short delay that Undo can cancel; rejects with ReplyCancelledError when it does. */
