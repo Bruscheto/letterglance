@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
-import { ArrowCounterClockwise, EnvelopeSimple, Moon, Play, SlidersHorizontal, Sun, X, Check, PaperPlaneTilt } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, EnvelopeSimple, Moon, Play, SlidersHorizontal, Sun, X, Check } from "@phosphor-icons/react";
 import { FoldPlayer } from "./popup/FoldPlayer.tsx";
+import { LogoMark } from "./popup/LogoMark.tsx";
 import { Popup, useResolvedTheme } from "./popup/Popup.tsx";
 import { useMockMail } from "./mock/useMockMail.ts";
 import { SCENARIOS, type ScenarioId } from "./mock/reducer.ts";
@@ -80,7 +81,7 @@ function Session({ round, start }: { round: Round; start: (round: Round) => void
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          <PaperPlaneTilt size={27} weight="fill" />
+          <LogoMark size={27} />
           Letterglance
           {badge && <span className="badge">{badge}</span>}
         </button>
@@ -125,7 +126,7 @@ function Session({ round, start }: { round: Round; start: (round: Round) => void
           </div>
         ) : (
           <button type="button" className="reopen" onClick={() => setOpen(true)}>
-            <PaperPlaneTilt size={25} weight="fill" />
+            <LogoMark size={25} />
             {t("demo.show")}
           </button>
         )}
