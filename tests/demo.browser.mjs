@@ -203,3 +203,33 @@ test("replying to everyone can be tried in the demo, and nothing leaves it", asy
   await page.getByText("正在发送给 3 人…").waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("deleting and undoing can be tried in the demo, in the list and in the message view", async t => {
+  const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
+  const shot = async name => process.env.FLIGHT_SHOTS && page.locator(".lg").first().screenshot({ path: `${process.env.FLIGHT_SHOTS}/demo-${name}.png` });
+  const lang = await page.locator("html").getAttribute("lang");
+  const remove = { name: lang === "zh-Hans" ? "删除" : "Delete", exact: true };
+  const undo = page.locator(".status").getByRole("button", { name: lang === "zh-Hans" ? "撤消" : "Undo" });
+  const rows = page.locator(".priority");
+  await rows.nth(2).waitFor();
+  const subject = await rows.nth(1).locator(".subject").innerText();
+  const row = rows.filter({ hasText: subject });
+  await row.hover();
+  await page.waitForTimeout(150);
+  const overlap = await row.evaluate(el => el.querySelector(".row-actions").getBoundingClientRect().left < el.querySelector(".sender").getBoundingClientRect().left);
+  assert.equal(overlap, false);
+  await shot("hover");
+  await row.getByRole("button", remove).click();
+  await row.waitFor({ state: "detached" });
+  await shot("deleted");
+  await undo.click();
+  await row.locator(".row-main").click();
+  await row.locator(".open-mail").click();
+  await page.locator(".bar").getByRole("button", remove).click();
+  await page.locator(".peek-subject").filter({ hasNotText: subject }).waitFor();
+  await page.keyboard.press("Escape");
+  await row.waitFor({ state: "detached" });
+  await undo.click();
+  await row.waitFor();
+  assert.deepEqual(errors, []);
+});

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Archive, ArrowClockwise, CaretDown, Check, Tray, Users, Star, DotsThree, Clock, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { Archive, ArrowClockwise, CaretDown, Check, Tray, Users, Star, DotsThree, Clock, GearSix, MagnifyingGlass, Trash, X } from "@phosphor-icons/react";
 import { IconButton, Menu, SnoozeMenu, Spinner, Swatch, onMenuTriggerPointerDown } from "./ui.tsx";
 import { fullCount } from "../shared/model.ts";
 import { LIST_MODES } from "./useInboxNavigation.ts";
@@ -228,11 +228,12 @@ interface SelectionHeaderProps {
   onClear: () => void;
   onRead: () => void;
   onArchive: () => void;
+  onTrash: () => void;
   onSnoozeMenu: (open: boolean) => void;
   onSnooze: (until: number) => void;
 }
 
-export function SelectionHeader({ count, capabilities, snoozeOpen, onClear, onRead, onArchive, onSnoozeMenu, onSnooze }: SelectionHeaderProps) {
+export function SelectionHeader({ count, capabilities, snoozeOpen, onClear, onRead, onArchive, onTrash, onSnoozeMenu, onSnooze }: SelectionHeaderProps) {
   const { t } = useI18n();
   return (
     <header className="head head-select">
@@ -241,6 +242,7 @@ export function SelectionHeader({ count, capabilities, snoozeOpen, onClear, onRe
       <div className="head-actions">
         <IconButton label={t("action.markRead")} shortcut="R" onClick={onRead}><Check size={16} /></IconButton>
         {capabilities.archive && <IconButton label={t("action.archive")} shortcut="E" onClick={onArchive}><Archive size={16} /></IconButton>}
+        <IconButton label={t("action.trash")} shortcut="#" onClick={onTrash}><Trash size={16} /></IconButton>
         {capabilities.snooze && (
           <span className="menu-anchor">
             <IconButton label={t("action.snooze")} shortcut="S" aria-expanded={snoozeOpen} onClick={() => onSnoozeMenu(!snoozeOpen)}><Clock size={16} /></IconButton>

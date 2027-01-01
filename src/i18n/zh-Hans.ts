@@ -3,7 +3,7 @@
  *
  * Glossary, one term per concept. Gmail actions use the words Gmail's own Chinese interface uses, so they are
  * recognised at a glance (confirm against Gmail before release):
- *   unread 未读 · mark as read 标为已读 · archive 归档 · snooze 延后 · star / starred 加星标 / 已加星标
+ *   unread 未读 · mark as read 标为已读 · archive 归档 · delete 删除 · Trash 已删除邮件 · snooze 延后 · star / starred 加星标 / 已加星标
  *   inbox 收件箱 · drafts 草稿 · unsubscribe 退订 · important 重要 · account 账号 · sign in 登录
  *   needs you 需要你处理 · others 其他邮件 · people (mail from humans) 联系人 · Assist stays "Assist"
  * Tone: plain and quiet, like the English; the user is 你. Chinese punctuation in Chinese sentences, a space
@@ -162,6 +162,7 @@ export const zhHans: Dictionary = {
   // Footer status
   "status.markedRead": { other: "{count} 封邮件已标为已读" },
   "status.archived": { other: "{count} 封邮件已归档" },
+  "status.trashed": { other: "{count} 封邮件已移至“已删除邮件”" },
   "status.starred": { other: "{count} 封邮件已加星标" },
   "status.starRemoved": { other: "{count} 封邮件已移除星标" },
   "status.movedToInbox": "已移至收件箱",
@@ -246,8 +247,8 @@ export const zhHans: Dictionary = {
   "login.chooseAccount": "选择 Google 账号",
   "login.canLabel": "Letterglance 将能够",
   "login.canSee": "查看未读邮件的发件人、主题和预览",
-  "login.canMark": "将邮件标为已读或归档",
-  "login.fine": "它只发送你写的回复，从不删除邮件。邮件直接从 Google 传到此浏览器，从不经过 Letterglance 的服务器。",
+  "login.canMark": "将邮件标为已读、归档或移至“已删除邮件”",
+  "login.fine": "它只发送你写的或确认过的内容。你删除的邮件会移至 Gmail 的“已删除邮件”。邮件直接从 Google 传到此浏览器，从不经过 Letterglance 的服务器。",
   "common.back": "返回",
   "common.withShortcut": "{label}（{shortcut}）",
   "snooze.until": "延后至",
@@ -264,6 +265,7 @@ export const zhHans: Dictionary = {
   "shortcuts.open": "打开邮件",
   "shortcuts.read": "标为已读",
   "shortcuts.archive": "归档",
+  "shortcuts.trash": "删除（移至“已删除邮件”）",
   "shortcuts.snooze": "延后",
   "shortcuts.select": "选择邮件",
   "shortcuts.star": "加星标",
@@ -318,6 +320,7 @@ export const zhHans: Dictionary = {
   "status.checked": "{time}检查过",
   "action.markRead": "标为已读",
   "action.archive": "归档",
+  "action.trash": "删除",
 
   // Lists and the header
   "list.inbox": "收件箱",

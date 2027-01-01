@@ -15,6 +15,8 @@ type DoneKind = NonNullable<MockMessage["done"]>;
 
 interface HistoryEntry extends Toast {
   ids: string[];
+  /** How each message stood before it was cleared, so Undo can put that back. */
+  before?: Record<string, MockMessage["done"]>;
   /** Stars before a star change, so Undo can put them back. */
   stars?: Record<string, boolean>;
   /** A reply still waiting to be sent: Undo cancels it. */
@@ -177,7 +179,8 @@ export function reducer(state: MockState, action: MockAction): MockState {
     case "online":
       return { ...state, offline: false, refreshing: false, lastChecked: Date.now() };
     case "done": {
-      const entry: HistoryEntry = { key: ++toastKey, ids: action.ids, label: action.label };
+      const before = Object.fromEntries(state.messages.filter((m) => action.ids.includes(m.id)).map((m) => [m.id, m.done]));
+      const entry: HistoryEntry = { key: ++toastKey, ids: action.ids, label: action.label, before };
       return { ...state, messages: setDone(state.messages, action.ids, action.kind), history: [...state.history, entry], toast: entry };
     }
     case "star": {
@@ -205,10 +208,10 @@ export function reducer(state: MockState, action: MockAction): MockState {
         const { spam } = last;
         return { ...state, spam: [...state.spam, spam], messages: state.messages.filter((m) => m.id !== spam.message.id), history, toast: null };
       }
-      const { stars } = last;
+      const { stars, before = {} } = last;
       const messages = stars
         ? state.messages.map((m) => (m.id in stars ? { ...m, starred: stars[m.id] } : m))
-        : setDone(state.messages, last.ids, null);
+        : state.messages.map((m) => (m.id in before ? { ...m, done: before[m.id] } : m));
       return { ...state, messages, history, toast: null };
     }
     case "dismiss-toast":

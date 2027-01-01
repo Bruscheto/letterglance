@@ -5,7 +5,7 @@ import { EMPTY_GLANCE, isJudgeable, isSettled, needsYou, withJudgement } from ".
 import type { GlanceReason, Judgement } from "../shared/glance.ts";
 import type { AccountView, ListMode, MailSource, Message, ReplyTarget } from "../shared/types.ts";
 
-export type RowAction = "read" | "archive" | "snooze" | "star" | "unstar";
+export type RowAction = "read" | "archive" | "trash" | "snooze" | "star" | "unstar";
 
 export type View =
   | { name: "inbox" }
@@ -158,6 +158,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
 
   /** Whether the action takes the message out of the current list. */
   function removes(kind: RowAction, message: Message): boolean {
+    if (kind === "trash") return true;
     if (!isUnread(message) && kind !== "unstar") return false;
     if (mode === "starred") return kind === "unstar";
     return kind === "read" || kind === "archive" || kind === "snooze";
@@ -166,6 +167,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   function apply(kind: RowAction, ids: string[], until?: number) {
     if (kind === "read") actions.markRead(ids);
     if (kind === "archive") actions.archive(ids);
+    if (kind === "trash") actions.trash(ids.map(known).filter((m): m is Message => Boolean(m)));
     if (kind === "snooze" && until) actions.snooze(ids, until);
     if (kind === "star" || kind === "unstar") actions.setStarred(ids, kind === "star");
   }
@@ -236,7 +238,9 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   function peekAct(kind: RowAction, until?: number) {
     if (!peekView) return;
     setSnoozeFor(null);
-    if (isVisible(peekView.id)) apply(kind, [peekView.id], until);
+    // Read mail has left the inbox list but can still be deleted.
+    if (kind === "trash") actions.trash([known(peekView.id) ?? peekView.snapshot]);
+    else if (isVisible(peekView.id)) apply(kind, [peekView.id], until);
     const next = visible.find((m) => m.id === (peekOrder[peekIndex + 1] ?? peekOrder[peekIndex - 1]));
     if (!next) {
       setView(INBOX);

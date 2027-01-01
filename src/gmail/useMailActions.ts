@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
-import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, readDraftText, sendReply, sendUnsubscribe } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, moveToTrash, readDraftText, restoreFromTrash, sendReply, sendUnsubscribe } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { LocalizedError, ReplyCancelledError } from "../shared/errors.ts";
 import type { I18n } from "../i18n/index.ts";
 import { OUTBOX_WAKE, REPLY_FAILED, REPLY_SENT, addPending, listPending, takePending } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
-import { addSnooze, connectedAccounts, removeSnooze, writeBodies } from "../shared/store.ts";
+import { addSnooze, connectedAccounts, dropStarred, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
 import { everyone } from "../shared/recipients.ts";
 import { snoozeTime } from "../shared/time.ts";
@@ -62,11 +62,13 @@ const wakeOutbox = (): void => {
 };
 
 /**
- * Mark read, archive, snooze and star with optimistic updates and one-step undo. Mail leaves the list at once and
+ * Mark read, archive, delete, snooze and star with optimistic updates and one-step undo. Mail leaves the list at once and
  * comes back if Gmail refuses the change. `others` holds mail loaded outside the inbox (Starred, search results).
  */
 export function useMailActions(inboxes: Inboxes, others: Message[], onError: (error: unknown) => void, initialBodies: Bodies, i18n: I18n) {
   const [hidden, setHidden] = useState<Record<string, string>>({});
+  /** Deleted mail leaves every list, not only the inbox, and apart from `hidden` so Undo of a delete keeps what was read. */
+  const [trashed, setTrashed] = useState<Record<string, string>>({});
   const [stars, setStars] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<Toast | null>(null);
   const [restored, setRestored] = useState<RestoredReply | null>(null);
@@ -74,8 +76,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
   const savedBodies = useRef(initialBodies);
   const history = useRef<HistoryEntry[]>([]);
   const requests = useRef(new Map<string, Promise<MessageBody>>());
-  const live = useRef({ inboxes, others, onError, i18n });
-  live.current = { inboxes, others, onError, i18n };
+  const live = useRef({ inboxes, others, hidden, onError, i18n });
+  live.current = { inboxes, others, hidden, onError, i18n };
   const waiters = useRef(new Map<string, Waiter>());
 
   // Once Gmail no longer lists a cleared message, it no longer needs hiding.
@@ -127,6 +129,51 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
         setToast(null);
         live.current.onError(error);
       }
+    }
+
+    /**
+     * Moves mail to Gmail's Trash. Takes the messages themselves, because one opened from a search or already read may
+     * no longer be listed. Mail Gmail refused to move comes back, and the rest stays undoable.
+     */
+    async function trash(messages: Message[]) {
+      if (!messages.length) return;
+      const targets = messages.map((m) => ({ id: gmailId(m.id), accountId: m.accountId }));
+      setTrashed((prev) => ({ ...prev, ...Object.fromEntries(targets.map((target) => [messageKey(target), target.accountId])) }));
+      const bringBack = (list: Target[]) => setTrashed((prev) => without(prev, list.map(messageKey)));
+      const moves = Promise.allSettled(targets.map(async (target) => {
+        const key = messageKey(target);
+        // Mail cleared here may have been archived, so only mail still showing in the inbox is sure to be in it.
+        const listed = !live.current.hidden[key] && live.current.inboxes[target.accountId]?.messages.some((m) => m.id === target.id);
+        const toInbox = await moveToTrash(target.id, target.accountId, listed || undefined);
+        return { ...target, toInbox };
+      }));
+      const entry: HistoryEntry = {
+        key: ++toastKey, label: t("status.trashed", { count: targets.length }), kind: "other", targets,
+        // Undo waits for the move, or Gmail could get the two in the wrong order.
+        async revert() {
+          const moved = (await moves).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+          const results = await Promise.allSettled(moved.map((m) => restoreFromTrash(m.id, m.toInbox, m.accountId)));
+          bringBack(moved.filter((_, i) => results[i].status === "fulfilled"));
+          requestCheck();
+          const failure = results.find((r) => r.status === "rejected");
+          if (failure) throw failure.reason;
+        },
+      };
+      push(entry);
+      const results = await moves;
+      const moved = targets.filter((_, i) => results[i].status === "fulfilled");
+      const failure = results.find((r) => r.status === "rejected");
+      if (failure) {
+        bringBack(targets.filter((target) => !moved.includes(target)));
+        if (!moved.length) drop(entry);
+        setToast((current) => (current !== entry ? current : moved.length ? { ...entry, label: t("status.trashed", { count: moved.length }) } : null));
+        live.current.onError(failure.reason);
+      }
+      if (!moved.length) return;
+      requestCheck();
+      // A snoozed message would otherwise come back with a reminder, and Starred would open with it still listed.
+      await Promise.all([dropStarred(moved.map(messageKey)), ...moved.map((target) => removeSnooze(messageKey(target)))])
+        .catch((error: unknown) => console.warn("Letterglance could not forget deleted mail", error));
     }
 
     /**
@@ -196,6 +243,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
       setBodies(savedBodies.current);
       setStars(keep);
       setHidden(keep);
+      setTrashed(keep);
       history.current = history.current.filter((entry) => !entry.targets.some((target) => target.accountId === accountId));
       await writeBodies(savedBodies.current);
     }
@@ -204,6 +252,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
       forgetAccount,
       markRead: (ids: string[]) => apply(ids, "read", t("status.markedRead", { count: ids.length }), (m) => changeRead(m.id, true, m.accountId)),
       archive: (ids: string[]) => apply(ids, "archived", t("status.archived", { count: ids.length }), (m) => changeArchived(m.id, true, m.accountId)),
+      trash,
       snooze: (ids: string[], until: number) => apply(ids, "snoozed", t("status.snoozedUntil", { time: snoozeTime(live.current.i18n, until) }),
         (m) => addSnooze(m, until)),
       setStarred: (ids: string[], starred: boolean) => apply(ids, starred ? "starred" : "unstarred",
@@ -332,5 +381,5 @@ export function useMailActions(inboxes: Inboxes, others: Message[], onError: (er
     }).catch((error: unknown) => console.warn("Letterglance could not read waiting replies", error));
   }, [actions]);
 
-  return { hidden, stars, toast, bodies, restored, actions };
+  return { hidden, trashed, stars, toast, bodies, restored, actions };
 }

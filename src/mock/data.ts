@@ -8,7 +8,7 @@ export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId" |
 
 /** A sample message in the prototype's inbox; `done` records how it was cleared. */
 export interface MockMessage extends Message {
-  done: "read" | "archived" | "snoozed" | null;
+  done: "read" | "archived" | "snoozed" | "trashed" | null;
 }
 
 const MIN = 60_000;

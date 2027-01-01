@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star, Trash } from "@phosphor-icons/react";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
@@ -156,6 +156,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
         {capabilities.archive && isUnread && (
           <IconButton label={t("action.archive")} shortcut="E" onClick={() => act("archive")}><Archive size={16} /></IconButton>
         )}
+        <IconButton label={t("action.trash")} shortcut="#" onClick={() => act("trash")}><Trash size={16} /></IconButton>
         {capabilities.snooze && isUnread && (
           <span className="menu-anchor">
             <IconButton label={t("action.snooze")} shortcut="S" aria-expanded={snoozeOpen} onClick={() => onSnoozeMenu(!snoozeOpen)}><Clock size={16} /></IconButton>

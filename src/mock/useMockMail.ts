@@ -90,6 +90,7 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
       },
       markRead: (ids) => send({ type: "done", ids, kind: "read", label: t("status.markedRead", { count: ids.length }) }),
       archive: (ids) => send({ type: "done", ids, kind: "archived", label: t("status.archived", { count: ids.length }) }),
+      trash: (messages) => send({ type: "done", ids: messages.map((m) => m.id), kind: "trashed", label: t("status.trashed", { count: messages.length }) }),
       snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: t("status.snoozedUntil", { time: snoozeTime(i18n(), until) }) }),
       setStarred: (ids, starred) => send({ type: "star", ids, starred, label: t(starred ? "status.starred" : "status.starRemoved", { count: ids.length }) }),
       reply: (_message, _text, target) => new Promise<void>((resolve, reject) => {
@@ -161,7 +162,7 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
   }, [later, cancelPending]);
 
   const accountIds = new Set(state.accounts.map((a) => a.id));
-  const listed = state.messages.filter((m) => accountIds.has(m.accountId));
+  const listed = state.messages.filter((m) => accountIds.has(m.accountId) && m.done !== "trashed");
   const messages = listed.filter((m) => m.done === null).map(toMessage);
   const unreadIn = (id: string) => messages.filter((m) => m.accountId === id).length;
   const glance = Object.fromEntries(state.accounts.map((account) => [account.id, mockGlance(account, state.messages, state.marks[account.id] ?? {})]));
