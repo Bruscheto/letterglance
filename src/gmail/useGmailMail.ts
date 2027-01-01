@@ -26,6 +26,8 @@ import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
 import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
 
+/** While a refresh runs, the verdict from mail this recent stays; the worker normally checks every 30 seconds. */
+const ANSWER_FRESH_MS = 5 * 60_000;
 const SIGNIN_PENDING_MS = 15 * 60_000;
 /** Starred is shown from cache and checked again after this long; it also refreshes on Refresh. */
 const STARRED_FRESH_MS = 60_000;
@@ -226,6 +228,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     auth: { error: shared.signin.error },
     offline: inbox.offline,
     refreshing: inbox.refreshing && hasData,
+    outdated: accounts.some((a) => Date.now() - (inbox.inboxes[a.id]?.updated ?? 0) > ANSWER_FRESH_MS),
     error: inbox.error === null ? null : describeError(inbox.error, i18n),
     accounts: rows.map(({ account, unread }) => ({
       ...account, label: displayLabel(i18n, account.label), unread, status: inbox.reconnect.includes(account.id) ? "reconnect" : "ok", signature: signatures[account.id],

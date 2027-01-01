@@ -2,8 +2,9 @@ import { checkMail, chimeFor, markReadFromNotification, openFromNotification, up
 import { dropStoredMailContent, moveChromeAccount, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
-import { CHECK_REQUEST, MAIL_ARRIVED, TEST_NOTIFICATION } from "./messages.ts";
+import { CHECK_REQUEST, FORGET_JUDGED, JUDGE_PORT, MAIL_ARRIVED, TEST_NOTIFICATION } from "./messages.ts";
 import { sendTestNotification } from "./health.ts";
+import { forgetJudged, serveJudging } from "./judging.ts";
 import { OUTBOX_ALARM, runOutbox } from "./outbox.ts";
 import { checkSpam } from "./spamCheck.ts";
 import { OUTBOX_WAKE } from "../shared/outbox.ts";
@@ -84,6 +85,11 @@ chrome.runtime.onMessage.addListener((message: unknown) => {
   if (type === "nudge-toolbar") void nudgeToolbarIcon();
   if (type === OUTBOX_WAKE) sendWaitingReplies();
   if (type === CHECK_REQUEST.type) checkMail();
+  if (type === FORGET_JUDGED) void forgetJudged();
   if (type === TEST_NOTIFICATION) sendTestNotification().catch(warn("send a test notification"));
   if (type === MAIL_ARRIVED && Array.isArray(ids) && sound) void chimeFor(ids.filter((id): id is string => typeof id === "string"), sound);
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === JUDGE_PORT) serveJudging(port);
 });

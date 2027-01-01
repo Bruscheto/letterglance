@@ -260,6 +260,8 @@ export interface MailSource {
   auth: AuthState;
   offline: boolean;
   refreshing: boolean;
+  /** An account's mail is missing or too old to say "nothing needs you" from while it refreshes. */
+  outdated: boolean;
   error: string | null;
   accounts: AccountView[];
   messages: Message[];

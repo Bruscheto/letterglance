@@ -28,10 +28,12 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking, filt
   const accounts = mail.accounts.filter((a) => filter === "all" || a.id === filter);
   const elsewhere = filter === "all" || glance.othersCount || n ? [] : mail.accounts.filter((a) => a.id !== filter && a.unread > 0);
   const missing = accounts.some((a) => a.status === "reconnect");
-  const reliable = !mail.offline && !missing && !checking && !mail.error && (n > 0 || !mail.refreshing);
+  // The footer says that Gmail is being checked; a recent answer stays meanwhile.
+  const waiting = checking || (mail.refreshing && mail.outdated);
+  const reliable = !mail.offline && !missing && !checking && !mail.error && (n > 0 || !waiting);
   const done = !n && reliable;
   const verdict =
-    (checking || mail.refreshing) && !n && !mail.offline && !mail.error && !missing
+    waiting && !n && !mail.offline && !mail.error && !missing
       ? t("glance.checking")
       : mail.offline
         ? t("study.cached", { count: n })

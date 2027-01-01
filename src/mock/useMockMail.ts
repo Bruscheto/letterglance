@@ -170,6 +170,7 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
     auth: { error: state.authError && createI18n(state.settings.interfaceLanguage).t(state.authError) },
     offline: state.offline,
     refreshing: state.refreshing,
+    outdated: false,
     error: null,
     accounts: state.accounts.map((a) => ({ ...a, unread: unreadIn(a.id), signature: MOCK_SIGNATURES[a.id] })),
     messages,
