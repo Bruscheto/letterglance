@@ -14,6 +14,8 @@ export interface PendingSend {
   messageId?: string;
   /** How many characters at the end of the draft's text are the signature, so Undo can give back only what was typed. */
   signatureChars?: number;
+  /** It goes to everyone, not only the sender, so Undo can put that choice back too. */
+  all?: boolean;
   dueAt: number;
 }
 
@@ -36,6 +38,7 @@ export function parsePending(value: unknown): PendingSend | null {
     to: typeof v.to === "string" ? v.to : "",
     messageId: typeof v.messageId === "string" ? v.messageId : undefined,
     signatureChars: typeof v.signatureChars === "number" && v.signatureChars >= 0 ? v.signatureChars : 0,
+    all: v.all === true,
     dueAt: v.dueAt,
   };
 }

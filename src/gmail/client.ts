@@ -4,10 +4,11 @@ import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
+import { parseAddressList, replyTarget } from "../shared/recipients.ts";
 import { withSignature } from "../shared/signature.ts";
 import { senderTrust } from "../shared/spam.ts";
 import { oneClickFrom } from "../shared/unsubscribe.ts";
-import type { Attachment, Message, MessageBody, OneClick } from "../shared/types.ts";
+import type { Attachment, Message, MessageBody, OneClick, ReplyTarget, Sender } from "../shared/types.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -158,7 +159,7 @@ export function parseUnsubscribe(value = ""): string | undefined {
   return targets.find((href) => href.startsWith("https:")) ?? targets.find((href) => href.startsWith("mailto:"));
 }
 
-const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "In-Reply-To", "Auto-Submitted", "List-Unsubscribe",
+const METADATA_HEADERS = ["Subject", "From", "To", "Cc", "Reply-To", "Message-ID", "References", "In-Reply-To", "Auto-Submitted", "List-Unsubscribe",
   "List-Unsubscribe-Post", "List-Id", "Authentication-Results"]
   .map((name) => "metadataHeaders=" + name).join("&");
 
@@ -196,6 +197,7 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
     starred: labels.includes("STARRED"),
     automated: isAutomated(from.email),
     to: parseAddresses(header("to")),
+    recipients: [...parseAddressList(header("to")), ...parseAddressList(header("cc"))],
     bulk: Boolean(unsubscribe || header("list-id")),
     filed: labels.some((l) => FILED_CATEGORIES.includes(l)),
     promotion: labels.includes("CATEGORY_PROMOTIONS"),
@@ -348,21 +350,23 @@ const isAscii = (value: string): boolean => /^[\x20-\x7e]*$/.test(value);
 const oneLine = (value: string): string => value.replace(/[\r\n]+/g, " ").trim();
 const encodeWord = (value: string): string => (isAscii(value) ? value : `=?UTF-8?B?${base64(value)}?=`);
 
-function formatAddress(value: string): string {
-  const { name, email } = parseFrom(value);
+function formatAddress({ name, email }: Sender): string {
   if (!name || name === email) return oneLine(email);
   const display = isAscii(name) ? `"${name.replace(/["\\]/g, "")}"` : encodeWord(name);
   return `${oneLine(display)} <${oneLine(email)}>`;
 }
 
+/** One address per line, since a header line may not pass 998 characters. */
+const formatAddresses = (people: Sender[]): string => people.map(formatAddress).join(",\r\n ");
+
 /** The RFC 2822 reply, threaded under the original through In-Reply-To and References, ending with the signature. */
-export function replyMime(message: Message, text: string, from: string, signature = ""): string {
+export function replyMime(message: Message, text: string, from: string, signature = "", target = replyTarget(message, [], false)): string {
   const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + message.subject;
-  const to = formatAddress(message.replyTo || `${message.from.name} <${message.from.email}>`);
   const references = [message.references, message.rfcId].filter(Boolean).join(" ");
   const headers = [
     from && `From: ${oneLine(from)}`,
-    `To: ${to}`,
+    `To: ${formatAddresses(target.to)}`,
+    target.cc.length > 0 && `Cc: ${formatAddresses(target.cc)}`,
     `Subject: ${encodeWord(oneLine(subject))}`,
     message.rfcId && `In-Reply-To: ${oneLine(message.rfcId)}`,
     references && `References: ${oneLine(references)}`,
@@ -371,7 +375,7 @@ export function replyMime(message: Message, text: string, from: string, signatur
 }
 
 /** An RFC 2822 message with a single base64 text/plain body. Empty headers are left out. */
-function plainMime(headers: (string | undefined)[], text: string): string {
+function plainMime(headers: (string | false | undefined)[], text: string): string {
   const all = [...headers, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"].filter(Boolean);
   const body = base64(text.replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
   return all.join("\r\n") + "\r\n\r\n" + body;
@@ -401,14 +405,14 @@ export async function sendUnsubscribe(way: OneClick, from: string, account: stri
   }
 }
 
-export function sendReply(message: Message, text: string, from: string, signature = ""): Promise<unknown> {
-  const raw = encodeBase64Url(replyMime(message, text, from, signature));
+export function sendReply(message: Message, text: string, from: string, signature: string, target: ReplyTarget): Promise<unknown> {
+  const raw = encodeBase64Url(replyMime(message, text, from, signature, target));
   return gmail("messages/send", { method: "POST", body: JSON.stringify({ raw, threadId: message.threadId }) }, message.accountId);
 }
 
 /** Saves the reply as a draft in its thread, so it waits in Gmail rather than in the popup. Resolves to the draft id. */
-export async function createReplyDraft(message: Message, text: string, from: string, signature = ""): Promise<string> {
-  const raw = encodeBase64Url(replyMime(message, text, from, signature));
+export async function createReplyDraft(message: Message, text: string, from: string, signature: string, target: ReplyTarget): Promise<string> {
+  const raw = encodeBase64Url(replyMime(message, text, from, signature, target));
   const draft = await gmail<{ id?: string }>("drafts", { method: "POST", body: JSON.stringify({ message: { raw, threadId: message.threadId } }) },
     message.accountId);
   if (!draft?.id) throw new LocalizedError("errors.draftNotSaved");

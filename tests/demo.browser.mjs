@@ -191,6 +191,19 @@ test("copying a code and unsubscribing can be tried in the demo, and nothing lea
   assert.deepEqual(errors, []);
 });
 
+test("replying to everyone can be tried in the demo, and nothing leaves it", async t => {
+  const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
+  await page.locator(".row-main").filter({ hasText: "Design review moved" }).click();
+  await page.locator(".open-mail:visible").click();
+  await page.keyboard.press("Shift+A");
+  const composer = page.locator(".composer");
+  assert.deepEqual(await composer.locator(".composer-person").allInnerTexts(), ["Priya Natarajan", "Marcus Webb", "Dana Okafor"]);
+  await composer.locator("textarea").fill("Thursday works");
+  await composer.locator("[type=submit]").click();
+  await page.getByText("正在发送给 3 人…").waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test("deleting and undoing can be tried in the demo, in the list and in the message view", async t => {
   const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
   const shot = async name => process.env.FLIGHT_SHOTS && page.locator(".lg").first().screenshot({ path: `${process.env.FLIGHT_SHOTS}/demo-${name}.png` });

@@ -86,7 +86,9 @@ export function Popup({ mail, assistStart, onFold, onExternal }: PopupProps) {
               onBack={nav.showInbox} onAct={peek.act} onStep={peek.step} onToggleStar={peek.toggleStar}
               unsubscribed={peek.unsubscribed} onUnsubscribe={peek.unsubscribe}
               replyOpen={nav.replyOpen} onReplyOpen={nav.setReplyOpen} draft={nav.drafts[peek.message.id] ?? ""}
-              onDraft={(text) => nav.setDraft(peek.message.id, text)} onSend={(text) => nav.sendReply(peek.message, text)} />
+              onDraft={(text) => nav.setDraft(peek.message.id, text)} onSend={(text, target) => nav.sendReply(peek.message, text, target)}
+              own={mail.glance[peek.message.accountId]?.self ?? []}
+              replyAll={nav.replyAll[peek.message.id] ?? false} onReplyAll={(all) => nav.setReplyAll(peek.message.id, all)} />
           </div>
         )}
 

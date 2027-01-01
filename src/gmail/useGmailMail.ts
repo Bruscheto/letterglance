@@ -24,7 +24,7 @@ import {
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
 import type { SharedState } from "../shared/store.ts";
-import type { Account, MailActions, MailSource, MailStatus, Message, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
+import type { Account, MailActions, MailSource, MailStatus, Message, ReplyTarget, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
 
 /** While a refresh runs, the verdict from mail this recent stays; the worker normally checks every 30 seconds. */
 const ANSWER_FRESH_MS = 5 * 60_000;
@@ -132,9 +132,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   const t = useCallback((...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args), []);
   const actions = useMemo<MailActions>(() => ({
     ...mail.actions,
-    reply: (message: Message, text: string) =>
+    reply: (message: Message, text: string, target: ReplyTarget) =>
       mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
-        liveSignatures.current[message.accountId] ?? "", sendDelay.current),
+        liveSignatures.current[message.accountId] ?? "", sendDelay.current, target),
     unsubscribe: (message: Message) =>
       mail.actions.unsubscribe(message, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
     loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),

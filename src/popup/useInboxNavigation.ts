@@ -3,7 +3,7 @@ import { matchesQuery } from "../shared/model.ts";
 import { ReplyCancelledError } from "../shared/errors.ts";
 import { EMPTY_GLANCE, isJudgeable, isSettled, needsYou, withJudgement } from "../shared/glance.ts";
 import type { GlanceReason, Judgement } from "../shared/glance.ts";
-import type { AccountView, ListMode, MailSource, Message } from "../shared/types.ts";
+import type { AccountView, ListMode, MailSource, Message, ReplyTarget } from "../shared/types.ts";
 
 export type RowAction = "read" | "archive" | "trash" | "snooze" | "star" | "unstar";
 
@@ -81,6 +81,8 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   const [keysOpen, setKeysOpen] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  /** Messages whose reply goes to everyone. Each reply starts with the sender alone. */
+  const [replyAll, setReplyAllFor] = useState<Record<string, boolean>>({});
   /** Messages whose sender was asked to stop while the popup is open. */
   const [unsubscribed, setUnsubscribed] = useState<string[]>([]);
   /** Each opening starts with the mail that can wait folded away. */
@@ -93,6 +95,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   useEffect(() => {
     if (!restoredReply) return;
     setDrafts((prev) => ({ ...prev, [restoredReply.messageId]: restoredReply.text }));
+    setReplyAllFor((prev) => ({ ...prev, [restoredReply.messageId]: restoredReply.all }));
     const current = viewRef.current;
     if (current.name === "peek" && current.id === restoredReply.messageId) setReplyOpen(true);
   }, [restoredReply]);
@@ -247,12 +250,14 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     showMessage(next, peekOrder.filter((id) => id !== peekView.id));
   }
 
-  /** Sends after the undo window. Undo, or a failed send, puts the text back in the reply box. */
-  function sendReply(message: Message, text: string) {
+  /** Sends after the undo window. Undo, or a failed send, puts the text and the choice of recipients back in the reply box. */
+  function sendReply(message: Message, text: string, target: ReplyTarget) {
     setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== message.id)));
+    setReplyAll(message.id, false);
     setReplyOpen(false);
-    actions.reply(message, text).catch((error: unknown) => {
+    actions.reply(message, text, target).catch((error: unknown) => {
       setDrafts((prev) => ({ ...prev, [message.id]: text }));
+      setReplyAll(message.id, target.all);
       const current = viewRef.current;
       if (error instanceof ReplyCancelledError && current.name === "peek" && current.id === message.id) setReplyOpen(true);
     });
@@ -265,6 +270,10 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
 
   function setDraft(id: string, text: string) {
     setDrafts((prev) => ({ ...prev, [id]: text }));
+  }
+
+  function setReplyAll(id: string, all: boolean) {
+    setReplyAllFor((prev) => ({ ...prev, [id]: all }));
   }
 
   function resetList() {
@@ -327,7 +336,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     selected, toggleSelect, clearSelection: () => setSelection([]), bulk,
     snoozeFor, setSnoozeFor, keysOpen, setKeysOpen,
     actOnRow, removes, openPeek, back, toggleStar,
-    replyOpen, setReplyOpen, drafts, setDraft, sendReply,
+    replyOpen, setReplyOpen, drafts, setDraft, replyAll, setReplyAll, sendReply,
     peek: peekMessage ? {
       message: peekMessage, neighbors: peekNeighbors, position: peekPosition,
       isUnread: isUnread(peekMessage) && isVisible(peekMessage.id),

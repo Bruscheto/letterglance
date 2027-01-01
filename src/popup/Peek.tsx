@@ -9,7 +9,7 @@ import { callToAction, linkify } from "../gmail/body.ts";
 import { gmailUrl } from "../shared/model.ts";
 import { isMarketing } from "../shared/unsubscribe.ts";
 import { fullTime, shortTime } from "../shared/time.ts";
-import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData } from "../shared/types.ts";
+import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData, ReplyTarget } from "../shared/types.ts";
 import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 
@@ -111,11 +111,15 @@ interface PeekProps {
   onUnsubscribe: () => Promise<void>;
   onReplyOpen: (open: boolean) => void;
   onDraft: (text: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, target: ReplyTarget) => void;
+  /** The account's own addresses, which a reply to all leaves out. */
+  own: string[];
+  replyAll: boolean;
+  onReplyAll: (all: boolean) => void;
 }
 
 export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, assist,
-  onBack, onAct, onStep, onSnoozeMenu, onToggleStar, unsubscribed, onUnsubscribe, onReplyOpen, onDraft, onSend }: PeekProps) {
+  onBack, onAct, onStep, onSnoozeMenu, onToggleStar, unsubscribed, onUnsubscribe, onReplyOpen, onDraft, onSend, own, replyAll, onReplyAll }: PeekProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [sender, setSender]=useState<string|null>(null);
@@ -209,7 +213,8 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
       </article>
 
       {replyOpen ? (
-        <Composer key={message.id} message={message} account={account} onSuggest={suggest} draft={draft} onDraft={onDraft} onSend={onSend} onCancel={() => onReplyOpen(false)} />
+        <Composer key={message.id} message={message} account={account} onSuggest={suggest} draft={draft} onDraft={onDraft} onSend={onSend}
+          own={own} all={replyAll} onAll={onReplyAll} onCancel={() => onReplyOpen(false)} />
       ) : (
         <div className="peek-actions">
           {isUnread ? (

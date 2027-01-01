@@ -39,6 +39,7 @@ const MESSAGES: SampleMessage[] = [
   {
     id: "m1", accountId: "work", ago: 12 * MIN, starred: true,
     from: { name: "Priya Natarajan", email: "priya@lumen.studio" },
+    recipients: [{ name: "Alex Rivera", email: "alex@lumen.studio" }, { name: "Marcus Webb", email: "marcus@lumen.studio" }, { name: "Dana Okafor", email: "dana@lumen.studio" }],
     subject: "Design review moved to Thursday",
     snippet: "Could we push the review to Thursday at 2? I'd like to fold in the onboarding changes first.",
     body: [
@@ -72,6 +73,7 @@ const MESSAGES: SampleMessage[] = [
   {
     id: "m4", accountId: "work", ago: 1 * HOUR + 5 * MIN, attachment: "Q1-roadmap-v3.pdf", to: ["design-team@lumen.studio"],
     from: { name: "Marcus Webb", email: "marcus@lumen.studio" },
+    recipients: [{ name: "Design team", email: "design-team@lumen.studio" }],
     subject: "Re: Q1 roadmap draft",
     snippet: "Attached the revised version. I moved search to February and cut the export work for now.",
     body: [
