@@ -66,6 +66,8 @@ export interface Message {
   oneClick?: OneClick;
   /** Addresses in To, lowercased: tells mail sent to the user from Cc, Bcc and list mail. */
   to?: string[];
+  /** Everyone in To and Cc with their names, the user included, for replying to all. */
+  recipients?: Sender[];
   /** List mail: it has a List-Id or List-Unsubscribe header. */
   bulk?: boolean;
   /** Gmail filed it under promotions, social, updates or forums. It often files personal replies there too. */
@@ -82,6 +84,13 @@ export interface Message {
   replyTo?: string;
   rfcId?: string;
   references?: string;
+}
+
+/** Exactly who a reply goes to. `all` records the choice, so an undone reply comes back with it. */
+export interface ReplyTarget {
+  all: boolean;
+  to: Sender[];
+  cc: Sender[];
 }
 
 /** Why a message in spam may be for the user: they have written to the sender, or it is about an interview. */
@@ -209,7 +218,7 @@ export interface MailActions {
   snooze(ids: string[], until: number): void;
   setStarred(ids: string[], starred: boolean): void;
   /** Sends after a short delay that Undo can cancel; rejects with ReplyCancelledError when it does. */
-  reply(message: Message, text: string): Promise<void>;
+  reply(message: Message, text: string, target: ReplyTarget): Promise<void>;
   /** Asks the sender to stop, through `message.oneClick`. Rejects when the request could not be sent. */
   unsubscribe(message: Message): Promise<void>;
   /** Shows Starred from cache and reloads it when stale; `force` reloads regardless. */
@@ -245,6 +254,8 @@ export interface RestoredReply {
   key: number;
   messageId: string;
   text: string;
+  /** It was going to everyone, not only the sender. */
+  all: boolean;
 }
 
 export interface BackgroundCheck {

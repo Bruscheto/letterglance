@@ -7,6 +7,7 @@ import type { MockMessage } from "./data.ts";
 import { firstName, senderKey } from "../shared/glance.ts";
 import { matchesQuery } from "../shared/model.ts";
 import { ReplyCancelledError } from "../shared/errors.ts";
+import { everyone } from "../shared/recipients.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { createI18n } from "../i18n/index.ts";
 import type { GlanceContext, MailActions, MailSource, Message, SearchState, Settings } from "../shared/types.ts";
@@ -91,7 +92,7 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
       archive: (ids) => send({ type: "done", ids, kind: "archived", label: t("status.archived", { count: ids.length }) }),
       snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: t("status.snoozedUntil", { time: snoozeTime(i18n(), until) }) }),
       setStarred: (ids, starred) => send({ type: "star", ids, starred, label: t(starred ? "status.starred" : "status.starRemoved", { count: ids.length }) }),
-      reply: () => new Promise<void>((resolve, reject) => {
+      reply: (_message, _text, target) => new Promise<void>((resolve, reject) => {
         const key = nextToastKey();
         const delayMs = live.current.settings.sendDelay * 1000;
         if (!delayMs) {
@@ -109,7 +110,8 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
           replies.current.delete(key);
           reject(new ReplyCancelledError());
         });
-        send({ type: "reply-pending", key, holdMs: delayMs });
+        send({ type: "reply-pending", key, holdMs: delayMs,
+          label: target.all ? t("status.sendingReplyAll", { count: everyone(target).length }) : t("status.sendingReply") });
       }),
       unsubscribe: async () => send({ type: "toast", label: t("status.unsubscribeSent") }),
       loadStarred: () => {},
