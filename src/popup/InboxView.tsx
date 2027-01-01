@@ -8,6 +8,7 @@ import { Banners, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
 import { MessageList } from "./MessageList.tsx";
 import { SpamSection } from "./SpamSection.tsx";
+import { useCodes } from "./useCodes.ts";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
 import type { MailSource, Message } from "../shared/types.ts";
@@ -88,6 +89,8 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
     const line = assist.judgement(m.id)?.ask;
     return line ? [[m.id, line]] : [];
   }));
+
+  const codes = useCodes(glance?.needs ?? [], now, actions.loadBody);
 
   // Needs-you mail on screen counts as seen, so the badge stops counting it.
   useEffect(() => {
@@ -191,7 +194,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
         ) : hasRows ? (
           <MessageList key={activeFilter} messages={glance ? glance.others : listed} spam={spam} remote={remote}
             title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging}/>}
-            glance={glance && { ...glance, asks, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
+            glance={glance && { ...glance, asks, codes, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}
