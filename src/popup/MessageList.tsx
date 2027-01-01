@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import { Archive, ArrowUpRight, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
+import { CopyCode } from "./CopyCode.tsx";
 import { isUnread } from "./useInboxNavigation.ts";
 import type { GlanceSplit, RowAction } from "./useInboxNavigation.ts";
 import { firstName, reasonText } from "../shared/glance.ts";
@@ -44,6 +45,8 @@ type OnMark = (message: Message, mark: SenderMark) => void;
 interface RowGlance {
   reason?: string;
   ask?: string;
+  /** The sign-in code its row can copy. */
+  code?: string;
   mark: SenderMark;
   onMark: OnMark;
 }
@@ -155,6 +158,7 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
 
         </span>
       </button>
+      {glance?.code && !selecting && <CopyCode code={glance.code} />}
       {priority && expanded && <div className="preview-copy">{message.snippet}</div>}
       {actionCount > 0 && (!selecting || snoozeOpen) && (
         <div className="row-actions">
@@ -222,6 +226,8 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
 /** The glance as the list shows it, with what Assist wrote about each needs-you message. */
 interface ListGlance extends GlanceSplit {
   asks: Record<string, string>;
+  /** Sign-in codes found in needs-you mail. */
+  codes: Record<string, string>;
   onToggleOthers: () => void;
   onMark: OnMark;
 }
@@ -273,7 +279,7 @@ export function MessageList({ title, messages, spam, glance, remote, searching, 
     if (!glance) return undefined;
     const reason = glance.reasons[message.id];
     return needs
-      ? { reason: reason && reasonText(i18n, reason, message.from), ask: glance.asks[message.id], mark: "never", onMark: glance.onMark }
+      ? { reason: reason && reasonText(i18n, reason, message.from), ask: glance.asks[message.id], code: glance.codes[message.id], mark: "never", onMark: glance.onMark }
       : { mark: "always", onMark: glance.onMark };
   };
   const row = (message: Message, needs = false) => (

@@ -419,3 +419,61 @@ test("long rounds advance on the first action and keep their position through se
     assert.ok(Math.abs(fraction - 100 * (count - 1) / count) < 0.001);
   }
 });
+
+test("a sign-in code is copied from its row, and the message's text is read only when the preview lacks it", async (t) => {
+  const { context, worker } = await launchExtension(t);
+  const data = fixture();
+  const { messages } = data.session["lg:inbox:" + accounts[0].id];
+  Object.assign(messages[0], { subject: "Your verification code", snippet: "Your code is 482 913. It expires in 10 minutes." });
+  Object.assign(messages[1], { subject: "Your sign-in code", snippet: "Hi Alex, use the code below to sign in." });
+  Object.assign(messages[2], { subject: "Your login code", snippet: "Your code is 771204", receivedAt: Date.now() - 31 * 60000 });
+  data.session["lg:bodies"].bodies = {};
+  await load(worker, data);
+  const page = await context.newPage();
+  const read = [];
+  await page.route("https://gmail.googleapis.com/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("format") !== "full") return route.fulfill({ status: 503, json: {} });
+    read.push(url.pathname.split("/").at(-1));
+    const html = "<p>Hi Alex,</p><div><b>E7K42M</b></div><p>© 2027 Example, order 77120934</p>";
+    return route.fulfill({ json: { threadId: "t", internalDate: "0", payload: { mimeType: "text/html", body: { data: Buffer.from(html).toString("base64url") } } } });
+  });
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  const paste = async () => {
+    await page.evaluate(() => {
+      const field = document.body.appendChild(document.createElement("textarea"));
+      field.id = "paste";
+      field.focus();
+    });
+    await page.keyboard.press("ControlOrMeta+v");
+    return page.locator("#paste").evaluate((field) => {
+      field.remove();
+      return field.value;
+    });
+  };
+  for (const code of ["482913", "E7K42M"]) {
+    await popup.getByRole("button", { name: "Copy " + code }).click();
+    await popup.getByRole("button", { name: "Copied " + code }).waitFor();
+    // Pasted into the page: reading the clipboard would need a permission the extension doesn't have.
+    assert.equal(await paste(), code);
+  }
+  assert.equal(await popup.locator(".copy-code").count(), 2, "an expired code has no button");
+  assert.equal(await popup.locator(".expanded").count(), 0, "copying doesn't open the message");
+  assert.deepEqual(read, ["2"], "only the message whose preview lacks its code is read");
+  for (const interfaceLanguage of ["en", "zh-Hans"]) {
+    for (const [size, zoom] of [["small", 1], ["xlarge", 1.35]]) {
+      for (const theme of ["light", "dark"]) {
+        await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage, size, theme, seenHint: true });
+        await page.locator(`#root .lg[data-theme="${theme}"]:lang(${interfaceLanguage})[style*="zoom: ${zoom};"]`).waitFor();
+        const fits = await popup.locator(".copy-code").first().evaluate((button) => {
+          const row = button.closest(".row");
+          const [inner, outer, subject] = [button, row, row.querySelector(".subject")].map((el) => el.getBoundingClientRect());
+          return inner.top >= subject.bottom - 1 && inner.bottom <= outer.bottom && inner.right <= outer.right;
+        });
+        assert.ok(fits, `the button stays in its row: ${interfaceLanguage}, ${size}, ${theme}`);
+        if (process.env.FLIGHT_SHOTS) await popup.screenshot({ path: `${process.env.FLIGHT_SHOTS}/code-${interfaceLanguage}-${size}-${theme}.png` });
+      }
+    }
+  }
+});

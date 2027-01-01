@@ -57,7 +57,8 @@ function statedLife(text: string): number | undefined {
   return size ? Number(amount) * size : undefined;
 }
 
-const textOf = (message: CueMessage): string => `${message.subject}\n${message.snippet}`;
+/** What the list knows of a message without opening it. */
+export const textOf = (message: CueMessage): string => `${message.subject}\n${message.snippet}`;
 
 /** Holds a code, used up or not. Such a message is judged here and never sent to an Assist provider. */
 export function hasCode(message: CueMessage): boolean {
@@ -67,6 +68,44 @@ export function hasCode(message: CueMessage): boolean {
   // List mail also writes about codes, so it has to show one.
   if (named) return CODE_DIGITS.test(text) || CODE_MIXED.test(text);
   return CONFIRMATION_CODE.test(text) && SIGNING_IN.test(text) && CODE_DIGITS.test(text);
+}
+
+const CODE_LABEL = String.raw`(?:(?<!\b(?:promo|promotion|coupon|discount|referral|gift|zip|postal|post|area|country|booking|order)\s)\b(?:(?:pass)?code|pin|otp|password)\b|验证码|校验码|动态码|动态密码|登录码|确认码|安全码|驗證碼|一次性(?:密码|代码))`;
+const WRAP = String.raw`[\s"'“”‘’「」【】\[\]()（）*:：]*`;
+/** "Your code is", "enter this code on the sign-in page:", "验证码为", right before the code. */
+const LABEL_BEFORE = new RegExp(String.raw`${CODE_LABEL}(?:[^\n.,!?;，。！？；\d]{0,60}(?:\bis\b|为|是|[:：]))?${WRAP}$`, "i");
+/** The same words can lead to a support line instead. */
+const OTHER_NUMBER = /\b(call|phone|support|order|account (number|id))\b|电话|客服|热线|订单/i;
+const VERB_BEFORE = new RegExp(String.raw`(?:\b(?:enter|use|type)\s|输入)${WRAP}$`, "i");
+/** "… is your sign-in code", "…是您的验证码", right after it. */
+const LABEL_AFTER = new RegExp(String.raw`^${WRAP}(?:is|为|是)\s*(?:your|the|an?|你的|您的)[^\n.!?。！？]{0,40}?${CODE_LABEL}`, "i");
+/** Anything shaped like a code: two groups of three, 4 to 10 digits that aren't a year, or capitals and digits mixed. */
+const CODE_SHAPE = /(?<![\w#$€£¥+.@/-])(?:\d{3}[ -]\d{3}(?![ -]?\d)|(?!(?:19|20)\d\d(?!\d))\d{4,10}|(?=[A-Z-]*\d)(?=[\d-]*[A-Z])(?:[A-Z\d]{5,8}|[A-Z\d]{3}-[A-Z\d]{3}))(?![\w@/-]|[.,:]\d)/g;
+/** How far around a possible code its label can be. */
+const LABEL_REACH = 120;
+
+/**
+ * The code to copy from a message that hasCode(), ready to paste, or null unless exactly one fits: copying the
+ * wrong number is worse than offering none. The words around a number decide; failing that, a line of its own does.
+ */
+export function codeIn(source: string): string | null {
+  // Google writes G-482913 and takes the digits alone. Some senders space the digits out.
+  const text = source.replace(/\bG-(?=\d{6}\b)/g, "")
+    .replace(/^[^\S\n]*\d(?:[^\S\n]\d){3,7}[^\S\n]*$/gm, (line) => line.replace(/\s/g, ""));
+  const labelled = new Set<string>();
+  const alone = new Set<string>();
+  for (const match of text.matchAll(CODE_SHAPE)) {
+    const [shape] = match;
+    const end = match.index + shape.length;
+    const code = /^[\d -]+$/.test(shape) ? shape.replace(/\D/g, "") : shape;
+    const before = text.slice(Math.max(0, match.index - LABEL_REACH), match.index);
+    const after = text.slice(end, end + LABEL_REACH);
+    const label = before.match(LABEL_BEFORE)?.[0];
+    if ((label && !OTHER_NUMBER.test(label)) || VERB_BEFORE.test(before) || LABEL_AFTER.test(after)) labelled.add(code);
+    else if (/(^|\n)[^\S\n]*$/.test(before) && /^[^\S\n]*(\n|$)/.test(after)) alone.add(code);
+  }
+  const found = labelled.size ? labelled : alone;
+  return found.size === 1 ? [...found][0] : null;
 }
 
 /** Why the message's own words say it needs the user now, or null once the time it gives is over. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CODE_LIFE_MS, cueIn, hasCode } from "../../src/shared/cues.ts";
+import { CODE_LIFE_MS, codeIn, cueIn, hasCode } from "../../src/shared/cues.ts";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -70,4 +70,36 @@ test("something to confirm counts until its link runs out, but not in list mail"
   assert.equal(cue("请验证您的邮箱", "点击链接完成验证"), "action");
   assert.equal(cue("Verify your email", "Verify your email address", MINUTE, true), null);
   assert.equal(cue("Weekly update", "No action required this week"), null, "only a subject can ask for action");
+});
+
+test("the code to copy comes out ready to paste", () => {
+  for (const [text, code] of [
+    ["Your verification code\nYour code is 482913. It expires in 10 minutes.", "482913"],
+    ["482 913 is your login code", "482913"],
+    ["G-482913 is your Google verification code.", "482913"],
+    ["Your one-time password\nUse 88213 to sign in.", "88213"],
+    ["Fieldnote confirmation code\nYour confirmation code is: 12766 Enter this code in your browser", "12766"],
+    ["Confirm your email\nClick below or enter this 6-digit code on the page where you signed up: 482913", "482913"],
+    ["Your application PIN\nYour PIN is: 482913775", "482913775"],
+    ["Fieldnote: E7K42M is your verification code\nEnter it to verify your email.", "E7K42M"],
+    ["Your sign-in code\nKQZ-4TR", "KQZ-4TR"],
+    ["您的验证码\n验证码 482913，10 分钟内有效。", "482913"],
+    ["您的登录验证码为【482913】，请勿告诉他人", "482913"],
+    ["482913是您的验证码", "482913"],
+    ["安全码 5521\n请在 5 分钟内输入", "5521"],
+    ["Sign in to Fieldnote\nHi Alex,\nHere is the code you asked for.\n482913\nOrder 77120934\n© 2027 Fieldnote, 94107 San Francisco", "482913"],
+    ["Your sign-in code\n4 8 2 9 1 3\nIt expires soon.", "482913"],
+  ]) assert.equal(codeIn(text), code, text);
+});
+
+test("no code is offered when none or several fit", () => {
+  for (const text of [
+    "Your verification code\nHi Alex, use the code below to sign in.",
+    "Your code is 482913\nYour code is 551204",
+    "Your verification code\nIf you did not request this code call support: 80012345",
+    "Your verification code\nFor your account ending 4821. Order #482913. © 2027",
+    "Your verification code\nCall 482-913-5521 or pay $1200",
+    "Your verification code\nUse promo code SAVE2027 at checkout",
+    "Your verification code\nhttps://example.com/482913",
+  ]) assert.equal(codeIn(text), null, text);
 });

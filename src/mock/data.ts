@@ -26,7 +26,7 @@ const MESSAGES: SampleMessage[] = [
     id: "m0", automated: true, accountId: "personal", ago: 6 * MIN, unsubscribe: "https://fieldnote.app/email-preferences",
     from: { name: "Fieldnote Accounts", email: "no-reply@fieldnote.app" },
     subject: "Verify your email",
-    snippet: "Welcome to Fieldnote! To finish setting up your account, verify your email address.",
+    snippet: "Welcome to Fieldnote! To finish setting up your account, verify your email address or enter the verification code: 915492",
     body: [
       "Hi Alex,",
       "Welcome to Fieldnote! To finish setting up your account, please verify your email address by clicking the link below.",
@@ -137,6 +137,14 @@ const MESSAGES: SampleMessage[] = [
     subject: "This week's harvest box",
     snippet: "Delicata squash, chard, apples, and the last of the honey. Pickup is Thursday 4–7.",
     body: ["Delicata squash, chard, apples, and the last of the honey.", "Pickup is Thursday from 4 to 7pm."],
+  },
+  {
+    id: "m11", automated: true, accountId: "shop", ago: 2 * DAY + 5 * HOUR, unsubscribe: "mailto:leave@paperandpine.example?subject=unsubscribe",
+    oneClick: { kind: "mail", to: "leave@paperandpine.example", subject: "unsubscribe", body: "" }, bulk: true, promotion: true,
+    from: { name: "Paper & Pine", email: "news@paperandpine.example" },
+    subject: "20% off gift boxes this week",
+    snippet: "Kraft boxes, tissue and ribbon for small shops. The offer ends Sunday.",
+    body: ["Kraft boxes, tissue and ribbon for small shops.", "Take 20% off every gift box until Sunday."],
   },
   {
     id: "r1", read: true, starred: true, accountId: "personal", ago: 4 * DAY,

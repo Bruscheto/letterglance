@@ -173,3 +173,20 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
   await page.locator(".login-connect").waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("copying a code and unsubscribing can be tried in the demo, and nothing leaves it", async t => {
+  const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator(".priority").filter({ hasText: "Verify your email" }).getByRole("button", { name: /915492/ }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "915492");
+  await page.locator(".others-row").click();
+  for (const [subject, target] of [["This week's harvest box", "greenleaf.farm"], ["20% off gift boxes this week", "leave@paperandpine.example"]]) {
+    await page.locator(".row").filter({ hasText: subject }).locator(".row-main").click();
+    await page.locator("button.peek-unsub").click();
+    const sheet = page.getByRole("dialog").filter({ hasText: target });
+    await sheet.locator(".primary-btn").click();
+    await page.locator("span.peek-unsub").waitFor();
+    await page.keyboard.press("Escape");
+  }
+  assert.deepEqual(errors, []);
+});
