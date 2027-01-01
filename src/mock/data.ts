@@ -132,6 +132,7 @@ const MESSAGES: SampleMessage[] = [
   },
   {
     id: "m10", automated: true, accountId: "personal", ago: 2 * DAY + 3 * HOUR, unsubscribe: "https://greenleaf.farm/newsletter/leave",
+    oneClick: { kind: "post", url: "https://greenleaf.farm/newsletter/leave" }, bulk: true, promotion: true,
     from: { name: "Greenleaf Farm Share", email: "hello@greenleaf.farm" },
     subject: "This week's harvest box",
     snippet: "Delicata squash, chard, apples, and the last of the honey. Pickup is Thursday 4–7.",

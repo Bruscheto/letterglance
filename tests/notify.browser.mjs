@@ -1,14 +1,9 @@
 // From new mail in Gmail to a Chrome notification: the production worker, Chrome's own alarm, network, storage and
 // notifications, against a local stand-in for the Gmail API.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { createServer } from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { promisify } from "node:util";
 import { launchExtension } from "./launchExtension.mjs";
+import { serveHttps } from "./serveHttps.mjs";
 
 const ME = "me@example.invalid";
 const FRIEND = "priya@example.invalid";
@@ -34,22 +29,10 @@ function answer(url) {
   };
 }
 
-async function serveGmail(t) {
-  const folder = await mkdtemp(join(tmpdir(), "letterglance-gmail-"));
-  t.after(() => rm(folder, { recursive: true, force: true }));
-  const [key, cert] = [join(folder, "key.pem"), join(folder, "cert.pem")];
-  await promisify(execFile)("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=gmail.googleapis.com", "-keyout", key, "-out", cert]);
-  const server = createServer({ key: await readFile(key), cert: await readFile(cert) }, (request, response) => {
-    const body = answer(new URL(request.url, "https://gmail.googleapis.com"));
-    response.writeHead(body ? 200 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(body ?? {}));
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    server.close();
-    server.closeAllConnections();
-  });
-  return server.address().port;
-}
+const serveGmail = (t) => serveHttps(t, "gmail.googleapis.com", (request, response) => {
+  const body = answer(new URL(request.url, "https://gmail.googleapis.com"));
+  response.writeHead(body ? 200 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(body ?? {}));
+});
 
 async function until(read, isDone, what) {
   const deadline = Date.now() + WAIT_MS;

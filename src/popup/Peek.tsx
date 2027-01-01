@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
 import { Attachments, Composer } from "./PeekParts.tsx";
+import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
 import { useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
 import { callToAction, linkify } from "../gmail/body.ts";
 import { gmailUrl } from "../shared/model.ts";
+import { isMarketing } from "../shared/unsubscribe.ts";
 import { fullTime, shortTime } from "../shared/time.ts";
 import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData } from "../shared/types.ts";
 import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
@@ -104,13 +106,16 @@ interface PeekProps {
   onStep: (delta: number) => void;
   onSnoozeMenu: (open: boolean) => void;
   onToggleStar: () => void;
+  /** The sender was already asked to stop. */
+  unsubscribed: boolean;
+  onUnsubscribe: () => Promise<void>;
   onReplyOpen: (open: boolean) => void;
   onDraft: (text: string) => void;
   onSend: (text: string) => void;
 }
 
 export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, assist,
-  onBack, onAct, onStep, onSnoozeMenu, onToggleStar, onReplyOpen, onDraft, onSend }: PeekProps) {
+  onBack, onAct, onStep, onSnoozeMenu, onToggleStar, unsubscribed, onUnsubscribe, onReplyOpen, onDraft, onSend }: PeekProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const [sender, setSender]=useState<string|null>(null);
@@ -118,6 +123,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
   const href = gmailUrl(account, message);
+  const marketing = isMarketing(message);
   const starLabel = t(message.starred ? "action.removeStar" : "action.star");
   const summary = assist.summary(message.id);
   const canAssist = assist.enabled && body.state !== "loading";
@@ -164,6 +170,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
       <article key={message.id} className="peek-body">
         <h2 className="peek-subject">{message.subject}</h2>
         <div className="peek-sender">
+          <div className="author-row">
           <button type="button" className="author-line" aria-expanded={sender===message.id}
             aria-label={t("sky.from")+" "+message.from.name} onClick={()=>setSender(sender===message.id?null:message.id)}>
             {account && <Swatch color={account.color}/>}
@@ -171,11 +178,13 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
             <CaretDown size={12}/>
             <time title={fullTime(i18n,message.receivedAt)} dateTime={new Date(message.receivedAt).toISOString()}>{shortTime(i18n,message.receivedAt)}</time>
           </button>
+          {marketing && <Unsubscribe message={message} account={account} sent={unsubscribed} onConfirm={onUnsubscribe} />}
+          </div>
           {sender===message.id && <div className="author-details">
             <span>{message.from.email}</span>
             {account && <span>{tRich(i18n,"peek.to",{account:account.email})}</span>}
             <span>{fullTime(i18n,message.receivedAt)}</span>
-            {message.unsubscribe && <a className="peek-unsub" href={message.unsubscribe} title={message.unsubscribe.replace(/^mailto:/, "")} target="_blank" rel="noopener noreferrer">{t("peek.unsubscribe")}</a>}
+            {message.unsubscribe && !marketing && <a className="peek-unsub" href={message.unsubscribe} title={message.unsubscribe.replace(/^mailto:/, "")} target="_blank" rel="noopener noreferrer">{t("peek.unsubscribe")}</a>}
           </div>}
         </div>
         {summary && <Summary entry={summary} />}

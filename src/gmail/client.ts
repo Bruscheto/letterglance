@@ -5,7 +5,9 @@ import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
 import { withSignature } from "../shared/signature.ts";
-import type { Attachment, Message, MessageBody } from "../shared/types.ts";
+import { senderTrust } from "../shared/spam.ts";
+import { oneClickFrom } from "../shared/unsubscribe.ts";
+import type { Attachment, Message, MessageBody, OneClick } from "../shared/types.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -156,7 +158,8 @@ export function parseUnsubscribe(value = ""): string | undefined {
   return targets.find((href) => href.startsWith("https:")) ?? targets.find((href) => href.startsWith("mailto:"));
 }
 
-const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "In-Reply-To", "Auto-Submitted", "List-Unsubscribe", "List-Id"]
+const METADATA_HEADERS = ["Subject", "From", "To", "Reply-To", "Message-ID", "References", "In-Reply-To", "Auto-Submitted", "List-Unsubscribe",
+  "List-Unsubscribe-Post", "List-Id", "Authentication-Results"]
   .map((name) => "metadataHeaders=" + name).join("&");
 
 /** Outlook marks these only in the subject; Gmail and others also say so in Auto-Submitted. */
@@ -181,6 +184,8 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
   const labels = item.labelIds || [];
   const from = parseFrom(header("from"));
   const unsubscribe = parseUnsubscribe(header("list-unsubscribe"));
+  // Gmail's own result is the topmost one, which is what header() finds.
+  const isConfirmed = senderTrust([header("authentication-results") ?? ""], from.email) === "confirmed";
   return {
     id, threadId: item.threadId, accountId: account,
     subject: header("subject") || "(No subject)",
@@ -198,6 +203,7 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
     reply: Boolean(header("in-reply-to") || header("references")),
     autoReply: isAutoReply(header("auto-submitted"), header("subject")),
     unsubscribe,
+    oneClick: isConfirmed ? oneClickFrom(header("list-unsubscribe"), header("list-unsubscribe-post")) : undefined,
     replyTo: header("reply-to"),
     rfcId: header("message-id"),
     references: header("references"),
@@ -345,12 +351,39 @@ export function replyMime(message: Message, text: string, from: string, signatur
     `Subject: ${encodeWord(oneLine(subject))}`,
     message.rfcId && `In-Reply-To: ${oneLine(message.rfcId)}`,
     references && `References: ${oneLine(references)}`,
-    "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
-  ].filter(Boolean);
-  const body = base64(withSignature(text, signature).replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
-  return headers.join("\r\n") + "\r\n\r\n" + body;
+  ];
+  return plainMime(headers, withSignature(text, signature));
+}
+
+/** An RFC 2822 message with a single base64 text/plain body. Empty headers are left out. */
+function plainMime(headers: (string | undefined)[], text: string): string {
+  const all = [...headers, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64"].filter(Boolean);
+  const body = base64(text.replace(/\r?\n/g, "\r\n")).replace(/.{76}/g, "$&\r\n");
+  return all.join("\r\n") + "\r\n\r\n" + body;
+}
+
+/**
+ * Asks a sender to stop. The request to its site is the fixed one RFC 8058 defines, without cookies or a referrer.
+ * Without access to that site the browser hides the answer, so this resolves once the request got there; it can't
+ * tell whether the sender accepted it.
+ */
+export async function sendUnsubscribe(way: OneClick, from: string, account: string): Promise<void> {
+  if (way.kind === "mail") {
+    const raw = encodeBase64Url(plainMime([from && `From: ${oneLine(from)}`, `To: ${oneLine(way.to)}`, `Subject: ${encodeWord(oneLine(way.subject))}`], way.body));
+    await gmail("messages/send", { method: "POST", body: JSON.stringify({ raw }) }, account);
+    return;
+  }
+  try {
+    await fetch(way.url, {
+      method: "POST", mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+      // It still goes out if the popup closes meanwhile.
+      keepalive: true,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }),
+    });
+  } catch {
+    throw new LocalizedError("errors.unsubscribeNotSent");
+  }
 }
 
 export function sendReply(message: Message, text: string, from: string, signature = ""): Promise<unknown> {

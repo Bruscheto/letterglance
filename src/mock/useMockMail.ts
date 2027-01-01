@@ -111,6 +111,7 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
         });
         send({ type: "reply-pending", key, holdMs: delayMs });
       }),
+      unsubscribe: async () => send({ type: "toast", label: t("status.unsubscribeSent") }),
       loadStarred: () => {},
       search(query) {
         const trimmed = query.trim();
