@@ -11,8 +11,8 @@ const FRAME_KEY = "lg:frame";
 const PAINT_ID = "paint";
 const SAVE_DELAY_MS = 400;
 /** Row and overlay states that belong to the moment, not to the next opening. */
-const TRANSIENT = [".new-pill-wrap", ".menu", ".sheet-scrim", ".hint", ".new-tag", ".row-check"];
-const TRANSIENT_CLASSES = ["is-active", "is-fresh", "is-leaving", "has-menu", "is-scrolled", "is-spinning", "is-selected"];
+const TRANSIENT = [".new-pill", ".departing-paper", ".fold-demo", ".preview-copy", ".menu", ".sheet-scrim", ".hint", ".row-check"];
+const TRANSIENT_CLASSES = ["expanded", "is-active", "is-fresh", "is-leaving", "has-menu", "is-scrolled", "is-spinning", "is-selected"];
 
 function popupElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>("#root > .lg");
@@ -24,7 +24,10 @@ function inboxMarkup(popup: HTMLElement): string | null | undefined {
   if (popup.querySelector(".view-inbox:not([data-mode='inbox']), .head-search, .head-select")) return undefined;
   const copy = popup.cloneNode(true) as HTMLElement;
   copy.querySelectorAll(TRANSIENT.join(",")).forEach((el) => el.remove());
+  copy.querySelectorAll(".is-fresh .row-main").forEach((el) => el.removeAttribute("aria-description"));
   copy.querySelectorAll(TRANSIENT_CLASSES.map((c) => "." + c).join(",")).forEach((el) => el.classList.remove(...TRANSIENT_CLASSES));
+  copy.querySelectorAll("[data-flight]").forEach((el) => el.removeAttribute("data-flight"));
+  copy.querySelectorAll('.priority [aria-expanded="true"], [aria-haspopup="menu"][aria-expanded="true"]').forEach((el) => el.setAttribute("aria-expanded", "false"));
   return copy.outerHTML;
 }
 

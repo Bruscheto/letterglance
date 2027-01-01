@@ -1,67 +1,11 @@
-import { Plus, Question, WarningCircle, WifiSlash } from "@phosphor-icons/react";
+import { ArrowUp, Keyboard, WarningCircle, WifiSlash } from "@phosphor-icons/react";
 import { IconButton, Kbd, Swatch } from "./ui.tsx";
-import { compactCount, fullCount } from "../shared/model.ts";
+import { compactCount } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
 import type { AccountView, ListMode, Toast } from "../shared/types.ts";
 import type { AssistNotice } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 import type { I18n } from "../i18n/index.ts";
-
-const MIN_SEGMENT_PX = 6;
-
-// The sorting bar shows how unread mail splits across accounts; it doubles as the filter indicator.
-function SortingBar({ accounts, filter }: { accounts: AccountView[]; filter: string }) {
-  const total = accounts.reduce((sum, a) => sum + a.unread, 0);
-  return (
-    <div className={total ? "sorting-bar" : "sorting-bar is-empty"} aria-hidden="true">
-      {accounts.map((account) => (
-        <span key={account.id} data-color={account.color}
-          className={filter === "all" || filter === account.id ? "is-on" : ""}
-          style={{ flexGrow: total ? account.unread : 1, minWidth: account.unread ? MIN_SEGMENT_PX : 0 }} />
-      ))}
-    </div>
-  );
-}
-
-interface AccountTabsProps {
-  accounts: AccountView[];
-  filter: string;
-  total: number;
-  loading: boolean;
-  onFilter: (id: string) => void;
-  onAdd: () => void;
-}
-
-export function AccountTabs({ accounts, filter, total, loading, onFilter, onAdd }: AccountTabsProps) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  if (accounts.length < 2) return <div className="tabs-rule" />;
-  return (
-    <nav className="tabs" aria-label={t("tabs.accounts")}>
-      <div className="tabs-track" role="tablist">
-        <button type="button" role="tab" aria-selected={filter === "all"} className="tab" onClick={() => onFilter("all")}
-          title={loading ? undefined : t("tabs.unread", { count: total, n: fullCount(i18n, total) })}>
-          {t("tabs.all")} {!loading && total > 0 && <span className="tab-count">{compactCount(i18n, total)}</span>}
-        </button>
-        {accounts.map((account) => (
-          <button key={account.id} type="button" role="tab" aria-selected={filter === account.id} className="tab" onClick={() => onFilter(account.id)}
-            title={loading || account.status === "reconnect" ? undefined
-              : t("tabs.unreadIn", { count: account.unread, n: fullCount(i18n, account.unread), account: account.label })}>
-            <Swatch color={account.color} />
-            {account.label}
-            {account.status === "reconnect" ? (
-              <WarningCircle size={13} weight="fill" className="tab-warn" aria-label={t("tabs.needsSignin")} />
-            ) : (
-              !loading && account.unread > 0 && <span className="tab-count">{compactCount(i18n, account.unread)}</span>
-            )}
-          </button>
-        ))}
-        <IconButton label={t("tabs.add")} className="tab-add" onClick={onAdd}><Plus size={13} /></IconButton>
-      </div>
-      <SortingBar accounts={accounts} filter={filter} />
-    </nav>
-  );
-}
 
 interface BannersProps {
   offline: boolean;
@@ -148,34 +92,6 @@ export function NoMatches({ query, searching }: { query: string; searching: bool
   );
 }
 
-interface CaughtUpProps {
-  account: AccountView | undefined;
-  accounts: AccountView[];
-  lastChecked: number;
-  onFilter: (id: string) => void;
-}
-
-export function CaughtUp({ account, accounts, lastChecked, onFilter }: CaughtUpProps) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const elsewhere = accounts.filter((a) => a.id !== account?.id && a.unread > 0);
-  return (
-    <div className="empty">
-      <h2>{account ? t("empty.caughtUpIn", { account: account.label }) : t("empty.caughtUp")}</h2>
-      <p>{t("empty.checkedAt", { time: shortTime(i18n, lastChecked) })}</p>
-      {account && elsewhere.length > 0 && (
-        <div className="empty-links">
-          {elsewhere.map((other) => (
-            <button key={other.id} type="button" className="tab" onClick={() => onFilter(other.id)}>
-              <Swatch color={other.color} /> {other.label} <span className="tab-count">{compactCount(i18n, other.unread)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5];
 
 export function Skeleton() {
@@ -197,6 +113,8 @@ export function Skeleton() {
 }
 
 interface StatusBarProps {
+  newCount: number;
+  onLatest: () => void;
   feedbackOnly?: boolean;
   toast: Toast | null;
   /** Assist progress and errors; an Undo toast takes precedence. */
@@ -208,12 +126,16 @@ interface StatusBarProps {
 }
 
 /** The footer doubles as the status line: last check, confirmations and Undo all appear here. */
-export function StatusBar({ toast, notice, feedbackOnly, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
+export function StatusBar({ newCount, onLatest, toast, notice, feedbackOnly, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
   const { t } = useI18n();
   if (feedbackOnly && !toast && !notice) return null;
   return (
     <footer className="status" role="status" aria-live="polite">
-      {toast ? (
+      {newCount > 0 && (!toast || toast.info) && !notice ? (
+        <button className="new-pill" type="button" onClick={onLatest}>
+          <ArrowUp size={13} weight="bold" />{t("status.newMessages", { count: newCount })}
+        </button>
+      ) : toast ? (
         <p className="status-text is-toast" key={toast.key}>
           <span title={toast.label}>{toast.label}</span>
           {!toast.info && (
@@ -227,7 +149,7 @@ export function StatusBar({ toast, notice, feedbackOnly, status, gmailHref, onUn
       )}
       {!feedbackOnly && <>
       <a href={gmailHref} target="_blank" rel="noreferrer" className="status-link">{t("status.openGmail")}</a>
-      <IconButton label={t("shortcuts.title")} shortcut="?" className="status-btn" onClick={onShortcuts}><Question size={15} /></IconButton>
+      <IconButton label={t("shortcuts.title")} shortcut="?" className="status-btn" onClick={onShortcuts}><Keyboard size={17} /></IconButton>
       </>}
       {toast && !toast.info && <span className="status-timer" key={"t" + toast.key} />}
     </footer>

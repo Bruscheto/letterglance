@@ -1,4 +1,7 @@
+import { useRef, useState, useSyncExternalStore } from "react";
 import "./popup.css";
+import "./flight.css";
+import { FoldPlayer } from "./FoldPlayer.tsx";
 import { StatusBar, statusText } from "./InboxChrome.tsx";
 import { InboxView } from "./InboxView.tsx";
 import { Login } from "./Login.tsx";
@@ -11,29 +14,50 @@ import { useInboxShortcuts } from "./useInboxShortcuts.ts";
 import { useArrivalChime } from "./useArrivalChime.ts";
 import { gmailUrl, sizeStyle } from "../shared/model.ts";
 import { useAssist } from "../ai/useAssist.ts";
-import type { MailSource } from "../shared/types.ts";
+import type { MailSource, Theme } from "../shared/types.ts";
 import { I18nProvider, useI18nFor } from "../i18n/react.tsx";
+
+const darkScheme = matchMedia("(prefers-color-scheme: dark)");
+function subscribeScheme(notify: () => void) {
+  darkScheme.addEventListener("change", notify);
+  return () => darkScheme.removeEventListener("change", notify);
+}
+
+export function useResolvedTheme(theme: Theme) {
+  const systemDark = useSyncExternalStore(subscribeScheme, () => darkScheme.matches);
+  return theme === "system" ? (systemDark ? "dark" : "light") : theme;
+}
 
 const UNDO_MS = 6000;
 const NOTICE_MS = 2400;
 const SIGNED_OUT = new Set(["onboarding", "connecting", "unconfigured"]);
 
-export function Popup({ mail }: { mail: MailSource }) {
+interface PopupProps {
+  mail: MailSource;
+  onFold?: (total: number, remaining: number) => void;
+  onExternal?: () => void;
+}
+
+export function Popup({ mail, onFold, onExternal }: PopupProps) {
+  const [preview, setPreview] = useState<{total: number; remaining: number} | null>(null);
   const { status, accounts, settings, capabilities, actions, toast } = mail;
+  const theme = useResolvedTheme(settings.theme);
   const i18n = useI18nFor(settings.interfaceLanguage);
   useArrivalChime(mail);
   const now = useNow();
   const assist = useAssist(mail.source,
     { language: settings.summaryLanguage, detail: settings.summaryDetail, instructions: settings.assistInstructions }, i18n);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   const nav = useInboxNavigation(mail, { now, judgement: assist.judgement });
-  useInboxShortcuts(mail, nav);
+  useInboxShortcuts(mail, nav, onExternal);
   useToastTimeout(toast, actions.dismissToast, UNDO_MS, NOTICE_MS);
 
   if (SIGNED_OUT.has(status)) {
     return (
       <I18nProvider value={i18n}>
-        <div className="lg" data-theme={settings.theme} data-view="login" style={sizeStyle(settings.size, true)}>
-          <Login auth={mail.auth} connecting={status === "connecting"} unconfigured={status === "unconfigured"}
+        <div className="lg" data-theme={theme} data-view="login" style={sizeStyle(settings.size, true)}>
+          <Login theme={theme} auth={mail.auth} connecting={status === "connecting"} unconfigured={status === "unconfigured"}
             onConnect={actions.connect} onCancel={actions.cancelConnect} />
         </div>
       </I18nProvider>
@@ -41,10 +65,15 @@ export function Popup({ mail }: { mail: MailSource }) {
   }
 
   const { peek } = nav;
+  const newCount = scrolled && nav.view.name === "inbox" ? nav.visible.filter(m => mail.freshIds.includes(m.id)).length : 0;
+  const showLatest = () => scrollRef.current?.scrollTo({ top: 0,
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   return (
     <I18nProvider value={i18n}>
-      <div className="lg" data-theme={settings.theme} data-view={nav.view.name} style={sizeStyle(settings.size)}>
-        {nav.view.name === "inbox" && <InboxView key="inbox" mail={mail} nav={nav} now={now} assist={assist} />}
+      <div className="lg" data-theme={theme} data-view={nav.view.name} style={sizeStyle(settings.size)}>
+        <div className="inbox-keep" hidden={nav.view.name !== "inbox"}>
+          <InboxView theme={theme} onFold={onFold ?? ((total, remaining) => setPreview({ total, remaining }))} mail={mail} nav={nav} now={now} assist={assist} scrollRef={scrollRef} scrolled={scrolled} setScrolled={setScrolled} />
+        </div>
 
         {peek && (
           <div className="view view-peek" key="peek">
@@ -66,9 +95,10 @@ export function Popup({ mail }: { mail: MailSource }) {
           </div>
         )}
 
-        <StatusBar feedbackOnly={nav.view.name === "settings"} toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
+        <StatusBar newCount={newCount} onLatest={showLatest} feedbackOnly={nav.view.name === "settings"} toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
           gmailHref={gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message)}
           status={statusText(i18n, { loading: status === "loading", refreshing: mail.refreshing, offline: mail.offline, lastChecked: mail.lastChecked, now })} />
+        {preview && <FoldPlayer {...preview} theme={theme} close={()=>setPreview(null)} />}
         {nav.keysOpen && <Shortcuts capabilities={capabilities} assist={assist.enabled} onClose={() => nav.setKeysOpen(false)} />}
       </div>
     </I18nProvider>

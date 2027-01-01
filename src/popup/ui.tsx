@@ -93,9 +93,25 @@ export function Menu({ label, onClose, up = false, children }: MenuProps) {
       if (!ref.current?.contains(event.target as Node)) close.current();
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        event.preventDefault();
+        const trigger = menu?.parentElement?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]');
+        close.current();
+        trigger?.focus({ preventScroll: true });
+        return;
+      }
+      if (!menu?.contains(event.target as Node) || event.target instanceof HTMLInputElement) return;
+      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>("button:enabled"));
+      if (!items.length) return;
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "ArrowDown" ? (index + 1) % items.length
+        : event.key === "ArrowUp" ? (index + items.length - 1) % items.length
+        : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault();
       event.stopPropagation();
-      close.current();
+      items[next].focus();
     }
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey, true);

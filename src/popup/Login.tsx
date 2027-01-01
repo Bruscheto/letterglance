@@ -1,5 +1,5 @@
 import { Check, WarningCircle } from "@phosphor-icons/react";
-import { LogoMark } from "./LogoMark.tsx";
+import { Paper } from "./Paper.tsx";
 import { Spinner } from "./ui.tsx";
 import type { AuthState } from "../shared/types.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
@@ -22,6 +22,7 @@ function Waiting({ onReopen, onCancel }: { onReopen: () => void; onCancel: () =>
 }
 
 interface LoginProps {
+  theme: string;
   auth: AuthState;
   connecting: boolean;
   unconfigured: boolean;
@@ -29,7 +30,7 @@ interface LoginProps {
   onCancel: () => void;
 }
 
-export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: LoginProps) {
+export function Login({ theme, auth, connecting, unconfigured, onConnect, onCancel }: LoginProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const { error } = auth;
@@ -37,9 +38,9 @@ export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: L
   return (
     <div className="login">
       <header className="head">
-        <h1 className="head-title login-brand"><LogoMark size={18} /> Letterglance</h1>
+        <h1 className="head-title login-brand">Letterglance</h1>
       </header>
-      <div className="sorting-bar is-empty" aria-hidden="true"><span /></div>
+
 
       {error && !connecting && (
         <div className="banner banner-error" role="alert">
@@ -55,6 +56,7 @@ export function Login({ auth, connecting, unconfigured, onConnect, onCancel }: L
       )}
 
       <div className="login-body">
+        <Paper step={3} theme={theme}/>
         <h2 className="login-title">{t("login.title")}</h2>
         <p className="login-copy">{t("login.copy")}</p>
 

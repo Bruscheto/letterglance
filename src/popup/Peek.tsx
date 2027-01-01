@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Archive, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star } from "@phosphor-icons/react";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
 import { useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
 import { callToAction, linkify } from "../gmail/body.ts";
 import { gmailUrl } from "../shared/model.ts";
-import { fullTime } from "../shared/time.ts";
+import { fullTime, shortTime } from "../shared/time.ts";
 import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData } from "../shared/types.ts";
 import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
@@ -113,6 +113,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   onBack, onAct, onStep, onSnoozeMenu, onToggleStar, onReplyOpen, onDraft, onSend }: PeekProps) {
   const i18n = useI18n();
   const { t } = i18n;
+  const [sender, setSender]=useState<string|null>(null);
   const [leaving, setLeaving] = useState(false);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
@@ -125,6 +126,8 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   useShortcuts({ "shift+s": summarize }, assist.enabled);
 
   function act(kind: RowAction, until?: number) {
+    if (leaving) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return onAct(kind, until);
     setLeaving(true);
     setTimeout(() => {
       setLeaving(false);
@@ -158,26 +161,22 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
         </a>
       </div>
 
-      <article className="peek-body">
+      <article key={message.id} className="peek-body">
         <h2 className="peek-subject">{message.subject}</h2>
         <div className="peek-sender">
-          <div>
+          <button type="button" className="author-line" aria-expanded={sender===message.id}
+            aria-label={t("sky.from")+" "+message.from.name} onClick={()=>setSender(sender===message.id?null:message.id)}>
+            {account && <Swatch color={account.color}/>}
             <span className="peek-name">{message.from.name}</span>
-            <time dateTime={new Date(message.receivedAt).toISOString()}>{fullTime(i18n, message.receivedAt)}</time>
-          </div>
-          <div className="peek-sender-sub">
-            <span className="peek-email">{message.from.email}</span>
-            {account && (
-              <span className="peek-to" title={account.email}>
-                {tRich(i18n, "peek.to", { account: <><Swatch color={account.color} /> {account.label}</> })}
-              </span>
-            )}
-          </div>
-          {message.unsubscribe && (
-            <a className="peek-unsub" href={message.unsubscribe} target="_blank" rel="noopener noreferrer" title={message.unsubscribe.replace(/^mailto:/, "")}>
-              {t("peek.unsubscribe")}
-            </a>
-          )}
+            <CaretDown size={12}/>
+            <time title={fullTime(i18n,message.receivedAt)} dateTime={new Date(message.receivedAt).toISOString()}>{shortTime(i18n,message.receivedAt)}</time>
+          </button>
+          {sender===message.id && <div className="author-details">
+            <span>{message.from.email}</span>
+            {account && <span>{tRich(i18n,"peek.to",{account:account.email})}</span>}
+            <span>{fullTime(i18n,message.receivedAt)}</span>
+            {message.unsubscribe && <a className="peek-unsub" href={message.unsubscribe} title={message.unsubscribe.replace(/^mailto:/, "")} target="_blank" rel="noopener noreferrer">{t("peek.unsubscribe")}</a>}
+          </div>}
         </div>
         {summary && <Summary entry={summary} />}
         <div className="peek-text" aria-busy={body.state === "loading"}>
@@ -218,7 +217,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
           )}
           <button type="button" className="secondary-btn" onClick={() => onReplyOpen(true)}
             title={t("common.withShortcut", { label: t("shortcuts.reply"), shortcut: "Shift+R" })}>
-            {t(draft ? "peek.continueReply" : "shortcuts.reply")}
+            <ArrowBendUpLeft size={16}/> {t(draft ? "peek.continueReply" : "shortcuts.reply")}
           </button>
         </div>
       )}

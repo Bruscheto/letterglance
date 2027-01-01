@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { build, nextToastKey, reducer } from "./reducer.ts";
+import { round } from "./round.ts";
+import { nextToastKey, reducer } from "./reducer.ts";
 import type { MockAction, MockState, ScenarioId } from "./reducer.ts";
 import { MOCK_CORRESPONDENTS, MOCK_SIGNATURES } from "./data.ts";
 import type { MockMessage } from "./data.ts";
@@ -8,7 +9,7 @@ import { matchesQuery } from "../shared/model.ts";
 import { ReplyCancelledError } from "../shared/errors.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { createI18n } from "../i18n/index.ts";
-import type { GlanceContext, MailActions, MailSource, Message, SearchState } from "../shared/types.ts";
+import type { GlanceContext, MailActions, MailSource, Message, SearchState, Settings } from "../shared/types.ts";
 
 const LATENCY_MS = 900;
 const LOADING_MS = 1800;
@@ -37,8 +38,8 @@ function mockGlance(account: { id: string; email: string }, messages: MockMessag
 }
 
 /** Sample mail for the web prototype, with simulated latency so loading and sign-in states are visible. */
-export function useMockMail(scenario: ScenarioId): MailSource {
-  const [state, dispatch] = useReducer(reducer, scenario, (s) => build(s));
+export function useMockMail(scenario: ScenarioId, count: number, settings: Partial<Settings>): MailSource {
+  const [state, dispatch] = useReducer(reducer, scenario, (s) => round(s, count, settings));
   const [search, setSearch] = useState<{ query: string; loading: boolean; ids: string[] } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const replies = useRef(new Map<number, () => void>());
@@ -53,12 +54,8 @@ export function useMockMail(scenario: ScenarioId): MailSource {
     timers.current = [];
   }, []);
 
-  const shown = useRef(scenario);
+  // Session remounts on reset, so the selected count and preferences stay together.
   useEffect(() => {
-    // The first scenario is already built; resetting it again would drop what the first render recorded.
-    if (shown.current !== scenario) dispatch({ type: "reset", scenario });
-    shown.current = scenario;
-    setSearch(null);
     if (scenario === "loading") later(() => dispatch({ type: "status", status: "ready" }), LOADING_MS);
     return cancelPending;
   }, [scenario, later, cancelPending]);

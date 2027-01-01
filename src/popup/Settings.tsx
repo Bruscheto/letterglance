@@ -191,16 +191,38 @@ function LanguageSettings({ value, onChange }: { value: InterfaceLanguage; onCha
 export function Settings({ accounts, settings, glance, assist, backgroundCheck, now, onTestNotification, onBack, onForgetSender, onAddAccount, onUpdateAccount, onMoveAccount, onRemoveAccount, onReconnect, onChange }: SettingsProps) {
   const { t } = useI18n();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [current,setCurrent]=useState(0);
+  const scroller=useRef<HTMLDivElement>(null);
+  const sections=["sky.accounts","sky.alerts","sky.general","sky.more"] as const;
+  const jump=(index:number)=>{
+    const parent=scroller.current;
+    const block=parent?.querySelectorAll<HTMLElement>(".prefs-block")[index];
+    if(parent && block){
+      parent.scrollTo({top:block.offsetTop,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"});
+    }
+  };
+  const readSection=()=>{
+    const parent=scroller.current;
+    if(!parent)return;
+    const blocks=[...parent.querySelectorAll<HTMLElement>(".prefs-block")];
+    const end=parent.scrollTop+parent.clientHeight>=parent.scrollHeight-2;
+    setCurrent(end?sections.length-1:Math.max(0,blocks.findLastIndex(el=>el.offsetTop<=parent.scrollTop+14)));
+  };
   return (
     <div className="settings">
       <div className="bar">
         <IconButton label={t("common.backToInbox")} shortcut="Esc" onClick={onBack}><ArrowLeft size={16} /></IconButton>
         <h2 className="bar-title">{t("settings.title")}</h2>
       </div>
-      <div className="settings-scroll">
+      <nav className="preference-nav" aria-label={t("settings.title")}>
+        {sections.map((name,i)=><button type="button" key={name} aria-current={current===i?"location":undefined} onClick={()=>jump(i)}>{t(name)}</button>)}
+      </nav>
+      <div className="settings-scroll" ref={scroller} onScroll={readSection}>
+        <div className="prefs-block">
         <AccountSettings badgeOff={settings.badge === "off"} notifyOff={settings.notify === "off"} accounts={accounts} glance={glance} onForgetSender={onForgetSender} onAdd={onAddAccount} onUpdate={onUpdateAccount}
           onMove={onMoveAccount} onRemove={onRemoveAccount} onReconnect={onReconnect} />
-
+        </div>
+        <div className="prefs-block">
         <section className="settings-group">
           <div className="settings-heading">
             <h3 className="settings-title"><Hash aria-hidden="true" />{t("settings.badge")}</h3>
@@ -231,6 +253,8 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
           </div>
         </section>
 
+        </div>
+        <div className="prefs-block">
         <section className="settings-group">
           <h3 className="settings-title"><BookOpen aria-hidden="true" />{t("settings.reading")}</h3>
           <div className="card">
@@ -240,8 +264,6 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
               checked={settings.checkSpam} onChange={(checkSpam) => onChange({ checkSpam })} />
           </div>
         </section>
-
-        <AssistSettings assist={assist} language={settings.summaryLanguage} onLanguage={(summaryLanguage) => onChange({ summaryLanguage })} />
 
         <LanguageSettings value={settings.interfaceLanguage} onChange={(interfaceLanguage) => onChange({ interfaceLanguage })} />
 
@@ -258,6 +280,10 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
           </div>
         </section>
 
+        </div>
+        <div className="prefs-block">
+        <AssistSettings assist={assist} language={settings.summaryLanguage} onLanguage={(summaryLanguage) => onChange({ summaryLanguage })} />
+
         <AdvancedSettings settings={settings} assist={assist} onChange={onChange} />
 
         <button type="button" className="about-row" onClick={() => setAboutOpen(true)}>
@@ -267,6 +293,7 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
         </button>
         {aboutOpen && <AboutSheet provider={assist.view?.provider ?? null} judgeOn={assist.judgeOn} onClose={() => setAboutOpen(false)} />}
         <Credits />
+        </div>
       </div>
     </div>
   );

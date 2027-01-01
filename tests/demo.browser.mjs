@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+test("Flight demo runs sample rounds in the shared popup without contacting Gmail", async t => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.context().route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "https://sample.invalid") {
+      errors.push(url.origin);
+      return route.abort();
+    }
+    const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
+    return route.fulfill({ path: fileURLToPath(new URL("../dist/client/" + path, import.meta.url)) });
+  });
+  await page.goto("https://sample.invalid/");
+  const shot = async name => {
+    if (!process.env.FLIGHT_SHOTS) return;
+    await page.waitForTimeout(380);
+    await page.screenshot({ path: process.env.FLIGHT_SHOTS + "/web-" + name + ".png" });
+  };
+  const select = n => page.locator(".count-select").getByRole("button", { name: String(n), exact: true }).click();
+  const expectCount = async n => {
+    await page.waitForFunction(count => document.querySelectorAll(".priority").length === count, n);
+    if (n) assert.equal(await page.locator(".verdict strong").innerText(), String(n));
+    else await page.locator(".summary.finished").waitFor();
+  };
+  await expectCount(3);
+  await shot("desktop");
+  for (const n of [5, 15, 50, 0, 1]) {
+    await select(n);
+    await expectCount(n);
+  }
+  await page.locator(".complete").click();
+  await page.locator("[data-flight=away]").waitFor();
+  await expectCount(0);
+  await page.locator(".dock").getByRole("button", { name: "模拟来信" }).click();
+  await expectCount(1);
+  await page.locator(".status-link").click();
+  await page.locator(".sample-notice").waitFor();
+  await page.keyboard.press("g");
+  assert.equal(page.context().pages().length, 1);
+
+  for (const [width, height, size, lang, theme] of [[375, 780, "small", "zh-Hans", "light"], [390, 844, "xlarge", "en", "dark"],
+    [1280, 800, "small", "en", "dark"], [1280, 800, "xlarge", "zh-Hans", "light"]]) {
+    await page.setViewportSize({ width, height });
+    if (await page.locator("html").getAttribute("lang") !== lang) await page.locator(".tools button").first().click();
+    if (await page.locator(".lg").getAttribute("data-theme") !== theme) await page.locator(".tools button").nth(1).click();
+    await page.locator(".tools button").last().click();
+    const options = page.locator(".preferences[open]");
+    assert.equal(await options.locator(".scenes button").count(), 8);
+    await options.locator(".segments button").nth(size === "small" ? 0 : 3).click();
+    await page.keyboard.press("Escape");
+    await select(15);
+    await expectCount(15);
+    assert.equal(await page.locator(".stage-popup").getAttribute("data-size"), size);
+    assert.equal(await page.locator(".lg").getAttribute("data-theme"), theme);
+    assert.equal(await page.locator("html").getAttribute("lang"), lang);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await shot(width + "-" + size);
+    // Fresh text, check circle and hover actions share one surface, even during the arrival animation.
+    await page.locator(".dock > button").nth(1).click();
+    await expectCount(16);
+    const fresh = page.locator(".priority.is-fresh").first();
+    const text = fresh.locator(".row-main");
+    assert.equal(await text.getAttribute("aria-description"), lang === "zh-Hans" ? "新邮件" : "New message");
+    assert.equal(await fresh.locator(".new-tag").count(), 0);
+    const clear = el => getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(el).animationName === "none";
+    assert.ok(await text.evaluate(clear));
+    await text.hover();
+    assert.ok(await text.evaluate(clear));
+    assert.ok(await fresh.locator(".row-actions").evaluate(clear));
+    await text.click();
+    await fresh.locator(".preview-copy").waitFor();
+    assert.ok(await text.evaluate(clear));
+    await select(15);
+    await page.locator(".dock > button").last().click();
+    const slider = page.getByRole("slider");
+    await slider.fill("6");
+    assert.equal(await slider.getAttribute("max"), "15");
+    await shot("fold-" + width);
+    await page.keyboard.press("Escape");
+    await expectCount(15);
+  }
+  const scene = async label => {
+    await page.locator(".tools button").last().click();
+    await page.locator(".scenes").getByRole("button", { name: label, exact: true }).click();
+  };
+  await scene("离线");
+  await page.locator(".banner").waitFor();
+  assert.equal(await page.locator(".dock > button").nth(1).isDisabled(), true);
+  await scene("登录失败");
+  await page.locator(".login .banner-error").waitFor();
+  await scene("普通收件箱");
+  await page.locator(".head-actions > button").nth(1).click();
+  for (let i = 0; i < 3; i++) {
+    await page.locator(".account-more button").last().click();
+    await page.locator(".menu-danger").click();
+    await page.locator(".confirm .danger-btn").click();
+  }
+  await page.locator(".login-connect").waitFor();
+  await page.locator(".wordmark").click();
+  await page.locator(".reopen").click();
+  await page.locator(".login-connect").waitFor();
+  assert.deepEqual(errors, []);
+});

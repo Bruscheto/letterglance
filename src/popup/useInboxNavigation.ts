@@ -108,9 +108,9 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     ? mail.search.results.filter((m) => fits(m) && !listed.some((l) => l.id === m.id))
     : [];
   const searching = term.length >= MIN_REMOTE_QUERY && !searchDone;
-  const glance = mode === "inbox" && !term ? splitGlance(listed) : null;
+  const glance = mode === "inbox" && query === null ? splitGlance(listed) : null;
   /** Everything the list shows, in order: the cursor, the message view and J/K move through this. */
-  const visible = glance ? (othersOpen ? [...glance.needs, ...glance.others] : glance.needs) : [...listed, ...remote];
+  const visible = glance ? (othersOpen ? [...glance.needs, ...glance.others] : glance.needs) : query !== null && !term ? listed.slice(0, 5) : [...listed, ...remote];
 
   function splitGlance(list: Message[]): GlanceSplit {
     const contextOf = (m: Message) => mail.glance[m.accountId] ?? EMPTY_GLANCE;
@@ -204,12 +204,12 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     setReplyOpen(false);
     setView({ name: "peek", id: message.id, snapshot: message, order });
     actions.markSeen(message.id);
-    if (settings.markOnOpen && isUnread(message) && isVisible(message.id)) actions.markRead([message.id]);
+    if (settings.markOnOpen && isUnread(message) && (isVisible(message.id) || listed.some(m => m.id === message.id))) actions.markRead([message.id]);
   }
 
   function openPeek(message: Message) {
     setSnoozeFor(null);
-    showMessage(message, visible.map((m) => m.id));
+    showMessage(message, (isVisible(message.id) ? visible : listed).map((m) => m.id));
   }
 
   const peekView = view.name === "peek" ? view : null;
@@ -278,6 +278,7 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
   }
 
   function openSearch() {
+    setCursor(null);
     setQuery((current) => current ?? "");
     setSnoozeFor(null);
   }

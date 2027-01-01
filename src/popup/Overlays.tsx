@@ -39,16 +39,26 @@ export function Shortcuts({ capabilities, assist, onClose }: ShortcutsProps) {
   const { t } = useI18n();
   const rows = SHORTCUTS.filter(([label]) => (label !== "shortcuts.archive" || capabilities.archive)
     && (label !== "shortcuts.snooze" || capabilities.snooze) && (label !== "shortcuts.summarize" || assist));
+  const groups: [MessageKey,MessageKey[]][]=[
+    ["sky.navigation",["shortcuts.move","shortcuts.open","shortcuts.search","shortcuts.lists","shortcuts.back"]],
+    ["sky.mail",["shortcuts.read","shortcuts.archive","shortcuts.snooze","shortcuts.select","shortcuts.star","shortcuts.reply","shortcuts.summarize","shortcuts.undo"]],
+    ["sky.more",["shortcuts.gmail","shortcuts.oneAccount","shortcuts.allAccounts","shortcuts.size","shortcuts.openAnywhere"]]
+  ];
   return (
     <Sheet title={t("shortcuts.title")} onClose={onClose}>
-      <dl className="shortcut-list">
-        {rows.map(([label, keys]) => (
-          <div key={label}>
-            <dt>{t(label)}</dt>
-            <dd>{keys.map((key) => <Kbd key={key}>{key}</Kbd>)}</dd>
-          </div>
-        ))}
-      </dl>
+      {groups.map(([name,labels])=>(
+        <section className="key-group" key={name}>
+          <h3>{t(name)}</h3>
+          <dl className="shortcut-list">
+            {rows.filter(([label])=>labels.includes(label)).map(([label,keys])=>(
+              <div key={label}>
+                <dt>{t(label)}</dt>
+                <dd>{keys.map(key=><Kbd key={key}>{key}</Kbd>)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
     </Sheet>
   );
 }

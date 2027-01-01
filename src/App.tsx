@@ -1,41 +1,20 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowClockwise, ArrowLeft, ArrowRight, LockSimple, Star } from "@phosphor-icons/react";
-import { useI18nFor } from "./i18n/react.tsx";
-import { LogoMark } from "./popup/LogoMark.tsx";
-import { Popup } from "./popup/Popup.tsx";
-import { SCENARIOS } from "./mock/reducer.ts";
-import type { ScenarioId } from "./mock/reducer.ts";
+import { useEffect, useState, useRef } from "react";
+import { ArrowCounterClockwise, EnvelopeSimple, Moon, Play, SlidersHorizontal, Sun, X, Check, PaperPlaneTilt } from "@phosphor-icons/react";
+import { FoldPlayer } from "./popup/FoldPlayer.tsx";
+import { Popup, useResolvedTheme } from "./popup/Popup.tsx";
 import { useMockMail } from "./mock/useMockMail.ts";
+import { SCENARIOS, type ScenarioId } from "./mock/reducer.ts";
+import { I18nProvider, useI18nFor } from "./i18n/react.tsx";
+import { SIZES } from "./shared/model.ts";
+
 import { badgeCount, badgeText } from "./shared/badge.ts";
 import { EMPTY_GLANCE, unseenNeeds } from "./shared/glance.ts";
-import type { MailSource } from "./shared/types.ts";
+import type { MailSource, Settings } from "./shared/types.ts";
+import "./study.css";
 
-function Toolbar({ badge, freshIds, open, onToggle }: { badge: string; freshIds: string[]; open: boolean; onToggle: () => void }) {
-  const button = useRef<HTMLButtonElement>(null);
-  const last = useRef(freshIds);
-  useEffect(() => {
-    const arrived = freshIds.some(id => !last.current.includes(id));
-    last.current = freshIds;
-    if (arrived && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      button.current?.querySelector("svg")?.animate(
-        [0, -7, 5, -2, 0].map(angle => ({ transform: `rotate(${angle}deg)` })),
-        { duration: 360, easing: "ease-in-out" },
-      );
-    }
-  }, [freshIds]);
-  return (
-    <div className="browser-bar">
-      <div className="lights" aria-hidden="true"><span /><span /><span /></div>
-      <div className="nav" aria-hidden="true"><ArrowLeft size={14} /><ArrowRight size={14} /><ArrowClockwise size={14} /></div>
-      <div className="omnibox" aria-hidden="true"><LockSimple size={11} /> example.com/quarterly-plan <Star size={12} className="star" /></div>
-      <button ref={button} type="button" className={"ext-icon" + (open ? " is-open" : "")} aria-pressed={open} onClick={onToggle}
-        aria-label={`Letterglance${badge ? `, ${badge} unread` : ""}`}>
-        <LogoMark size={18} />
-        {badge && <span className="badge" key={badge}>{badge}</span>}
-      </button>
-    </div>
-  );
-}
+const counts = [0, 1, 3, 5, 15, 50];
+const requestedCount = new URLSearchParams(location.search).get("count");
+const initialCount = counts.find((n) => String(n) === requestedCount) ?? 3;
 
 // The same badge rule the extension uses, applied to the sample mail.
 function prototypeBadge(mail: MailSource): string {
@@ -44,70 +23,204 @@ function prototypeBadge(mail: MailSource): string {
     account,
     unread: account.unread,
     people: mail.messages.filter((m) => m.accountId === account.id && !m.automated).length,
-    needs: unseenNeeds(mail.messages.filter((m) => m.accountId === account.id), mail.glance[account.id] ?? EMPTY_GLANCE, mail.glanced).length,
+    needs: unseenNeeds(
+      mail.messages.filter((m) => m.accountId === account.id),
+      mail.glance[account.id] ?? EMPTY_GLANCE,
+      mail.glanced,
+    ).length,
   }));
   return badgeText(badgeCount(mail.settings, rows));
 }
 
+interface Round {
+  count: number;
+  scenario: ScenarioId;
+  settings: Partial<Settings>;
+  id: number;
+}
+
 export function App() {
-  const [scenario, setScenario] = useState<ScenarioId>("inbox");
+  const [round, setRound] = useState<Round>({
+    count: initialCount,
+    scenario: "inbox",
+    settings: { interfaceLanguage: "zh-Hans", theme: "light" },
+    id: 0,
+  });
+  return <Session key={round.id} round={round} start={setRound} />;
+}
+
+function Session({ round, start }: { round: Round; start: (round: Round) => void }) {
+  const { count, scenario } = round;
+  const mail = useMockMail(scenario, count, round.settings);
+  const { actions, settings } = mail;
+  const i18n = useI18nFor(settings.interfaceLanguage);
+  const { t, lang } = i18n;
   const [open, setOpen] = useState(true);
-  const mail = useMockMail(scenario);
-  const { t } = useI18nFor(mail.settings.interfaceLanguage);
-
-  function choose(id: ScenarioId) {
-    setScenario(id);
-    setOpen(true);
-  }
-
+  const badge = !open && prototypeBadge(mail);
+  const options = useRef<HTMLDialogElement>(null);
+  const [previewRound, setPreviewRound] = useState<{ total: number; remaining: number } | null>(null);
+  const playFold = (total = count, remaining = total) => {
+    setPreviewRound({ total, remaining });
+  };
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!preview) return;
+    const timeout = setTimeout(() => setPreview(false), 3200);
+    return () => clearTimeout(timeout);
+  }, [preview]);
+  const reset = (n = count, state = scenario) => start({ count: n, scenario: state, settings, id: round.id + 1 });
+  const dark = useResolvedTheme(settings.theme) === "dark";
   return (
-    <div className="stage">
-      <header className="proto proto-intro">
-        <h1 className="proto-title">Letterglance</h1>
-        <p className="proto-copy">{t("demo.about")}</p>
-        <a className="proto-install" href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp">{t("demo.install")}</a>
-        <p className="proto-links">
-          <a href="https://github.com/Bruscheto/letterglance">{t("demo.source")}</a>
-          <a href="privacy.html">{t("demo.privacy")}</a>
-        </p>
-        <p className="proto-sample">{t("demo.sample")}</p>
-      </header>
-
-      <div className="browser">
-        <Toolbar freshIds={mail.freshIds} badge={prototypeBadge(mail)} open={open} onToggle={() => setOpen(!open)} />
-        <div className="page" aria-hidden="true">
-          <span className="line w60" /><span className="line w90" /><span className="line w80" />
-          <span className="line w40" /><span className="block" /><span className="line w70" /><span className="line w85" />
-        </div>
-        {open && (
-          <div className="popup-anchor">
-            <Popup key={scenario} mail={mail} />
-          </div>
-        )}
-      </div>
-
-      <aside className="proto proto-controls" aria-label="Demo controls">
-        <h2 className="proto-label">Show a state</h2>
-        <div className="proto-states" role="radiogroup" aria-label="Demo state">
-          {SCENARIOS.map((s) => (
-            <button key={s.id} type="button" role="radio" aria-checked={scenario === s.id} onClick={() => choose(s.id)}>
-              <span>{s.label}</span>
-              <small>{s.hint}</small>
-            </button>
-          ))}
-        </div>
-        <h2 className="proto-label">Simulate</h2>
-        <button type="button" className="proto-action" disabled={!mail.canReceive} onClick={mail.actions.receive}>
-          {mail.canReceive ? "Receive a new email" : "No more test emails"}
+    <main className="study" data-dark={dark}>
+      <header className="mast">
+        <button
+          type="button"
+          className="wordmark"
+          title={t(open ? "demo.hide" : "demo.show")}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <PaperPlaneTilt size={27} weight="fill" />
+          Letterglance
+          {badge && <span className="badge">{badge}</span>}
         </button>
-        <h2 className="proto-label">Try this</h2>
-        <ul className="proto-tips">
-          <li>Point at a message and mark it as read. Watch the bar under the tabs shrink.</li>
-          <li>Press <kbd>J</kbd> and <kbd>K</kbd> to move, <kbd>Enter</kbd> to open, <kbd>R</kbd> to mark as read and go to the next message.</li>
-          <li>Scroll down, then receive an email to see the jump-to-new button.</li>
-          <li>Rename or recolor an account in Settings.</li>
-        </ul>
-      </aside>
-    </div>
+        <div className="tools">
+          <button type="button" onClick={() => actions.updateSettings({ interfaceLanguage: lang === "zh-Hans" ? "en" : "zh-Hans" })}>
+            {t("demo.switchLanguage")}
+          </button>
+          <button
+            type="button"
+            aria-label={t(dark ? "settings.themeLight" : "settings.themeDark")}
+            onClick={() => actions.updateSettings({ theme: dark ? "light" : "dark" })}
+          >
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <button type="button" onClick={() => options.current?.showModal()} aria-label={t("air.more")}>
+            <SlidersHorizontal size={18} />
+            <span>{t("air.more")}</span>
+          </button>
+        </div>
+      </header>
+      <div className="studio">
+        {open ? (
+          <div
+            className="stage-popup"
+            data-size={settings.size}
+            onClickCapture={(e) => {
+              if (e.target instanceof Element && e.target.closest("a")) {
+                e.preventDefault();
+                setPreview(true);
+              }
+            }}
+          >
+            <Popup key={mail.accounts.length ? "connected" : "onboarding"} onFold={playFold} mail={mail} onExternal={() => setPreview(true)} />
+            {preview && (
+              <div className="sample-notice" role="status">
+                {t("study.local")}
+                <button type="button" onClick={() => setPreview(false)}>
+                  {t("study.dismiss")}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <button type="button" className="reopen" onClick={() => setOpen(true)}>
+            <PaperPlaneTilt size={25} weight="fill" />
+            {t("demo.show")}
+          </button>
+        )}
+        <div className="dock">
+          <div className="count-select" role="group" aria-label={t("air.count")} title={t("air.count")}>
+            {counts.map((n) => (
+              <button type="button" key={n} aria-pressed={n === count && scenario === "inbox"} onClick={() => reset(n, "inbox")}>
+                {n}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="again" onClick={() => reset()} aria-label={t("study.reset")} title={t("study.reset")}>
+            <ArrowCounterClockwise size={17} />
+          </button>
+          <button
+            type="button"
+            disabled={!mail.canReceive}
+            onClick={actions.receive}
+            aria-label={t("air.arrival")}
+            title={t("air.arrival")}
+          >
+            <EnvelopeSimple size={18} />
+            <span>{t("air.arrival")}</span>
+          </button>
+          <button type="button" onClick={() => playFold()} aria-label={t("air.replay")} title={t("air.replay")}>
+            <Play size={15} weight="fill" />
+            <span>{t("air.replay")}</span>
+          </button>
+        </div>
+      </div>
+      <footer className="site-foot">
+        <small>{t("study.sample")}</small>
+      </footer>
+      <dialog
+        ref={options}
+        className="preferences"
+        aria-label={t("air.more")}
+        onClick={(e) => {
+          if (e.target === options.current) options.current.close();
+        }}
+      >
+        <div className="dialog-body">
+          <div className="dialog-heading">
+            <h2>{t("air.more")}</h2>
+            <button type="button" aria-label={t("demo.close")} onClick={() => options.current?.close()}>
+              <X size={18} />
+            </button>
+          </div>
+          <h3>{t("settings.size")}</h3>
+          <div className="segments" role="group" aria-label={t("settings.size")}>
+            {SIZES.map((s) => (
+              <button type="button" key={s.id} onClick={() => actions.updateSettings({ size: s.id })} aria-pressed={s.id === settings.size}>
+                {t(`size.${s.id}`)}
+              </button>
+            ))}
+          </div>
+          <h3>{t("study.scene")}</h3>
+          <div className="scenes">
+            {SCENARIOS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={scenario === id}
+                onClick={() => {
+                  options.current?.close();
+                  reset(count, id);
+                }}
+              >
+                {t(`study.${id}`)}
+                {scenario === id && <Check weight="bold" size={14} />}
+              </button>
+            ))}
+          </div>
+          <div className="demo-links">
+            <a
+              href="https://chromewebstore.google.com/detail/letterglance/eoobaofkejchldbiglegniejoolabdjp"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("demo.install")}
+            </a>
+            <a href="https://github.com/Bruscheto/letterglance" target="_blank" rel="noreferrer">
+              {t("demo.source")}
+            </a>
+            <a href="privacy.html" target="_blank" rel="noreferrer">
+              {t("demo.privacy")}
+            </a>
+          </div>
+        </div>
+      </dialog>
+      {previewRound && (
+        <I18nProvider value={i18n}>
+          <FoldPlayer {...previewRound} theme={dark ? "dark" : "light"} close={() => setPreviewRound(null)} />
+        </I18nProvider>
+      )}
+    </main>
   );
 }

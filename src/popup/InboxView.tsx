@@ -1,45 +1,85 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ArrowUp } from "@phosphor-icons/react";
-import { AccountTabs, Banners, CaughtUp, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
+import { useI18n } from "../i18n/react.tsx";
+import { shortTime } from "../shared/time.ts";
+import { Swatch } from "./ui.tsx";
+import { MagnifyingGlass } from "@phosphor-icons/react";
+import { useEffect, useLayoutEffect, useRef, useEffectEvent, type RefObject, useState } from "react";
+import { GlanceTitle } from "./GlanceTitle.tsx";
+import { Banners, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
 import { MessageList } from "./MessageList.tsx";
 import { SpamSection } from "./SpamSection.tsx";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
-import type { MailSource } from "../shared/types.ts";
+import type { MailSource, Message } from "../shared/types.ts";
 import type { Assist } from "../ai/useAssist.ts";
-import { useI18n } from "../i18n/react.tsx";
+
+function recentSenders(listed: Message[]) {
+  const senders = new Map<string,Message>();
+  for (const message of listed) {
+    if (!senders.has(message.from.email)) senders.set(message.from.email,message);
+    if (senders.size === 3) break;
+  }
+  return [...senders.values()];
+}
 
 interface InboxViewProps {
+  theme: string;
+  onFold:(total:number, remaining:number)=>void;
   mail: MailSource;
   nav: InboxNavigation;
   now: number;
   assist: Assist;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  scrolled: boolean;
+  setScrolled: (value: boolean) => void;
 }
 
-const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
+export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, scrolled, setScrolled }: InboxViewProps) {
   const { status, accounts, settings, capabilities, actions } = mail;
-  const { t } = useI18n();
-  const [scrolled, setScrolled] = useState(false);
   const [asking, setAsking] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const { visible, listed, remote, activeFilter, filterAccount, mode, term, selected } = nav;
+  const locale=useI18n();
+  const { t }=locale;
+  const { visible, listed, remote, activeFilter, filterAccount, mode, term, selected, glance } = nav;
+  const savedTop = useRef(0);
+  const searching = nav.query !== null;
+  const active = nav.view.name === "inbox" && !searching;
+  const previous = useRef({ activeFilter, mode, term, searching });
+  useLayoutEffect(() => {
+    const last = previous.current;
+    previous.current = { activeFilter, mode, term, searching };
+    const sameList = last.activeFilter === activeFilter && last.mode === mode;
+    if (sameList && last.searching === searching && last.term === term) return;
+    const restore = sameList && last.searching && !searching;
+    scrollRef.current?.scrollTo({ top: restore ? savedTop.current : 0 });
+  }, [activeFilter, mode, term, searching, scrollRef]);
+
+  const pending = glance?.needs.length;
+  const othersOpen = glance?.othersOpen;
+  useLayoutEffect(() => {
+    if (pending === 0 && !othersOpen) scrollRef.current?.scrollTo({ top: 0 });
+  }, [pending, othersOpen, scrollRef]);
   const inboxUnread = activeFilter === "all" ? mail.total : filterAccount?.unread ?? 0;
   const loading = status === "loading" || (mode === "starred" && mail.starred === null);
-  const { glance } = nav;
+  // The title unmounts during searches. Keep each scope's round with the inbox.
+  const peaks = useRef(new Map<string, number>());
+  const total = Math.max(pending ?? 0, peaks.current.get(activeFilter) ?? 0, 1);
+  useLayoutEffect(() => {
+    if (pending === undefined || !glance?.settled || loading) return;
+    if (pending) peaks.current.set(activeFilter, total);
+    else peaks.current.delete(activeFilter);
+  }, [pending, activeFilter, total, glance?.settled, loading]);
   // With the glance, mail folded away still counts: Mark all means everything listed, not only what needs you.
   const unreadShown = (glance ? listed : visible).filter(isUnread);
-  const unseenIds = glance?.settled ? glance.seenIds.filter((id) => !mail.glanced.includes(id)).join("\n") : "";
-  const hasRows = glance ? listed.length > 0 : visible.length > 0;
-  const freshCount = visible.filter((m) => mail.freshIds.includes(m.id)).length;
+  const unseenIds = active && glance?.settled ? glance.seenIds.filter((id) => !mail.glanced.includes(id)).join("\n") : "";
+  const hasRows = !!glance || visible.length > 0;
   // Older unread loads into Inbox and People; Starred and search results come whole.
   const moreIn = mode === "starred" || term ? [] : mail.moreIn.filter((id) => activeFilter === "all" || id === activeFilter);
   const signedOut = accounts.filter((a) => a.status === "reconnect" && (activeFilter === "all" || a.id === activeFilter));
 
   // With "Let Assist judge what needs me" on, opening the popup asks Assist about unread mail it hasn't judged yet.
-  const judgeIds = glance?.settled && assist.judgeReady ? listed.map((m) => m.id).join("\n") : "";
+  const judgeIds = active && glance?.settled && assist.judgeReady && !mail.refreshing
+    ? listed.map((m) => m.id).join("\n") : "";
   const judgeListed = useEffectEvent(() => assist.judge(listed, mail.messages, mail.glance));
   useEffect(() => {
     if (judgeIds) judgeListed();
@@ -64,8 +104,12 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
     nav.setCursor(null);
     actions.markRead(unreadShown.map((m) => m.id));
   };
-  const scrollToTop = () => scrollRef.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
   const leaveSearch = (open: boolean) => {
+    if(!term && listed.length){
+      if(open)nav.openPeek(listed[0]);
+      else scrollRef.current?.querySelector<HTMLButtonElement>(".find-people button")?.focus();
+      return;
+    }
     const first = visible[0];
     if (!first) return;
     nav.setCursor(first.id);
@@ -96,10 +140,12 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
       );
     }
     return (
-      <ListHeader mode={mode} count={mode === "inbox" ? inboxUnread : listed.length} loading={loading}
+      <ListHeader mode={mode} filter={activeFilter} accounts={accounts} onFilter={nav.chooseFilter} loading={loading}
         refreshing={mode === "starred" ? mail.starredLoading : mail.refreshing}
         shown={unreadShown.length} allShown={!moreIn.length} onMode={nav.chooseMode} onSearch={nav.openSearch}
         onWarm={(next) => next === "starred" && mode !== "starred" && actions.loadStarred()}
+        onAdd={actions.addAccount} needs={glance?.needs.length ?? 0}
+        onMarkNeeds={() => { if (glance) actions.markRead(glance.needs.map(m => m.id)); }}
         onMarkAll={markAll} onRefresh={mode === "starred" ? () => actions.loadStarred(true) : actions.refresh}
         onSettings={() => nav.setView({ name: "settings" })} />
     );
@@ -109,29 +155,43 @@ export function InboxView({ mail, nav, now, assist }: InboxViewProps) {
     if (mail.error) return null;
     if (term) return <NoMatches query={term} searching={nav.searching} />;
     if (mode !== "inbox") return <EmptyList mode={mode} account={filterAccount} inboxCount={inboxUnread} onMode={nav.chooseMode} />;
-    return <CaughtUp account={filterAccount} accounts={accounts} lastChecked={mail.lastChecked} onFilter={nav.chooseFilter} />;
+    return null;
   }
 
   return (
     <div className={"view view-inbox" + (scrolled ? " is-scrolled" : "")} data-mode={mode}>
       {header()}
-      <AccountTabs accounts={accounts} filter={activeFilter} total={mail.total} loading={status === "loading"}
-        onFilter={nav.chooseFilter} onAdd={actions.addAccount} />
-      <div className="scroll" ref={scrollRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}>
-        {scrolled && freshCount > 0 && (
-          <div className="new-pill-wrap">
-            <button type="button" className="new-pill" onClick={scrollToTop}>
-              <ArrowUp size={12} weight="bold" /> {t("status.newMessages", { count: freshCount })}
-            </button>
-          </div>
-        )}
+      <div className="scroll" ref={scrollRef} onScroll={e=>{setScrolled(e.currentTarget.scrollTop>0);if(!searching)savedTop.current=e.currentTarget.scrollTop;}}>
         <Banners offline={mail.offline} lastChecked={mail.lastChecked} error={mail.error} reconnect={signedOut}
           refreshing={mail.refreshing} onRetry={actions.retry} onReconnect={actions.reconnect} />
         {loading ? (
           <Skeleton />
+        ) : searching && !term && listed.length ? (
+          <section className="find-start" onKeyDown={e=>{
+            if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;
+            e.preventDefault();
+            const results=Array.from(e.currentTarget.querySelectorAll("button"));
+            const next=results.indexOf(e.target as HTMLButtonElement)+(e.key==="ArrowDown"?1:-1);
+            if(next<0)e.currentTarget.closest(".view")?.querySelector<HTMLInputElement>(".search-field input")?.focus();
+            else results[next]?.focus();
+          }}>
+            <h2>{t("sky.senders")}</h2>
+            <div className="find-people">
+              {recentSenders(listed).map(m=><button type="button" key={m.id} onClick={()=>{
+                  nav.setQuery(m.from.email);
+                  scrollRef.current?.closest(".view")?.querySelector<HTMLInputElement>(".search-field input")?.focus();
+                }}><MagnifyingGlass size={14}/><span>{m.from.name}</span></button>)}
+            </div>
+            <h2>{t("sky.recent")}</h2>
+            {listed.slice(0,5).map(m=><button type="button" className="found-message" key={m.id} onClick={()=>nav.openPeek(m)}>
+              <Swatch color={nav.accountById[m.accountId]?.color}/><span>{m.subject}</span>
+              <time>{shortTime(locale,m.receivedAt,now)}</time>
+            </button>)}
+          </section>
         ) : hasRows ? (
-          <MessageList messages={glance ? glance.others : listed} spam={spam} remote={remote}
-            glance={glance && { ...glance, asks, checking: !glance.settled || assist.judging, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
+          <MessageList key={activeFilter} messages={glance ? glance.others : listed} spam={spam} remote={remote}
+            title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging}/>}
+            glance={glance && { ...glance, asks, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}

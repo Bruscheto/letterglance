@@ -30,11 +30,12 @@ export function useShortcuts(bindings: Bindings, enabled = true): void {
   useEffect(() => {
     if (!enabled) return undefined;
     function onKey(event: KeyboardEvent) {
-      if (isTyping(event.target) || event.altKey || isComposing(event)) return;
+      if (event.defaultPrevented || document.querySelector("dialog[open]") || isTyping(event.target) || event.altKey || isComposing(event)) return;
       const mod = event.metaKey || event.ctrlKey;
       const shifted = event.shiftKey && /^[a-z]$/i.test(event.key);
       const key = (mod ? "mod+" : "") + (shifted ? "shift+" : "") + event.key.toLowerCase();
       if (mod && key !== "mod+z") return;
+      if (key === "enter" && event.target instanceof HTMLElement && event.target.closest("button, a")) return;
       const handler = latest.current[key];
       if (!handler) return;
       event.preventDefault();

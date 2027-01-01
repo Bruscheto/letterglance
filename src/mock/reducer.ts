@@ -1,24 +1,14 @@
 /** The prototype's sample-mail state machine. Pure, so every scenario is testable without React. */
 import { ARRIVING_MESSAGES, MOCK_ACCOUNTS, initialMessages, spamMessages, withTimestamps } from "./data.ts";
 import type { MockMessage, MockSpam, SampleMessage } from "./data.ts";
-import { DEFAULT_SETTINGS } from "../shared/model.ts";
+import { ACCOUNT_COLORS, DEFAULT_SETTINGS } from "../shared/model.ts";
 import { withAccountMoved, withAccountPatch } from "../shared/store.ts";
 import { createI18n } from "../i18n/index.ts";
 import type { MessageKey, Translate } from "../i18n/index.ts";
 import type { Account, AccountStatus, MailStatus, SenderMark, Settings, Toast } from "../shared/types.ts";
 
-export type ScenarioId = "first-run" | "sign-in-error" | "inbox" | "spam" | "loading" | "caught-up" | "reconnect" | "offline";
-
-export const SCENARIOS: readonly { id: ScenarioId; label: string; hint: string }[] = [
-  { id: "first-run", label: "First run", hint: "Before Gmail is connected" },
-  { id: "sign-in-error", label: "Sign-in failed", hint: "Gmail access wasn't granted" },
-  { id: "inbox", label: "Inbox", hint: "Three accounts with unread mail" },
-  { id: "spam", label: "Found in spam", hint: "An interview email Gmail filtered" },
-  { id: "loading", label: "Loading", hint: "Opening while mail loads" },
-  { id: "caught-up", label: "Caught up", hint: "Nothing left to read" },
-  { id: "reconnect", label: "Needs sign-in", hint: "One account is signed out" },
-  { id: "offline", label: "Offline", hint: "No connection, showing saved mail" },
-];
+export const SCENARIOS = ["inbox", "offline", "loading", "reconnect", "spam", "caught-up", "first-run", "sign-in-error"] as const;
+export type ScenarioId = typeof SCENARIOS[number];
 
 export type MockAccount = Account & { status: AccountStatus };
 type DoneKind = NonNullable<MockMessage["done"]>;
@@ -157,7 +147,7 @@ function receive(state: MockState, manual: boolean): MockState {
     arriving: state.arriving.filter((m) => m !== next),
     messages: [...withTimestamps([next]), ...state.messages],
     freshIds: [...state.freshIds, next.id],
-    toast: info(t("status.newMessageFrom", { name: next.from.name })),
+    toast: state.toast && !state.toast.info ? state.toast : info(t("status.newMessageFrom", { name: next.from.name })),
   };
 }
 
@@ -226,7 +216,10 @@ export function reducer(state: MockState, action: MockAction): MockState {
     case "toast":
       return { ...state, toast: info(action.label) };
     case "add-account": {
-      const next = MOCK_ACCOUNTS.find((a) => !state.accounts.some((b) => b.id === a.id));
+      const extras: Account[] = ["Research & Correspondence", "Studio North", "Alumni"].map((label, i) => ({
+        id: "extra" + i, label, email: "sample" + i + "@example.com", color: ACCOUNT_COLORS[(i + 3) % ACCOUNT_COLORS.length], badge: true, notify: true,
+      }));
+      const next = [...MOCK_ACCOUNTS, ...extras].find((a) => !state.accounts.some((b) => b.id === a.id));
       return next ? { ...state, accounts: [...state.accounts, connectedAccount(next)] } : state;
     }
     case "reconnected":
@@ -235,8 +228,10 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, accounts: withAccountPatch(state.accounts, action.id, action.patch) as MockAccount[] };
     case "move-account":
       return { ...state, accounts: withAccountMoved(state.accounts, action.id, action.delta) as MockAccount[] };
-    case "remove-account":
-      return { ...state, accounts: state.accounts.filter((a) => a.id !== action.id) };
+    case "remove-account": {
+      const accounts = state.accounts.filter((a) => a.id !== action.id);
+      return { ...state, accounts, status: accounts.length ? state.status : "onboarding" };
+    }
     case "settings":
       return { ...state, settings: { ...state.settings, ...action.patch } };
     case "mark-sender": {

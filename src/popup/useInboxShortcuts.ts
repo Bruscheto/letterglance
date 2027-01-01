@@ -10,7 +10,7 @@ const MAX_ACCOUNT_KEYS = 9;
  * Keyboard triage: J/K move, Enter opens, R/E/S act (on the selection when there is one), X selects, / searches,
  * V switches lists, * stars, Shift+R replies, U undoes, 0–9 switch accounts, +/− resize.
  */
-export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation): void {
+export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation, onExternal?: () => void): void {
   const { accounts, capabilities, actions, settings, toast } = mail;
   const { view, peek, cursorId, visible, selected } = nav;
   const inList = view.name === "inbox";
@@ -56,7 +56,7 @@ export function useInboxShortcuts(mail: MailSource, nav: InboxNavigation): void 
     "shift+r": () => peek && nav.setReplyOpen(true),
     u: undo,
     "mod+z": undo,
-    g: () => window.open(gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message), "_blank", "noreferrer"),
+    g: onExternal ?? (() => window.open(gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message), "_blank", "noreferrer")),
     "?": () => nav.setKeysOpen((open) => !open),
     escape: nav.back,
   }, ready && view.name !== "settings");

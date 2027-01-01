@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { Archive, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
+import { Archive, ArrowUpRight, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
 import { isUnread } from "./useInboxNavigation.ts";
 import type { GlanceSplit, RowAction } from "./useInboxNavigation.ts";
-import { firstName, othersText, reasonText, verdictText } from "../shared/glance.ts";
+import { firstName, reasonText } from "../shared/glance.ts";
 import { groupLabel, groupOf, shortTime } from "../shared/time.ts";
 import type { Group } from "../shared/time.ts";
 import type { AccountView, Capabilities, Message, SenderMark } from "../shared/types.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 
-const LEAVE_MS = 180;
+const LEAVE_MS = 215;
 const STICKY_LABEL = 36;
 /** Start loading older mail a full screen before the end of the list, so it is usually in before the user gets there. */
 const LOAD_AHEAD = "0px 0px 100% 0px";
@@ -20,9 +20,10 @@ function revealInList(element: HTMLElement | null) {
   const scroller = element?.closest(".scroll");
   if (!element || !scroller) return;
   const row = element.getBoundingClientRect();
+  const scale = row.height / element.offsetHeight || 1;
   const box = scroller.getBoundingClientRect();
-  if (row.top < box.top + STICKY_LABEL) scroller.scrollTop -= box.top + STICKY_LABEL - row.top;
-  else if (row.bottom > box.bottom) scroller.scrollTop += row.bottom - box.bottom;
+  if (row.top < box.top + STICKY_LABEL) scroller.scrollTop -= (box.top + STICKY_LABEL - row.top)/scale;
+  else if (row.bottom > box.bottom) scroller.scrollTop += (row.bottom - box.bottom)/scale;
 }
 
 function groupMessages(messages: Message[], now: number): { group: Group; items: Message[] }[] {
@@ -56,6 +57,7 @@ function MoreMenu({ message, glance }: { message: Message; glance: RowGlance }) 
       <IconButton label={t("row.more")} aria-expanded={open} onClick={() => setOpen(!open)}><DotsThree size={15} weight="bold" /></IconButton>
       {open && (
         <Menu label={t("row.actions", { name: message.from.name })} onClose={() => setOpen(false)}>
+          {glance.reason && <p className="why">{glance.reason}</p>}
           <button type="button" role="menuitem" onClick={() => { setOpen(false); glance.onMark(message, glance.mark); }}>{label}</button>
         </Menu>
       )}
@@ -84,11 +86,14 @@ interface MessageRowProps {
   onSnoozeMenu: (id: string | null) => void;
   onHover: () => void;
   onLeave: () => void;
+  priority: boolean;
+  expanded: boolean;
+  onExpand: () => void;
   glance?: RowGlance;
 }
 
 function MessageRow({ message, account, showAccount, active, fresh, selecting, selected, inStarred, now, capabilities, snoozeOpen, removes,
-  onOpen, onAct, onSelect, onSnoozeMenu, onHover, onLeave, glance }: MessageRowProps) {
+  onOpen, onAct, onSelect, onSnoozeMenu, onHover, onLeave, glance, priority, expanded, onExpand }: MessageRowProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const ref = useRef<HTMLLIElement>(null);
@@ -99,6 +104,11 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
   useEffect(() => {
     if (active && !ref.current?.matches(":hover")) revealInList(ref.current);
   }, [active]);
+  useEffect(()=>{
+    if(!expanded)return;
+    const id=requestAnimationFrame(()=>revealInList(ref.current));
+    return ()=>cancelAnimationFrame(id);
+  },[expanded]);
 
   /** Rows that leave the list slide out first; the rest change in place. */
   function leave(kind: RowAction, until?: number) {
@@ -106,43 +116,50 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
       onAct(kind, message.id, until);
       return;
     }
+    if (leaving) return;
+    ref.current?.style.setProperty("--height", ref.current.offsetHeight + "px");
     setLeaving(true);
-    setTimeout(() => onAct(kind, message.id, until), LEAVE_MS);
+    setTimeout(() => onAct(kind, message.id, until), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : LEAVE_MS);
   }
 
   function click(event: MouseEvent) {
     const select = unread && (selecting || event.metaKey || event.ctrlKey || event.shiftKey);
     if (select) onSelect(message.id);
+    else if (priority) onExpand();
     else onOpen(message);
   }
 
   const triage = unread ? [true, capabilities.archive, capabilities.snooze].filter(Boolean).length : 0;
+  const snooze = snoozeOpen && <SnoozeMenu onClose={() => onSnoozeMenu(null)} onPick={(until) => leave("snooze", until)} />;
   const actionCount = triage + (inStarred ? 1 : 0) + (glance ? 1 : 0);
-  const classes = ["row", active && "is-active", fresh && "is-fresh", leaving && "is-leaving", snoozeOpen && "has-menu",
+  const classes = ["row", priority && "priority", expanded && "expanded", active && "is-active", fresh && "is-fresh", leaving && "is-leaving", snoozeOpen && "has-menu",
     selected && "is-selected", !unread && "is-read", !actionCount && "no-actions"];
   return (
     <li ref={ref} className={classes.filter(Boolean).join(" ")} data-color={showAccount ? account?.color : undefined}
       style={{ "--actions": actionCount } as CSSProperties} onPointerEnter={onHover} onPointerLeave={onLeave}>
-      <button type="button" className="row-main" onClick={click} aria-pressed={selecting && unread ? selected : undefined}
+      {priority && !selecting && <button type="button" className="complete" aria-label={t("action.markRead")} title={t("action.markRead")} onClick={()=>leave("read")}><Check size={13} weight="bold"/></button>}
+      <button type="button" className="row-main" onClick={click} aria-expanded={priority ? expanded:undefined} aria-pressed={selecting && unread ? selected : undefined}
+        aria-description={fresh ? t("row.new") : undefined}
         aria-label={t(labelKey, { sender: message.from.name, subject: message.subject, account: account?.label ?? "" })}>
         <span className="row-text">
           <span className="row-top">
             {selecting && unread && <span className="row-check" aria-hidden="true">{selected && <Check size={10} weight="bold" />}</span>}
             {showAccount && account && <Swatch color={account.color} />}
             <span className="sender" title={showAccount ? account?.label : undefined}>{message.from.name}</span>
-            {fresh && <span className="new-tag">{t("row.new")}</span>}
             {message.starred && !inStarred && <Star size={11} weight="fill" className="star-mark" aria-label={t("list.starred")} />}
             {message.attachment && <Paperclip size={12} className="clip" aria-label={t("row.attachment")} />}
             <time dateTime={new Date(message.receivedAt).toISOString()}>{shortTime(i18n, message.receivedAt, now)}</time>
           </span>
-          <span className="subject">{message.subject}</span>
+          <span className="subject" title={message.subject}>{message.subject}</span>
           <span className={glance?.ask ? "snippet is-ask" : "snippet"}>{glance?.ask ?? message.snippet}</span>
-          {glance?.reason && <span className="row-reason">{glance.reason}</span>}
+
         </span>
       </button>
-      {actionCount > 0 && (
+      {priority && expanded && <div className="preview-copy">{message.snippet}</div>}
+      {actionCount > 0 && (!selecting || snoozeOpen) && (
         <div className="row-actions">
-          {unread && <IconButton label={t("action.markRead")} shortcut="R" onClick={() => leave("read")}><Check size={15} /></IconButton>}
+          {priority && <button type="button" className="open-mail" aria-label={t("flight.read")} onClick={()=>onOpen(message)}><ArrowUpRight size={15}/><span>{t("flight.read")}</span></button>}
+          {!priority && unread && <IconButton label={t("action.markRead")} shortcut="R" onClick={() => leave("read")}><Check size={15} /></IconButton>}
           {unread && capabilities.archive && (
             <IconButton label={t("action.archive")} shortcut="E" onClick={() => leave("archive")}><Archive size={15} /></IconButton>
           )}
@@ -154,10 +171,11 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
           {inStarred && (
             <IconButton label={t("action.removeStar")} shortcut="*" onClick={() => leave("unstar")}><Star size={15} weight="fill" /></IconButton>
           )}
+          {priority && snooze}
           {glance && <MoreMenu message={message} glance={glance} />}
         </div>
       )}
-      {snoozeOpen && <SnoozeMenu onClose={() => onSnoozeMenu(null)} onPick={(until) => leave("snooze", until)} />}
+      {!priority && snooze}
     </li>
   );
 }
@@ -204,13 +222,12 @@ function LoadOlder({ loading, count, onLoad }: LoadOlderProps) {
 /** The glance as the list shows it, with what Assist wrote about each needs-you message. */
 interface ListGlance extends GlanceSplit {
   asks: Record<string, string>;
-  /** The verdict may still change. */
-  checking: boolean;
   onToggleOthers: () => void;
   onMark: OnMark;
 }
 
 interface MessageListProps {
+  title: ReactNode;
   /** The folded row for mail in spam, right under the verdict so it shows without scrolling. */
   spam?: ReactNode;
   /** With a glance, only the mail that can wait: needs-you mail comes from `glance`. */
@@ -244,11 +261,12 @@ interface MessageListProps {
   onAddAccount: () => void;
 }
 
-export function MessageList({ messages, spam, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
+export function MessageList({ title, messages, spam, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
   freshIds, now, capabilities, showHint, singleAccount, canLoadMore, loadingMore, onLoadMore, onOpen, onAct, onSnoozeMenu, onCursor, onSeen,
   onDismissHint, onAddAccount }: MessageListProps) {
   const i18n = useI18n();
   const { t } = i18n;
+  const [expanded, setExpanded] = useState<string | null>(null);
   const listed = !glance || glance.othersOpen;
   const groups = listed ? groupMessages(messages, now) : [];
   const rowGlance = (message: Message, needs: boolean): RowGlance | undefined => {
@@ -261,6 +279,9 @@ export function MessageList({ messages, spam, glance, remote, searching, selecte
   const row = (message: Message, needs = false) => (
     <MessageRow
       key={message.id}
+      priority={needs}
+      expanded={needs && expanded===message.id && !selected.length}
+      onExpand={()=>setExpanded(id=>id===message.id?null:message.id)}
       message={message}
       account={accountById[message.accountId]}
       showAccount={filter === "all" && !singleAccount}
@@ -292,15 +313,22 @@ export function MessageList({ messages, spam, glance, remote, searching, selecte
       )}
       {glance && (
         <section className="glance" aria-label={t("glance.label")}>
-          <h2 className="verdict" aria-live="polite">{glance.checking && !glance.needs.length ? t("glance.checking") : verdictText(i18n, glance.needs.length, glance.sure)}</h2>
+          {title}
           {spam}
           {glance.needs.length > 0 && <ul className="rows">{glance.needs.map((m) => row(m, true))}</ul>}
           {glance.othersCount > 0 && (
             <button type="button" className={"others-row" + (glance.othersOpen ? " is-open" : "")} aria-expanded={glance.othersOpen} onClick={glance.onToggleOthers}>
-              <span>{othersText(i18n, glance.othersCount, glance.sure)}</span>
+              <span>{!glance.needs.length && !glance.othersOpen ? t("air.recent") : t("air.other")}</span>
+              <span className="other-count">{!glance.needs.length && !glance.othersOpen ? t("air.expand",{count:glance.othersCount}) : glance.othersCount}</span>
               <CaretDown size={12} weight="bold" aria-hidden="true" />
             </button>
           )}
+          {!glance.needs.length && !glance.othersOpen && messages.slice(0,2).map(m => (
+            <button key={m.id} type="button" className="recent-mail" onClick={() => {glance.onToggleOthers(); onOpen(m);}}>
+              <Swatch color={accountById[m.accountId]?.color ?? "blue"} />
+              <span>{m.from.name}</span><span>{m.subject}</span><time>{shortTime(i18n, m.receivedAt, now)}</time>
+            </button>
+          ))}
         </section>
       )}
       {groups.map((group) => (

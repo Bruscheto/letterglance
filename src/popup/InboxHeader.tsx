@@ -1,17 +1,18 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Archive, ArrowClockwise, Check, Checks, Clock, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
-import { IconButton, SnoozeMenu, Spinner } from "./ui.tsx";
-import { LIST_MODES } from "./useInboxNavigation.ts";
+import { Archive, ArrowClockwise, CaretDown, Check, Tray, Users, Star, DotsThree, Clock, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { IconButton, Menu, SnoozeMenu, Spinner, Swatch, onMenuTriggerPointerDown } from "./ui.tsx";
 import { fullCount } from "../shared/model.ts";
-import type { Capabilities, ListMode } from "../shared/types.ts";
+import { LIST_MODES } from "./useInboxNavigation.ts";
+import type { AccountView, Capabilities, ListMode } from "../shared/types.ts";
 import { isComposing } from "./hooks.ts";
 import { useI18n } from "../i18n/react.tsx";
 
 interface ListHeaderProps {
   mode: ListMode;
-  /** Unread in the current list; shown beside its name. */
-  count: number;
+  accounts: AccountView[];
+  filter: string;
+  onFilter: (id: string) => void;
   refreshing: boolean;
   loading: boolean;
   /** Unread messages the list shows; older unread may still be in Gmail. */
@@ -21,36 +22,70 @@ interface ListHeaderProps {
   /** Pointing at a list starts loading it, so it is usually in by the click. */
   onWarm: (mode: ListMode) => void;
   onSearch: () => void;
+  needs: number;
+  onAdd: () => void;
+  onMarkNeeds: () => void;
   onMarkAll: () => void;
   onRefresh: () => void;
   onSettings: () => void;
 }
 
-export function ListHeader({ mode, count, refreshing, loading, shown, allShown, onMode, onWarm, onSearch, onMarkAll, onRefresh, onSettings }: ListHeaderProps) {
+export function ListHeader({ mode, accounts, filter, onFilter, refreshing, loading, shown, allShown, onMode, onWarm, onSearch, onMarkAll, onRefresh, onSettings, onAdd, onMarkNeeds, needs }: ListHeaderProps) {
   const i18n = useI18n();
   const { t } = i18n;
+  const [open, setOpen] = useState<"account" | "actions" | null>(null);
+  const current = accounts.find(a => a.id === filter);
+  const close = () => setOpen(null);
+  const choose = (next: typeof open) => setOpen(next === open ? null : next);
+  const views = { inbox:Tray, people:Users, starred:Star };
+  const unread = accounts.reduce((n, a) => n + a.unread, 0);
+  const hasSubset = needs !== 0 && needs < shown;
   const markLabel = t(allShown ? "header.markAll" : "header.markShown", { count: shown });
   return (
     <header className="head">
-      <div className="modes" role="tablist" aria-label={t("header.lists")}>
-        {LIST_MODES.map(({ id }) => (
-          <button key={id} type="button" role="tab" className="mode" aria-selected={mode === id} onClick={() => onMode(id)}
-            onPointerEnter={() => onWarm(id)} onFocus={() => onWarm(id)}
-            title={t("header.listHint", { list: t(`list.${id}`) })}>
-            {t(`list.${id}`)}
-            {mode === id && mode !== "starred" && !loading && count > 0 && <span className="head-count">{fullCount(i18n, count)}</span>}
+      <div className="view-pickers">
+        {accounts.length>0 && <div className="menu-anchor account-picker">
+          <button type="button" className="pick" title={current?.email ?? t("air.scope")} aria-haspopup="menu" aria-expanded={open==="account"}
+            onPointerDown={onMenuTriggerPointerDown} onClick={()=>choose("account")}>
+            <span className="account-stack">{(current?[current]:accounts.slice(0,4)).map(a=><Swatch key={a.id} color={a.color}/>)}</span>
+            <span>{current?.label ?? (accounts.length===1 ? accounts[0].label : t("air.all"))}</span><CaretDown size={11} weight="bold"/>
           </button>
-        ))}
+          {open==="account" && <Menu label={t("tabs.accounts")} onClose={close}>
+            <button type="button" role="menuitemradio" aria-checked={!current} onClick={()=>{close();onFilter("all");}}>
+              <Tray size={16}/><span>{t("air.all")}</span>{!loading && <small>{t("tabs.unread",{count:unread,n:fullCount(i18n, unread)})}</small>}{!current && <Check size={14} weight="bold"/>}
+            </button>
+            {accounts.map(a=><button type="button" key={a.id} role="menuitemradio" aria-checked={filter===a.id}
+              onClick={()=>{close();onFilter(a.id);}}>
+              <Swatch color={a.color}/><span>{a.label}<small>{a.email}</small></span>
+              {a.id===filter && <Check size={14} weight="bold"/>}
+              <small>{a.status==="reconnect" ? t("tabs.needsSignin") : !loading && t("tabs.unread",{count:a.unread,n:fullCount(i18n,a.unread)})}</small>
+            </button>)}
+          </Menu>}
+        </div>}
       </div>
+      {mode!=="inbox" && <button className="return-list" type="button" onClick={()=>onMode("inbox")}>{t(`list.${mode}`)} <X size={12}/></button>}
       <div className="head-actions">
-        <IconButton label={t("header.search")} shortcut="/" onClick={onSearch}><MagnifyingGlass size={16} /></IconButton>
-        <IconButton label={shown ? markLabel : t("header.nothingToMark")} disabled={!shown || loading} onClick={onMarkAll}>
-          <Checks size={16} />
-        </IconButton>
-        <IconButton label={t("header.refresh")} className={refreshing ? "is-spinning" : ""} disabled={refreshing || loading} onClick={onRefresh}>
-          <ArrowClockwise size={16} />
-        </IconButton>
-        <IconButton label={t("settings.title")} onClick={onSettings}><GearSix size={16} /></IconButton>
+        <IconButton label={t("header.search")} shortcut="/" onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
+        <IconButton label={t("settings.title")} onClick={onSettings}><GearSix size={18} /></IconButton>
+        <span className="menu-anchor">
+          <IconButton label={t("air.menu")} aria-haspopup="menu" aria-expanded={open==="actions"} onClick={() => choose("actions")}><DotsThree size={21} weight="bold"/></IconButton>
+          {open==="actions" && <Menu label={t("air.menu")} onClose={close}>
+            {LIST_MODES.map(({id}) => {
+              const Icon=views[id];
+              return <button key={id} type="button" role="menuitemradio" aria-checked={mode===id}
+                onPointerEnter={() => onWarm(id)} onFocus={() => onWarm(id)}
+                onClick={() => {close();onMode(id);}}>
+                <Icon size={16}/><span>{t(`list.${id}`)}</span>{mode===id && <Check size={14} weight="bold"/>}
+              </button>;
+            })}
+            <hr/>
+            <button type="button" role="menuitem" disabled={refreshing||loading} onClick={()=>{close();onRefresh()}}><ArrowClockwise size={16}/>{t("header.refresh")}</button>
+            <hr/>
+            {hasSubset && <button type="button" role="menuitem" onClick={() => {close(); onMarkNeeds();}}>{t("study.markNeeds",{count: needs})}</button>}
+            <button type="button" role="menuitem" disabled={!shown || loading} onClick={() => {close(); onMarkAll();}}>{shown ? markLabel : t("header.nothingToMark")}</button>
+            <button type="button" role="menuitem" onClick={() => {close(); onAdd();}}>{t("tabs.add")}</button>
+          </Menu>}
+        </span>
       </div>
     </header>
   );

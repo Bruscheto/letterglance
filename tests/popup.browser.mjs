@@ -89,6 +89,9 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   const popup = page.locator("#root .lg");
   for (const { label } of accounts) {
     await popup.getByText(label + " mail 1", { exact: true }).click();
+    const preview = popup.locator(".priority.expanded");
+    await preview.getByText("Preview", { exact: true }).filter({ visible: true }).waitFor();
+    await preview.getByRole("button", { name: "Read in full" }).click();
     await popup.getByText(label + " body 1", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
   }
@@ -139,6 +142,15 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   }, accounts[1].id);
   const retained = await page.evaluate(async () => (await chrome.storage.session.get("lg:bodies"))["lg:bodies"].bodies);
   assert.deepEqual(Object.keys(retained).sort(), [1, 2, 3, 4, 5].map((id) => knownKey(accounts[0].id, String(id))));
+  await popup.locator(".account-more button").last().click();
+  await popup.locator(".menu-danger").click();
+  await popup.locator(".confirm .danger-btn").click();
+  await popup.getByRole("button", { name: "Choose a Google account" }).waitFor();
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto(url);
+  await reopened.locator("#root .login-connect").waitFor();
+  assert.equal(await reopened.locator(".row-main").count(), 0);
   assert.deepEqual(errors, []);
 });
 
@@ -152,14 +164,14 @@ test("the snooze menu stays in the list and clear of its button", async (t) => {
   await button.waitFor({ state: "attached" });
   const directions = new Set();
   for (const interfaceLanguage of ["en", "zh-Hans"]) {
-    for (const [size, zoom] of [["small", 1], ["xlarge", 1.35]]) {
-      const settings = { ...data.local["lg:settings"], interfaceLanguage, size };
+    for (const [size, zoom, theme] of [["small", 1, "light"], ["small", 1, "dark"], ["xlarge", 1.35, "light"], ["xlarge", 1.35, "dark"]]) {
+      const settings = { ...data.local["lg:settings"], interfaceLanguage, size, theme };
       await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), settings);
-      await page.locator(`#root .lg[style*="zoom: ${zoom};"]`).waitFor();
+      await page.locator(`#root .lg[data-theme="${theme}"][style*="zoom: ${zoom};"]`).waitFor();
       await page.locator(`#root .lg:lang(${interfaceLanguage})`).waitFor();
       // From the top of the list to its last visible pixels, including where the largest size has no room on either side.
       for (const place of [0, 0.25, 0.5, 0.75, 1]) {
-        const at = `${interfaceLanguage}, ${size}, ${place} of the way down`;
+        const at = `${interfaceLanguage}, ${theme}, ${size}, ${place} of the way down`;
         const spots = await button.evaluate(async (element, share) => {
           const row = element.closest(".row");
           const list = row.closest(".scroll");
@@ -180,4 +192,170 @@ test("the snooze menu stays in the list and clear of its button", async (t) => {
     }
   }
   assert.deepEqual([...directions].sort(), [false, true], "both directions were tried");
+});
+
+test("Flight in the extension follows the inbox and stays inside the popup", async (t) => {
+  const { context, worker } = await launchExtension(t);
+  const data = fixture();
+  delete data.session["lg:spam:" + accounts[1].id];
+  data.local["lg:settings"] = { interfaceLanguage: "en", seenHint: true, size: "small", theme: "light" };
+  for (const account of accounts) {
+    data.session["lg:glance:" + account.id] = {
+      self: [account.id], sent: { "sender@example.invalid": true }, starred: {},
+      labels: {}, marked: {}, marksAt: Date.now(),
+    };
+    const inbox = data.session["lg:inbox:" + account.id];
+    inbox.messages[0].subject = "Design review / 设计评审 " + "Q4 milestones ".repeat(7);
+    inbox.messages[0].attachment = true;
+    inbox.messages[0].starred = true;
+    inbox.messages[0].from.name = "Jamie Lee / Studio " + "Product ".repeat(6);
+    inbox.messages.at(-1).bulk = true;
+  }
+  await load(worker, data);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  const mutations = [];
+  await page.route("https://gmail.googleapis.com/**", async route => {
+    const request = route.request();
+    if (request.method() === "POST") mutations.push(request.postDataJSON());
+    await route.fulfill({ json: {} });
+  });
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  const paper = popup.locator(".summary canvas.paper");
+  await paper.waitFor();
+  const shot = async name => {
+    if (!process.env.FLIGHT_SHOTS) return;
+    await page.waitForTimeout(350);
+    await popup.screenshot({ path: process.env.FLIGHT_SHOTS + "/" + name + ".png" });
+  };
+  const waitCount = n => page.waitForFunction(n => document.querySelectorAll("#root .priority").length === n, n);
+  await waitCount(8);
+  await shot("extension-inbox");
+  const settings = async (interfaceLanguage, theme, size) => {
+    await worker.evaluate(value => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage, theme, size, seenHint: true });
+    await page.locator(`#root .lg[data-theme="${theme}"]:lang(${interfaceLanguage})[style*="zoom: ${size === "small" ? 1 : 1.35};"]`).waitFor();
+  };
+  for (const lang of ["en", "zh-Hans"]) {
+    for (const size of ["small", "xlarge"]) {
+      for (const theme of ["light", "dark"]) {
+        await settings(lang, theme, size);
+        const box = await popup.boundingBox();
+        assert.ok(box.height <= 600 && box.width <= 800);
+        await page.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
+        await popup.locator(".account-picker .pick").click();
+        const menu = popup.locator(".account-picker .menu");
+        await menu.waitFor();
+        assert.equal(await menu.getByRole("menuitemradio").count(), 3);
+        const rect = await menu.boundingBox();
+        assert.ok(rect.x >= 0 && rect.x + rect.width <= box.width + 1);
+        await page.keyboard.press("Escape");
+        await popup.locator(".fold-control").click();
+        const player = popup.locator(".fold-demo[open]");
+        await player.waitFor();
+        await player.locator("input").fill("4");
+        assert.equal(await player.locator("input").inputValue(), "4");
+        assert.equal(await player.locator("input").getAttribute("max"), "8");
+        const frame = await player.boundingBox();
+        assert.ok(frame.x >= 0 && frame.y >= 0 && frame.x + frame.width <= box.width + 1 && frame.y + frame.height <= box.height + 1);
+        if (lang === "zh-Hans" && size === "xlarge" && theme === "dark") await shot("extension-player");
+        await page.keyboard.press("Escape");
+        await player.waitFor({ state: "detached" });
+      }
+    }
+  }
+  await shot("extension-dark");
+  await popup.locator(".priority .row-main").first().click();
+  await popup.locator(".preview-copy").waitFor();
+  await shot("extension-expanded");
+  await popup.locator(".open-mail:visible").click();
+  await popup.locator(".author-line").click();
+  await popup.locator(".author-details").waitFor();
+  await shot("extension-detail");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("/");
+  await popup.locator(".find-start").waitFor();
+  await shot("extension-search");
+  await page.keyboard.press("Escape");
+  await popup.locator(".head-actions > button").nth(1).click();
+  await popup.locator(".preference-nav button").last().click();
+  await popup.locator(".preference-nav button:last-child[aria-current]").waitFor();
+  await shot("extension-settings");
+  await page.keyboard.press("Escape");
+  assert.deepEqual(mutations, []);
+  await popup.locator(".complete").first().click();
+  await waitCount(7);
+  const fraction = await popup.locator(".remaining span").evaluateAll(nodes => nodes.reduce((n, el) => n + parseFloat(el.style.width), 0));
+  assert.equal(fraction, 87.5);
+  await popup.locator(".head-actions .menu-anchor > button").click();
+  await popup.getByText("仅将待处理的 7 封标为已读").click();
+  await popup.locator("[data-flight=flying]").waitFor();
+  const plane = popup.locator(".departing-paper");
+  const rect = await plane.boundingBox();
+  const bounds = await popup.boundingBox();
+  assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= bounds.width + 1 && rect.y + rect.height <= bounds.height + 1);
+  await popup.locator("[data-flight=away]").waitFor();
+  await shot("extension-away");
+  assert.equal(await popup.locator(".recent-mail").count(), 2);
+  assert.equal(mutations.length, 8);
+  assert.ok(mutations.every(m => m.removeLabelIds?.includes("UNREAD")));
+  await popup.locator(".fold-control").click();
+  await plane.waitFor();
+  await page.keyboard.press("u");
+  await waitCount(7);
+  await plane.waitFor({ state: "detached" });
+  assert.deepEqual(errors, []);
+});
+
+test("long rounds advance on the first action and keep their position through search and detail", async (t) => {
+  const { context, worker } = await launchExtension(t);
+  const data = fixture();
+  delete data.session["lg:spam:" + accounts[1].id];
+  data.local["lg:settings"] = { interfaceLanguage: "en", seenHint: true, size: "medium", theme: "light" };
+  for (const [i, { id }] of accounts.entries()) {
+    const inbox = data.session["lg:inbox:" + id];
+    inbox.total = i ? 35 : 15;
+    inbox.messages = Array.from({ length: inbox.total }, (_, n) => ({
+      ...inbox.messages[n % 5], id: String(n + 1), receivedAt: inbox.updated - n * 60000 - i * 100,
+    }));
+    data.session["lg:glance:" + id] = { self: [id], sent: { "sender@example.invalid": true },
+      starred: {}, labels: {}, marked: {}, marksAt: Date.now() };
+  }
+  await load(worker, data);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 440, height: 596 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("https://gmail.googleapis.com/**", route => route.fulfill({ json: {} }));
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  const paper = popup.locator(".summary canvas.paper");
+  await paper.waitFor();
+  const scroll = popup.locator(".view-inbox .scroll");
+  const top = () => scroll.evaluate(el => el.scrollTop);
+  await popup.locator(".priority .row-main").nth(7).click();
+  await popup.locator(".open-mail:visible").scrollIntoViewIfNeeded();
+  const offset = await top();
+  assert.ok(offset > 0);
+  await popup.locator(".open-mail:visible").click();
+  await popup.locator(".peek").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await top(), offset);
+  await page.keyboard.press("/");
+  await popup.locator(".find-start").waitFor();
+  await page.keyboard.press("Escape");
+  await paper.waitFor();
+  assert.equal(await top(), offset);
+
+  for (const count of [50, 15]) {
+    if (count === 15) await page.keyboard.press("1");
+    assert.equal(await popup.locator(".priority").count(), count);
+    const before = await paper.evaluate(el => el.toDataURL());
+    // The first removal must not affect the upcoming 15-message account.
+    await popup.locator(".priority .complete").nth(count === 50 ? 1 : 0).click();
+    await page.waitForFunction(n => document.querySelectorAll("#root .priority").length === n - 1, count);
+    assert.ok(await paper.evaluate((el, before) => el.toDataURL() !== before, before));
+    const fraction = await popup.locator(".remaining span").evaluateAll(nodes => nodes.reduce((n, el) => n + parseFloat(el.style.width), 0));
+    assert.ok(Math.abs(fraction - 100 * (count - 1) / count) < 0.001);
+  }
 });
