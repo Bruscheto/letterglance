@@ -106,7 +106,8 @@
 .lg code { font-size: var(--text-2xs); }
 
 .view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+/* Keep the inbox centered when expanding other mail adds a classic scrollbar. */
+.scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; }
 /* Thin thumb on a clear track, so the scrollbar never takes a gray gutter out of the list. */
 .scroll, .settings-scroll, .peek-body, .composer-signature { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
 .scroll:hover, .settings-scroll:hover, .peek-body:hover, .composer-signature:hover { scrollbar-color: var(--thumb-hover) transparent; }

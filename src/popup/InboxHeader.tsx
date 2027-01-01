@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Archive, ArrowClockwise, CaretDown, Check, Tray, Users, Star, DotsThree, Clock, GearSix, MagnifyingGlass, X } from "@phosphor-icons/react";
 import { IconButton, Menu, SnoozeMenu, Spinner, Swatch, onMenuTriggerPointerDown } from "./ui.tsx";
 import { fullCount } from "../shared/model.ts";
@@ -33,10 +33,55 @@ interface ListHeaderProps {
 export function ListHeader({ mode, accounts, filter, onFilter, refreshing, loading, shown, allShown, onMode, onWarm, onSearch, onMarkAll, onRefresh, onSettings, onAdd, onMarkNeeds, needs }: ListHeaderProps) {
   const i18n = useI18n();
   const { t } = i18n;
-  const [open, setOpen] = useState<"account" | "actions" | null>(null);
+  const [open, setOpen] = useState<"account" | "actions" | "waiting" | "quick" | "leaving" | null>(null);
+  const quick = open === "quick" || open === "leaving";
+  const hovering = quick || open === "waiting";
+  const [pointed, setPointed] = useState<string | null>(null);
+  // A rapid click can arrive before React paints the new pointer position.
+  const pointerTarget = useRef<string | null>(null);
+  function pointAt(id: string | null) {
+    if (pointerTarget.current === id) return;
+    pointerTarget.current = id;
+    setPointed(id);
+  }
+  // Only the stacked dots start a hover. The whole picker keeps it open once spread.
+  useEffect(() => {
+    if (open !== "waiting" && open !== "leaving") return;
+    const next = open === "waiting" ? "quick" : null;
+    const timer = window.setTimeout(() => setOpen(state => state === open ? next : state), next ? 150 : 100);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!hovering) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (quick && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      setOpen(null);
+    };
+    const closeHover = () => setOpen(null);
+    document.addEventListener("keydown", dismiss, true);
+    window.addEventListener("blur", closeHover);
+    return () => {
+      document.removeEventListener("keydown", dismiss, true);
+      window.removeEventListener("blur", closeHover);
+    };
+  }, [hovering, quick]);
   const current = accounts.find(a => a.id === filter);
+  const dots = accounts.slice(0, 4);
+  if (current && !dots.includes(current)) dots[dots.length - 1] = current;
+  const label = current?.label ?? (accounts.length === 1 ? accounts[0].label : t("air.all"));
+  const preview = quick && pointed ? (pointed === "all" ? t("air.all") : accounts.find(a => a.id === pointed)?.label) : null;
   const close = () => setOpen(null);
-  const choose = (next: typeof open) => setOpen(next === open ? null : next);
+  const choose = (next: "account" | "actions") => setOpen(next === open ? null : next);
+  const select = (id: string) => { close(); onFilter(id); };
+  // If the dots unfolded under a stationary pointer, the click still belongs to the original trigger.
+  const selectDot = (id: string) => {
+    if (pointerTarget.current !== id) return choose("account");
+    onFilter(id);
+  };
   const views = { inbox:Tray, people:Users, starred:Star };
   const unread = accounts.reduce((n, a) => n + a.unread, 0);
   const hasSubset = needs !== 0 && needs < shown;
@@ -44,18 +89,46 @@ export function ListHeader({ mode, accounts, filter, onFilter, refreshing, loadi
   return (
     <header className="head">
       <div className="view-pickers">
-        {accounts.length>0 && <div className="menu-anchor account-picker">
-          <button type="button" className="pick" title={current?.email ?? t("air.scope")} aria-haspopup="menu" aria-expanded={open==="account"}
+        {accounts.length>0 && <div className="menu-anchor account-picker" style={{ "--dots": dots.length } as CSSProperties}
+          onPointerEnter={() => setOpen(state => state === "leaving" ? "quick" : state)}
+          onPointerLeave={() => {
+            setOpen(state => state === "waiting" ? null : state === "quick" ? "leaving" : state);
+          }}>
+          <div className={"account-stack" + (quick ? " account-quick" : "")} role="group" aria-label={t("air.scope")}
+            inert={!quick} data-filtered={!!current}>
+            {dots.map((a, i) => (
+              <button type="button" key={a.id} tabIndex={-1} aria-label={a.label} aria-pressed={filter === a.id}
+                style={{ "--index": i } as CSSProperties} data-pointed={quick && pointed === a.id} title={a.email}
+                onPointerMove={() => pointAt(a.id)} onClick={() => selectDot(a.id)}>
+                <Swatch color={a.color}/>
+              </button>
+            ))}
+            <button type="button" tabIndex={-1} aria-label={t("air.all")} aria-pressed={!current} data-pointed={quick && pointed === "all"}
+              onPointerMove={() => pointAt("all")} onClick={() => selectDot("all")}>
+              <Tray size={15}/>
+            </button>
+          </div>
+          <button type="button" className="pick" aria-label={label} aria-description={current?.email ?? t("air.scope")}
+            aria-haspopup="menu" aria-expanded={open==="account"}
+            onPointerMove={() => pointAt(null)}
             onPointerDown={onMenuTriggerPointerDown} onClick={()=>choose("account")}>
-            <span className="account-stack">{(current?[current]:accounts.slice(0,4)).map(a=><Swatch key={a.id} color={a.color}/>)}</span>
-            <span>{current?.label ?? (accounts.length===1 ? accounts[0].label : t("air.all"))}</span><CaretDown size={11} weight="bold"/>
+            {accounts.length > 1 && <span className="account-dot-target" aria-hidden="true"
+              onPointerEnter={event => {
+                if (open || event.pointerType !== "mouse" || event.buttons) return;
+                pointAt(null);
+                setOpen("waiting");
+              }}
+              onPointerLeave={() => setOpen(state => state === "waiting" ? null : state)}
+            />}
+            <span className="account-label">{preview ?? label}</span>
+            <CaretDown size={11} weight="bold"/>
           </button>
           {open==="account" && <Menu label={t("tabs.accounts")} onClose={close}>
-            <button type="button" role="menuitemradio" aria-checked={!current} onClick={()=>{close();onFilter("all");}}>
+            <button type="button" role="menuitemradio" aria-checked={!current} onClick={() => select("all")}>
               <Tray size={16}/><span>{t("air.all")}</span>{!loading && <small>{t("tabs.unread",{count:unread,n:fullCount(i18n, unread)})}</small>}{!current && <Check size={14} weight="bold"/>}
             </button>
             {accounts.map(a=><button type="button" key={a.id} role="menuitemradio" aria-checked={filter===a.id}
-              onClick={()=>{close();onFilter(a.id);}}>
+              onClick={() => select(a.id)}>
               <Swatch color={a.color}/><span>{a.label}<small>{a.email}</small></span>
               {a.id===filter && <Check size={14} weight="bold"/>}
               <small>{a.status==="reconnect" ? t("tabs.needsSignin") : !loading && t("tabs.unread",{count:a.unread,n:fullCount(i18n,a.unread)})}</small>
@@ -110,7 +183,7 @@ export function SearchHeader({ query, searching, onChange, onClose, onFirst, onA
   const ref = useRef<HTMLInputElement>(null);
   const canAsk = Boolean(onAsk && query.trim() && !asking);
 
-  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (isComposing(event)) return;
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();

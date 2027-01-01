@@ -31,7 +31,7 @@ export interface GlanceResult {
 type GlanceMessage = Pick<Message, "from" | "subject" | "snippet" | "receivedAt" | "unread" | "automated" | "bulk" | "filed" | "promotion" | "to" | "important"
   | "reply" | "autoReply">;
 
-export const EMPTY_GLANCE: GlanceContext = { self: [], sent: {}, starred: {}, always: [], never: [] };
+export const EMPTY_GLANCE: GlanceContext = { self: [], sent: {}, starred: {}, always: [], never: [], exclusionsReady: false };
 
 const NOT_NEEDED: GlanceResult = { needs: false };
 
@@ -69,7 +69,8 @@ export function needsYou(message: GlanceMessage, context: GlanceContext, now = D
   if (context.always.includes(from)) return { needs: true, reason: "always" };
   if (message.autoReply || isOwn(message, context)) return NOT_NEEDED;
   const cue = cueIn(message, now);
-  if (cue === "code") return { needs: true, reason: "code" };
+  // A confirmation takes precedence over a sender or importance reason that Assist can overrule.
+  if (cue) return { needs: true, reason: cue };
   if (isDirectFromPerson(message, context)) {
     if (context.sent[from]) return { needs: true, reason: "correspondent" };
     if (context.starred[from]) return { needs: true, reason: "starred" };
@@ -77,7 +78,7 @@ export function needsYou(message: GlanceMessage, context: GlanceContext, now = D
     if (message.reply && !message.filed) return { needs: true, reason: "reply" };
     if (message.important && !message.filed) return { needs: true, reason: "important" };
   }
-  return cue ? { needs: true, reason: cue } : NOT_NEEDED;
+  return NOT_NEEDED;
 }
 
 /**

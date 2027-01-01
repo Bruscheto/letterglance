@@ -7,7 +7,8 @@
       "scripts/**/*.mjs",
       "worker/**/*.js",
       "public/*.js",
-      "vite.config.mjs"
+      "vite.config.mjs",
+      "!!.claude/worktrees"
     ]
   },
   "formatter": { "enabled": false },

@@ -463,7 +463,7 @@ export const en = {
   "assist.provider": "AI provider",
   "assist.apiKey": "API key",
   "assist.providerKey": "{provider} API key",
-  "assist.consent": "When you choose Summarize or Suggest, Letterglance sends that message's sender, subject and text to {provider} using your key. Search sends only what you type. Nothing is sent in the background.",
+  "assist.consent": "When you choose Summarize or Suggest, Letterglance sends that message’s sender, subject and text, plus any additional instructions, to {provider} using your key. Ask sends your search text and today’s date. Nothing is sent in the background.",
   "assist.keyStored": "Your key is stored encrypted in this browser, and you pay {provider} for what you use.",
   "assist.checking": "Checking the key…",
   "assist.agree": "Agree and turn on",
@@ -473,9 +473,9 @@ export const en = {
   "assist.summaryLanguage": "Summary language",
   "assist.summaryLanguageDetail": "For summaries and the line about what a message asks. Suggested replies stay in the email's language.",
   "assist.judge": "Let Assist judge what needs me",
-  "assist.judgeSends": "When you open Letterglance, and when mail arrives while it is open, it sends unread mail to {provider} using your key: the sender, subject, preview and arrival date of up to {count} of your newest messages, and whether each was addressed to you, is a reply, or comes from someone you have written to.",
-  "assist.judgeScope": "This covers all kinds of unread mail, not only mail that already needs you. Messages recognized as holding a sign-in code, senders you marked Doesn't need me, and what Gmail files under Promotions are left out, unless a person sent the promotion straight to you. Nothing is sent while Letterglance is closed.",
-  "assist.judgeCost": "You pay {provider} for each request. A message is normally sent once, and again only after Chrome restarts or you change the model or summary language.",
+  "assist.judgeSends": "When you open Letterglance, it checks up to {count} of the newest unread emails across your accounts, plus new arrivals while open. It sends {provider} the sender, subject, preview and arrival date, and whether each email was addressed to you, is a reply or comes from someone you’ve written to.",
+  "assist.judgeScope": "This includes mail the local rules set aside. Letterglance skips recognized sign-in codes, automatic replies, your own mail and senders you marked Doesn’t need me. It skips Promotions unless a person wrote to you directly. Unusual codes may go unrecognized. Nothing is sent while the popup is closed.",
+  "assist.judgeCost": "You pay {provider} per request. Results last for this browser session. Retries, restarting Chrome, changing the model or summary language, or turning this on again may resend previews.",
   "assist.remove": "Remove key and turn off",
 
   // Advanced settings
@@ -525,7 +525,6 @@ export const en = {
   "about.kept": "Your settings, your accounts' addresses, names and colors, the Assist key (encrypted) and your consent, the ids and wake times of snoozed messages, and when each account last got mail, in the inbox and in spam. Never a message's sender, subject or text.",
   "about.judgeOn": "Let Assist judge what needs me is on: when you open Letterglance, and when mail arrives while it is open, the sender, subject, preview and arrival date of up to {count} of your newest unread messages go to {provider}, with whether each was addressed to you, is a reply, or comes from someone you have written to. Messages recognized as holding a sign-in code and most of Gmail's Promotions are left out.",
   "about.judgeOff": "Let Assist judge what needs me is off, so opening Letterglance sends nothing.",
-  "about.instructions": "Your additional instructions, if any, go with summaries and suggested replies.",
   "about.assistOff": "Assist is off and sends nothing.",
   "about.policy": "Full privacy policy",
 } as const;

@@ -24,6 +24,14 @@ function inboxMarkup(popup: HTMLElement): string | null | undefined {
   if (popup.querySelector(".view-inbox:not([data-mode='inbox']), .head-search, .head-select")) return undefined;
   const copy = popup.cloneNode(true) as HTMLElement;
   copy.querySelectorAll(TRANSIENT.join(",")).forEach((el) => el.remove());
+  const quick = copy.querySelector<HTMLElement>(".account-quick");
+  if (quick) {
+    quick.classList.remove("account-quick");
+    quick.inert = true;
+    const trigger = quick.nextElementSibling;
+    const label = trigger?.querySelector(".account-label");
+    if (label && trigger?.ariaLabel) label.textContent = trigger.ariaLabel;
+  }
   copy.querySelectorAll(".is-fresh .row-main").forEach((el) => el.removeAttribute("aria-description"));
   copy.querySelectorAll(TRANSIENT_CLASSES.map((c) => "." + c).join(",")).forEach((el) => el.classList.remove(...TRANSIENT_CLASSES));
   copy.querySelectorAll("[data-flight]").forEach((el) => el.removeAttribute("data-flight"));

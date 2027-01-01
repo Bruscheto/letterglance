@@ -3,6 +3,14 @@
 Copy for the Chrome Web Store dashboard and the Google Cloud OAuth verification form. Fill in the items marked
 **TODO** before submitting. Everything here describes what the code does today; update it if behaviour changes.
 
+## Update from 0.3.0 to 0.4.0
+
+Use the existing item `eoobaofkejchldbiglegniejoolabdjp`. Upload `letterglance-0.4.0.zip` under **Package**. Replace both long descriptions below and update the single purpose and permission explanations under **Privacy practices**. The previous listing describes explanations for up to five messages. That switch does not enable the new feature. The new switch requires separate consent.
+
+Keep the name, localized summaries, category, images, [homepage](https://letterglance.diegozhou.com/), [support link](https://github.com/Bruscheto/letterglance/issues) and [privacy policy URL](https://letterglance.diegozhou.com/privacy.html). Confirm the live policy includes the corrected description of sender history before submission. No new Chrome permissions or Gmail scopes were added. Chrome 120 is now the minimum. Keep the current distribution settings. The testing setup below is for a new test deployment only.
+
+See Google's guides to [updating an item](https://developer.chrome.com/docs/webstore/update), [localized listings](https://developer.chrome.com/docs/webstore/cws-dashboard-listing), [privacy practices](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) and [reviewer instructions](https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions).
+
 ## Local release checks
 
 Follow the [verification steps](../README.md#verify-changes) before creating the store archive. The offline Chromium test uses synthetic mail. Separately check the Google account picker, permissions and reply flow with a designated test account before submitting.
@@ -52,40 +60,39 @@ In this order:
 **Description:**
 
 ```text
-You have a few Gmail accounts, and most of what lands in them can wait. Letterglance tells you when something can't.
+Click the Letterglance icon to see which unread emails may need you across all your Gmail accounts. If the first line says “2 need you,” those two messages are at the top. Read them and reply without leaving your tab. Expand the rest whenever you like.
 
-Click the icon and read the first line. "Nothing clearly needs you." Close it and get back to what you were doing. "2 need you." Those two are right at the top, whichever account they came to, and you can answer them without opening Gmail.
+What goes to the top?
 
-How does it know?
+Letterglance looks for recent sign-in codes, requests to confirm something, and direct messages from people you’ve emailed or whose messages you’ve starred. It also looks for replies and uses Gmail’s importance mark. These rules run in your browser and can miss things. Choose “Always show” or “Doesn’t need me” to adjust a sender.
 
-It looks for sign-in codes that still work and things you have to confirm, and for mail a real person sent straight to you: someone you've written to before, someone whose mail you've starred, a reply, or a message Gmail marked important. Newsletters, receipts and the rest stay folded underneath. If it gets someone wrong, tell it once with "Always show" or "Doesn't need me". This part runs in your browser, without AI. It keeps to what it can be sure of, so it will miss some things. If you want it to catch more, you can let AI judge new mail too.
+While Chrome is open, Letterglance schedules a check about every 30 seconds. You can choose what counts toward the badge, which accounts can notify you and when to keep quiet. The badge and notifications always use local rules.
 
-The number on the icon and the notifications follow that rule unless you change it, so a newsletter won't interrupt you. While Chrome is open, new mail is checked every 30 seconds.
+An interview invitation can land in spam. The optional spam check flags mail that may be for you and leaves it where it is until you choose “Not spam.”
 
-It looks in spam too. If a note from someone you've written to ends up there, or a personal email about an interview, Letterglance points it out. You decide whether to move it.
+What you can do from the toolbar
 
-What you can do without opening Gmail:
-
-- Read the whole message and send a quick reply, with a few seconds to take it back
-- Mark as read, archive, star or snooze, and undo it if you slip
-- Search all your accounts at once
-- Do most of it from the keyboard
+- Read, reply and undo a send during the delay you choose.
+- Mark mail as read, archive it, star it or snooze it for later.
+- Search across accounts and use keyboard shortcuts to move through mail.
 
 Who can see your mail?
 
-Mail goes straight from Google to your browser. Letterglance has no servers and no analytics, so nobody here ever sees it. It never deletes mail and only sends the replies you write. The code is open if you'd like to check: https://github.com/Bruscheto/letterglance
+Letterglance connects directly to Gmail. There’s no Letterglance server or analytics. You can inspect the code at https://github.com/Bruscheto/letterglance
 
-Want AI? It's there, but off.
+Optional AI help
 
-Add your own OpenAI or Claude key and Letterglance can summarize a long email, suggest replies, search in plain words, or judge which new messages need you and tell you in one line what each wants. The provider you pick gets the message when you ask for a summary or replies, and your words when you ask it to search. Judging new mail has its own switch. With that on, opening the popup sends the sender, subject, preview and arrival date of up to 50 of your newest unread messages, and whether each was addressed to you, is a reply or comes from someone you've written to. Messages recognized as holding a sign-in code are left out, and so are most of Gmail's Promotions.
+Assist is off by default. It uses your own OpenAI or Anthropic (Claude) API key. Provider charges may apply. When you ask for a summary or reply suggestions, your provider receives the sender, subject, message text and any additional instructions. Ask in search sends your search text and today’s date.
 
-Works in English and Simplified Chinese.
+“Let Assist judge what needs me” has its own consent step. It can flag a change of plans or an application result and tell you in one line what the email asks. When you open the popup, it checks up to 50 of the newest unread emails across all accounts, plus new arrivals while open. Your provider receives the sender, subject, preview, arrival date and whether the email was addressed to you, is a reply or comes from someone you’ve written to. This feature skips recognized sign-in codes and most Promotions. It sends no full message bodies and never runs in the background.
+
+Available in English and Simplified Chinese. Requires Chrome 120 or later.
 ```
 
 ### Simplified Chinese listing (zh_CN)
 
 The name and summary come from `_locales/zh_CN/messages.json` (the name stays "Letterglance"); enter the
-description in the dashboard under Chinese (China). **TODO:** reviewed by a Chinese reader.
+description in the dashboard under Chinese (China).
 
 **Summary:**
 
@@ -94,39 +101,40 @@ description in the dashboard under Chinese (China). **TODO:** reviewed by a Chin
 **Description:**
 
 ```text
-好几个 Gmail 账号，来回点开看，大多是简报、收据和通知。Letterglance 帮你先看一眼：到底有没有需要你处理的。
+点一下工具栏上的 Letterglance，就能看到几个 Gmail 账号里有哪些未读邮件可能需要你处理。如果第一行写着“2 封需要你处理”，这两封就排在最上面。你可以直接读信、回复，其他邮件想看时再展开。
 
-点一下工具栏图标，看第一行就够了。“没有明显需要你处理的邮件。”关掉，接着忙你的。“2 封需要你处理。”这两封就排在最上面，不管来自哪个账号，直接回就行，不用打开 Gmail。
+哪些邮件会排在前面？
 
-它怎么知道哪些需要我？
+Letterglance 会找出近期的登录验证码、需要你确认的事项，以及熟人直接发给你的邮件，比如你给对方写过信，或给对方的邮件加过星标。它也会参考邮件是否为回复、Gmail 是否标为重要。这些规则在浏览器里运行，偶尔也会漏掉邮件。你可以对发件人选择“始终显示”或“不需要我处理”。
 
-它会找还没过期的验证码、需要你确认的事，还有真人直接写给你的邮件：你给对方写过信，给对方的邮件加过星标，对方在回复之前的邮件，或者 Gmail 把这封标成了重要。简报、收据这些都收在下面，想看再展开。如果它判断错了，告诉它一次就好：“始终显示”或“不需要我处理”。这一步在你的浏览器里完成，不用 AI。它只挑有把握的，所以会漏掉一些。想让它多抓一些，可以让 AI 也来判断新邮件。
+Chrome 打开时，Letterglance 大约每 30 秒检查一次新邮件。图标上的数字统计哪些邮件、哪些账号可以发通知、什么时候保持安静，都由你决定。图标计数和通知始终使用本地规则。
 
-图标上的数字和新邮件通知默认也按这个规则来，所以不会因为一封简报打扰你。Chrome 打开时，每 30 秒检查一次新邮件。
+面试邀请有时会被误归到垃圾邮件。开启垃圾邮件检查后，Letterglance 会提示你留意可能有用的邮件，只有你选择“不是垃圾邮件”才会把它移回收件箱。
 
-垃圾邮件它也会看一眼。你写过信的人发来的邮件，或者真人写的面试邮件，如果进了垃圾邮件，它会告诉你。要不要移出来，由你决定。
+在工具栏里，你可以直接读信、回复，在设定的时间内撤消发送，也可以把邮件标为已读、归档、加星标或延后再看。搜索可以一次查找所有账号的邮件，常用操作也能用键盘完成。
 
-不打开 Gmail，你可以：
+谁能看到我的邮件？
 
-- 看完整封邮件，顺手回几句，发出前还有几秒可以反悔
-- 标为已读、归档、加星标，或者延后再看，点错了能撤消
-- 一次搜索所有账号
-- 大部分操作用键盘就能完成
+Letterglance 直接连接 Gmail，没有自己的邮件服务器，也不做用户行为分析。源代码公开在 https://github.com/Bruscheto/letterglance
 
-我的邮件会被别人看到吗？
+可选的 AI 助手
 
-邮件直接从 Google 传到你的浏览器。Letterglance 没有服务器，也不做数据分析，所以我们看不到你的邮件。它从不删除邮件，只发送你自己写的回复。代码是公开的，欢迎查看：https://github.com/Bruscheto/letterglance
+Assist 默认关闭。开启后使用你自己的 OpenAI 或 Anthropic（Claude）API 密钥，服务商可能收取费用。你要求总结或建议回复时，服务商会收到这封邮件的发件人、主题、正文和你设置的附加说明。在搜索框里选择“询问”时，发送的是搜索词和当天日期。
 
-想用 AI 也可以，默认是关的。
+“让 Assist 判断哪些需要我处理”需要你单独同意。它可以帮你留意日程变动、申请结果等，并用一句话说明邮件要你做什么。打开弹窗时，它最多检查所有账号中最新的 50 封未读邮件，弹窗打开期间也会检查新邮件。服务商会收到发件人、主题、预览、收件日期，以及邮件是否直接发给你、是否为回复、你是否给发件人写过信。这项功能会跳过已识别的验证码和大部分推广邮件，不发送邮件全文，也不会在后台运行。
 
-填上你自己的 OpenAI 或 Claude 密钥，它可以总结长邮件、建议怎么回、用平常说话的方式搜索，或者判断哪些新邮件需要你处理，用一句话告诉你每封想让你做什么。你要总结或回复建议时，那封邮件会发给你选的服务商；你让它搜索时，发送的是你输入的文字。判断新邮件有单独的开关，开启后，打开弹出窗口时会发送最多 50 封最新未读邮件的发件人、主题、预览和收到日期，以及每封是否直接发给你、是否为回复、你是否给发件人写过信。识别出含有验证码的邮件不会发送。
-
-支持英文和简体中文。
+支持英文和简体中文，需要 Chrome 120 或更高版本。
 ```
 
 ### Release note
 
-0.3.0 (enter the English text; under Chinese (China), the Chinese one). 0.2.1 was never published, so its changes are included:
+0.4.0 · Optional changelog for release communications
+
+> Letterglance now highlights recent sign-in codes, confirmation requests and more replies. With separate consent, Assist can check up to 50 of your newest unread previews across accounts and flag messages that may need you. This is off by default, even if you used one-line explanations before. New mail and snooze reminders are more reliable, the open inbox follows background checks, and the snooze menu stays clear of its button. Requires Chrome 120 or later.
+
+> 现在，登录验证码、需要确认的事项和更多回复会排在前面。经你单独同意，Assist 可以查看来自所有账号的未读邮件预览，最多只看最新的 50 封，帮你判断哪些需要处理。即使以前开启过一句话说明，这项新功能也默认关闭。新邮件和延后提醒更可靠，弹窗打开时会跟随后台检查更新，延后菜单也不再挡住按钮。需要 Chrome 120 或更高版本。
+
+0.3.0 (includes the unpublished 0.2.1 changes)
 
 > - Spam check: Letterglance looks through unread spam for mail that may be for you, such as an interview request from a
 >   club or a small company, or a note from someone you've written to. Nothing moves unless you choose Not spam. Turn it off
@@ -176,22 +184,24 @@ address redirects there).
 
 **Single purpose:**
 
-> Letterglance shows unread Gmail messages from the accounts the user connects in the browser toolbar, and lets
-> the user read, mark as read, archive, snooze and reply to them, with optional AI help (summaries, reply
-> suggestions and search) through the user's own OpenAI or Anthropic API key.
+> Letterglance helps users check and handle unread Gmail from the Chrome toolbar. It brings together the accounts they connect, highlights mail that may need attention and lets them read, search, organize and reply. Optional Assist supports these same tasks using the user’s own OpenAI or Anthropic API key. Automatic review of unread previews requires separate consent.
 
 **Permission justifications:**
 
 | Permission | Justification |
 | --- | --- |
-| `identity` | Signs the user in to Gmail with Google OAuth, for each Google account the user chooses in Google's account picker. |
-| `storage` | Saves the user's connected accounts, settings and snooze times, and keeps unread-mail summaries in memory so the popup opens instantly. |
-| `alarms` | Checks for new mail every 30 seconds in the background and brings snoozed messages back at the time the user picked. |
-| `notifications` | Tells the user about new mail and snoozed messages coming back, if they turn notifications on. |
-| `offscreen` | Plays the short new-mail sound the user picked in Settings. A service worker cannot play audio, so a hidden offscreen page plays it and nothing else. |
-| Host `https://gmail.googleapis.com/*` | Calls the Gmail API to read unread messages, including unread spam when the spam check is on, to mark them read, archive, star or snooze them or move them out of spam when the user asks, to send the replies the user writes (kept briefly as a Gmail draft so Undo works), and to read the user's Gmail signature for those replies. |
-| Optional host `https://api.openai.com/*` | Requested only when the user turns on Assist with OpenAI and pastes their own API key. Sends the message the user chose to summarize or reply to, the words they typed in search, and, only if the user also turns on Let Assist judge what needs me, the sender, subject, preview and arrival date of up to 50 of their newest unread messages while the popup is open, with whether each was addressed to them, is a reply or comes from someone they have written to. Removed when Assist is turned off. |
-| Optional host `https://api.anthropic.com/*` | The same, for users who choose Claude. |
+| `identity` | Opens Google’s account picker and obtains or renews a Gmail OAuth grant for each account the user connects. |
+| `storage` | Saves account settings, notification timestamps and snooze identifiers and times locally. The optional Assist key is encrypted on this device. Gmail access tokens, cached mail, sender lookups, pending send details and Assist’s inbox judgments stay in browser session memory. |
+| `alarms` | Schedules Gmail checks about every 30 seconds while Chrome is running, wakes snoozed messages and handles delayed replies after the Undo window. |
+| `notifications` | Shows alerts for new mail, snooze reminders, optional spam matches, sign-in problems and replies that could not be sent. Users can also request a test notification. |
+| `offscreen` | Plays the selected notification sound in a bundled offscreen document because the extension service worker cannot play audio. |
+| Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages out of spam, saves sender preferences as hidden labels, and creates, sends or cancels reply drafts. Snooze timing is local. |
+| Optional host `https://api.openai.com/*` | Requested when the user selects OpenAI in Assist settings. After consent, Letterglance validates the user’s API key and calls api.openai.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
+| Optional host `https://api.anthropic.com/*` | Requested when the user selects Claude in Assist settings. After consent, Letterglance validates the user’s API key and calls api.anthropic.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
+
+**If the dashboard provides a single Host permission justification field**
+
+> gmail.googleapis.com provides Gmail inboxes, searches, sender history, signatures and optional spam checks. User actions update labels, move mail out of spam and manage reply drafts and sends. api.openai.com and api.anthropic.com are optional. With consent and the user’s own key, the selected provider validates the key, receives the selected sender, subject, message text and instructions for summaries or replies, or search text and today’s date for Ask. Separate consent allows checking up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. This sends sender, subject, snippet, arrival date and whether each was addressed to the user, is a reply or comes from someone the user has written to. It skips recognized sign-in codes and most Promotions. The worker never calls AI.
 
 **Disclosure and consent:** before Assist sends anything, and before Let Assist judge what needs me turns on, a confirmation
 sheet in the popup shows what is sent, to which provider and when; the feature turns on only from its "Agree and
@@ -206,12 +216,22 @@ turn on" button. Settings, About your data repeats it at any time.
   provider API key if they turn on Assist
 - [x] Personal communications: email senders, subjects, previews and message text
 
-**Certifications** (all three are true for this code; sending a message to the user's chosen AI provider,
-only on their request and with their consent, is a user-facing feature of the single purpose):
+**Certifications** (confirm that the statements match actual use and transfer practices before submitting)
 
 - [x] I do not sell or transfer user data to third parties, outside of the approved use cases
 - [x] I do not use or transfer user data for purposes that are unrelated to my item's single purpose
 - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes
+
+## Test instructions
+
+Use the dedicated reviewer field if applicable. If access is restricted, arrange reviewer access privately. Keep credentials out of public copy and source control.
+
+```text
+1. Use Chrome 120 or later. Open Letterglance, choose a Google account with a test Gmail inbox, grant Gmail access, then reopen the popup. The Gmail account should contain sample unread mail.
+2. Check the top of the inbox for a recent verification code or a message titled “Confirm your email”. Expand the remaining unread mail. Try Snooze, then Undo. Under Settings, remove the last account and reopen to see sign-in.
+3. Assist is optional. After reconnecting, select OpenAI or Claude under Settings → Assist. The provider permission and a valid API key are required for live AI calls. Enabling Assist alone leaves “Let Assist judge what needs me” off. Its switch shows a separate disclosure. Cancel leaves it off.
+4. For a walkthrough without credentials or charges, https://letterglance.diegozhou.com/ uses sample mail and simulated AI. A dummy key works only in that demo. It does not exercise OAuth or a live provider.
+```
 
 ## Google OAuth verification (Google Cloud console)
 
@@ -267,10 +287,10 @@ team says when an assessment is needed; don't buy one before that.
 > own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks
 > Summarize or Suggest replies on a message, that one message's sender, subject and text are sent directly
 > from the browser to the chosen provider's API (api.openai.com or api.anthropic.com) under the user's own key.
-> Search's Ask button sends only the words the user typed. Optional additional instructions the user writes in
+> Search's Ask button sends the words the user typed and today’s date. Optional additional instructions the user writes in
 > Settings are sent with summaries and reply suggestions only. A separate, opt-in switch with its
 > own consent statement, Let Assist judge what needs me, sends the sender, subject, Gmail snippet (never the body)
-> and arrival date of up to 50 of the newest unread messages while the popup is open, with whether each was
+> and arrival date of up to 50 of the newest unread messages across accounts on open, plus new arrivals while the popup is open, with whether each was
 > addressed to the user, is a reply or comes from someone they have written to. The answer picks the messages that
 > need the user and gives one line about each. Messages recognized as holding a sign-in code are not sent, nor is
 > mail Gmail filed under Promotions unless a person sent it straight to the user. Nothing is sent in the background, summaries and

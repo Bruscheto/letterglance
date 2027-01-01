@@ -4,13 +4,12 @@
  * about new mail, which stays in session memory (never on disk) so reopening the popup sends nothing again.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EMPTY_MEMORY, inBatches, isPaused, parseMemory, pickToJudge, withAnswer, withFailure } from "./judge.ts";
-import type { JudgeMemory } from "./judge.ts";
+import { EMPTY_MEMORY, eligibleForJudging, inBatches, isPaused, newestForPopup, parseMemory, pickToJudge, withAnswer, withFailure } from "./judge.ts";
+import type { Candidate, JudgeMemory } from "./judge.ts";
 import { CONSENT_VERSION, PROVIDER_HOSTS, PROVIDER_NAMES, instructionsTag, judgeInput, makeAssistant, prepareMessage } from "./prompts.ts";
 import { clearAssist, keyHint, readAssist, saveAssist } from "./store.ts";
 import { AssistError } from "./types.ts";
 import type { AssistConfig, AssistErrorKind, AssistPrefs, AssistProvider, AssistTask, Assistant, Complete } from "./types.ts";
-import { EMPTY_GLANCE, isJudgeable, isPromotion } from "../shared/glance.ts";
 import type { Judgement } from "../shared/glance.ts";
 import type { GlanceContext, MailSource, Message, Paragraph } from "../shared/types.ts";
 import type { I18n, MessageKey, Translate } from "../i18n/index.ts";
@@ -67,7 +66,7 @@ export interface Assist {
   /** Messages are on their way, so the verdict may still change. */
   judging: boolean;
   setJudge(on: boolean): void;
-  /** Asks about the listed messages not judged yet, if they are among the newest of all unread mail. Call only from the open popup. */
+  /** Asks about eligible messages among the newest of all unread mail. Call only from the open popup. */
   judge(listed: Message[], unread: Message[], contexts: Record<string, GlanceContext>): void;
   /** What Assist said about a message; nothing while the switch is off. */
   judgement(messageId: string): Judgement | undefined;
@@ -100,7 +99,7 @@ function errorText(t: Translate, error: unknown, task: AssistTask, provider: Ass
 }
 
 async function loadCompletion(source: MailSource["source"], config: Pick<AssistConfig, "provider" | "model" | "apiKey">): Promise<Complete> {
-  if (source === "mock") return (await import("./mock.ts")).mockCompletion;
+  if (import.meta.env.VITE_TARGET !== "extension" && source === "mock") return (await import("./mock.ts")).mockCompletion;
   if (config.provider === "anthropic") return (await import("./anthropic.ts")).anthropicCompletion(config.apiKey, config.model);
   return (await import("./openai.ts")).openaiCompletion(config.apiKey, config.model);
 }
@@ -130,6 +129,7 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
   const [memoryLoaded, setMemoryLoaded] = useState(!live);
   /** Requests on their way, so a render while one runs can't send the same messages again. */
   const inFlight = useRef(new Set<string>());
+  const newest = useRef<Candidate[]>([]);
   /** Counts how often judgements were cleared, so an answer still on its way then isn't remembered. */
   const cleared = useRef(0);
   const replies = useRef(new Map<string, string[]>());
@@ -343,17 +343,18 @@ export function useAssist(source: MailSource["source"], prefs: AssistPrefs, { t 
 
   function judge(listed: Message[], unread: Message[], contexts: Record<string, GlanceContext>) {
     if (!judgeReady) return;
-    const contextOf = (m: Message) => contexts[m.accountId] ?? EMPTY_GLANCE;
     const now = Date.now();
-    const worthAsking = unread.filter((m) => isJudgeable(m, contextOf(m)) && !isPromotion(m, contextOf(m)));
     const sent = inFlight.current;
-    const wanted = pickToJudge(worthAsking, new Set(listed.map((m) => m.id)), judgeKey, memory, sent, setupId, now);
+    // Exclusions in the newest 50 must never pull older messages into the request.
+    newest.current = newestForPopup(newest.current, unread);
+    const eligible = eligibleForJudging(listed, contexts);
+    const wanted = pickToJudge(newest.current, eligible, judgeKey, memory, sent, setupId, now);
     if (!wanted.length) return;
     const { language } = prefs;
     const setup = setupId;
     const batches = inBatches(wanted).map((batch) => ({
       keys: batch.map((m) => judgeKey(m.id)),
-      input: batch.map((m) => judgeInput(m, contextOf(m), now)),
+      input: batch.map((m) => judgeInput(m, contexts[m.accountId], now)),
     }));
     const sending = batches.flatMap((batch) => batch.keys);
     sending.forEach((key) => sent.add(key));

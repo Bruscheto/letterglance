@@ -31,6 +31,7 @@ function mockGlance(account: { id: string; email: string }, messages: MockMessag
   return {
     self: [account.email.toLowerCase()],
     sent: known,
+    exclusionsReady: true,
     starred: Object.fromEntries(senders.map((address) => [address, false])),
     always: marked("always"),
     never: marked("never"),

@@ -7,8 +7,9 @@
  */
 import { MAX_JUDGED } from "./prompts.ts";
 import type { AssistErrorKind } from "./types.ts";
-import { MAIL_KINDS } from "../shared/glance.ts";
+import { MAIL_KINDS, isJudgeable, isPromotion } from "../shared/glance.ts";
 import type { Judgement, MailKind } from "../shared/glance.ts";
+import type { GlanceContext, Message } from "../shared/types.ts";
 
 /** After the provider says it is busy or out of credit, wait this long before asking again. */
 export const BUSY_PAUSE_MS = 10 * 60_000;
@@ -63,21 +64,39 @@ export function isPaused(memory: JudgeMemory, setup: string, now: number): boole
   return pause.kind === "key" ? pause.setup === setup : now < pause.until;
 }
 
-interface Candidate {
+export interface Candidate {
   id: string;
   receivedAt: number;
+}
+
+/** Keep the newest 50 slots for this opening, even if the user clears a message. Only newer mail can displace one. */
+export function newestForPopup(previous: Candidate[], unread: Candidate[]): Candidate[] {
+  const times = new Map(previous.map((m) => [m.id, m.receivedAt]));
+  for (const m of unread) times.set(m.id, m.receivedAt);
+  return Array.from(times, ([id, receivedAt]) => ({ id, receivedAt }))
+    .sort((a, b) => b.receivedAt - a.receivedAt).slice(0, MAX_JUDGED);
+}
+
+/** The popup can have mail before it knows the account's own addresses or which senders the user excluded. */
+export function eligibleForJudging(listed: Message[], contexts: Record<string, GlanceContext>): Message[] {
+  return listed.filter((m) => {
+    const context = contexts[m.accountId];
+    return context?.exclusionsReady && context.self.length && isJudgeable(m, context) && !isPromotion(m, context);
+  });
 }
 
 /**
  * The messages to send now: of the newest MAX_JUDGED across all accounts, those listed and not judged, tried or in
  * flight yet. Counting per listed account instead would send that many again for each one. Nothing while paused.
  */
-export function pickToJudge<T extends Candidate>(unread: T[], listed: ReadonlySet<string>, keyOf: (id: string) => string, memory: JudgeMemory,
+export function pickToJudge<T extends Candidate>(newest: Candidate[], eligible: T[], keyOf: (id: string) => string, memory: JudgeMemory,
   inFlight: ReadonlySet<string>, setup: string, now: number): T[] {
   if (isPaused(memory, setup, now)) return [];
-  return [...unread].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, MAX_JUDGED).filter((m) => {
-    const key = keyOf(m.id);
-    return listed.has(m.id) && !memory.judged[key] && !memory.tried.includes(key) && !inFlight.has(key);
+  const byId = new Map(eligible.map((m) => [m.id, m]));
+  return newest.flatMap(({ id }) => {
+    const key = keyOf(id);
+    const message = byId.get(id);
+    return message && !memory.judged[key] && !memory.tried.includes(key) && !inFlight.has(key) ? [message] : [];
   });
 }
 

@@ -31,6 +31,8 @@ const GLANCED_KEY = "lg:glanced";
 /** Cached per account in session memory. */
 export interface GlanceCache {
   self: string[];
+  /** The local rule can use the main address while a failed alias lookup waits for a retry. */
+  aliasesMissing?: boolean;
   sent: Record<string, boolean>;
   starred: Record<string, boolean>;
   /** Messages whose sender was already looked up: a later one asks again about a sender the user didn't know then. */
@@ -40,6 +42,7 @@ export interface GlanceCache {
   /** Labelled message id to its mark and sender. */
   marked: Record<string, { mark: SenderMark; from: string }>;
   marksAt: number;
+  moreExcluded?: boolean;
   /** When a sender choice was last saved here, so a refresh that ran meanwhile can't write older marks over it. */
   marksEdited?: number;
 }
@@ -51,7 +54,9 @@ export function contextFrom(cache: GlanceCache | null | undefined): GlanceContex
   const marked = Object.values(cache.marked);
   const senders = (mark: SenderMark) => [...new Set(marked.filter((m) => m.mark === mark).map((m) => m.from))];
   const never = senders("never");
-  return { self: cache.self, sent: cache.sent, starred: cache.starred, always: senders("always").filter((a) => !never.includes(a)), never };
+  const exclusionsReady = !cache.aliasesMissing && !cache.moreExcluded && cache.marksAt > 0 && Date.now() - cache.marksAt < MARKS_FRESH_MS;
+  return { self: cache.self, sent: cache.sent, starred: cache.starred, exclusionsReady,
+    always: senders("always").filter((a) => !never.includes(a)), never };
 }
 
 export async function readGlanceCache(accountId: string): Promise<GlanceCache | null> {
@@ -81,14 +86,15 @@ interface SendAs { sendAsEmail?: string }
 interface Label { id: string; name: string }
 
 /** The account's own addresses: its send-as addresses, or just its main address if Gmail won't say. */
-async function ownAddresses(accountId: string, email: string): Promise<string[]> {
+async function ownAddresses(accountId: string, email: string): Promise<Pick<GlanceCache, "self" | "aliasesMissing">> {
   const main = email ? [email.toLowerCase()] : [];
   try {
     const { sendAs = [] } = await gmail<{ sendAs?: SendAs[] }>("settings/sendAs", {}, accountId);
-    return [...new Set([...main, ...sendAs.flatMap((s) => (s.sendAsEmail ? [s.sendAsEmail.toLowerCase()] : []))])];
+    const self = [...new Set([...main, ...sendAs.flatMap((s) => (s.sendAsEmail ? [s.sendAsEmail.toLowerCase()] : []))])];
+    return { self, aliasesMissing: false };
   } catch (error) {
     console.warn("Letterglance could not read send-as addresses; using the main address", error);
-    return main;
+    return { self: main, aliasesMissing: true };
   }
 }
 
@@ -105,16 +111,20 @@ async function senderOf(accountId: string, id: string): Promise<string> {
 }
 
 /** Reads which senders the user marked, from the labelled messages. Senders of messages seen before are reused. */
-async function readMarks(accountId: string, cache: GlanceCache): Promise<Pick<GlanceCache, "labels" | "marked" | "marksAt">> {
+async function readMarks(accountId: string, cache: GlanceCache): Promise<Pick<GlanceCache, "labels" | "marked" | "marksAt" | "moreExcluded">> {
   const labels = await findLabels(accountId);
+  let moreExcluded = false;
   const lists = await Promise.all(MARKS.map(async (mark) => {
     if (!labels[mark]) return [];
-    const refs = await listIds(`labelIds=${encodeURIComponent(labels[mark])}`, accountId, MAX_MARKED);
-    return refs.map((ref) => ({ id: ref.id, mark }));
+    const page = await gmail<{ messages?: { id: string }[]; nextPageToken?: string }>(
+      `messages?labelIds=${encodeURIComponent(labels[mark])}&maxResults=${MAX_MARKED}`, {}, accountId);
+    // Keep the bounded local lookup, but never share previews based on a partial list of excluded senders.
+    if (mark === "never") moreExcluded = Boolean(page.nextPageToken);
+    return (page.messages ?? []).map((ref) => ({ id: ref.id, mark }));
   }));
   const entries = await Promise.all(lists.flat().map(async ({ id, mark }) =>
     [id, { mark, from: cache.marked[id]?.from ?? (await senderOf(accountId, id)) }] as const));
-  return { labels, marked: Object.fromEntries(entries), marksAt: Date.now() };
+  return { labels, marked: Object.fromEntries(entries), marksAt: Date.now(), moreExcluded };
 }
 
 const hasAny = async (accountId: string, query: string): Promise<boolean> =>
@@ -169,18 +179,19 @@ async function lookUpSenders(accountId: string, messages: Message[], cache: Glan
  */
 export async function refreshGlance(accountId: string, email: string, messages: Message[]): Promise<GlanceCache> {
   const cache = (await readGlanceCache(accountId)) ?? emptyCache();
-  const self = cache.self.length ? cache.self : await ownAddresses(accountId, email);
+  const addresses = cache.self.length && !cache.aliasesMissing ? { self: cache.self } : await ownAddresses(accountId, email);
   const marks = Date.now() - cache.marksAt < MARKS_FRESH_MS ? cache : await readMarks(accountId, cache).catch((error: unknown) => {
     console.warn("Letterglance could not read sender choices", error);
     return cache;
   });
-  const withMarks = withoutStaleStrangers(messages, { ...cache, self, labels: marks.labels, marked: marks.marked, marksAt: marks.marksAt });
+  const withMarks = withoutStaleStrangers(messages, { ...cache, ...marks, ...addresses });
   const lookedUp = [...new Set([...messages.map((m) => m.id), ...(cache.lookedUp ?? [])])].slice(0, Math.max(MAX_LOOKED_UP, messages.length));
   const looked: GlanceCache = { ...withMarks, ...(await lookUpSenders(accountId, messages, withMarks)), lookedUp };
   // The popup or the worker may have saved a sender choice while this ran; that choice wins over the marks read here.
   const latest = await readGlanceCache(accountId);
   const edited = latest && (latest.marksEdited ?? 0) !== (cache.marksEdited ?? 0);
-  const next = edited ? { ...looked, labels: latest.labels, marked: latest.marked, marksAt: latest.marksAt, marksEdited: latest.marksEdited } : looked;
+  const next = edited ? { ...looked, labels: latest.labels, marked: latest.marked, marksAt: latest.marksAt,
+    moreExcluded: latest.moreExcluded, marksEdited: latest.marksEdited } : looked;
   if ((await connectedAccounts()).some((a) => a.id === accountId)) await writeGlanceCache(accountId, next);
   return next;
 }

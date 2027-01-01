@@ -102,7 +102,11 @@ globalThis.fetch = async (url, options = {}) => {
     return ok({ messages: (env.spam[token] ?? []).map((m) => ({ id: m.id, threadId: m.threadId })) });
   }
   const custom = params.getAll("labelIds").find((l) => !["INBOX", "UNREAD", "STARRED"].includes(l));
-  if (path === "messages" && custom) return ok({ messages: (env.labelled[custom] ?? []).map((id) => ({ id, threadId: "t" + id })) });
+  if (path === "messages" && custom) {
+    const ids = env.labelled[custom] ?? [];
+    const limit = Number(params.get("maxResults"));
+    return ok({ messages: ids.slice(0, limit).map((id) => ({ id, threadId: "t" + id })), nextPageToken: ids.length > limit ? "more" : undefined });
+  }
   if (path === "messages") {
     const newestFirst = [...inbox].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, Number(params.get("maxResults")));
     const listed = ok({ messages: newestFirst.map((m) => ({ id: m.id, threadId: m.threadId })) });
@@ -188,7 +192,7 @@ globalThis.chrome = {
 
 const { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
 const { addSnooze } = await import("../src/shared/store.ts");
-const { setSenderMark } = await import("../src/gmail/glance.ts");
+const { contextFrom, setSenderMark } = await import("../src/gmail/glance.ts");
 const { runOutbox } = await import("../src/extension/outbox.ts");
 const { checkSpam } = await import("../src/extension/spamCheck.ts");
 const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
@@ -559,6 +563,24 @@ test("background checks never reach an AI provider, even with Assist set up", as
   await checkMail();
   assert.equal(env.notifications.length, 1);
   assert.deepEqual([...env.hosts].filter((host) => !host.endsWith("googleapis.com") && host !== "ext"), []);
+});
+
+test("Assist waits for aliases and a complete, current list of excluded senders", async () => {
+  reset({ mail: { [ME]: [jamie] }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  const cache = () => env.session["lg:glance:" + ME];
+  env.fail = (path) => path === "settings/sendAs" ? { status: 403 } : null;
+  await checkMail();
+  assert.deepEqual(cache().self, [ME], "local rules still have the main address");
+  assert.equal(contextFrom(cache()).exclusionsReady, false);
+  env.fail = null;
+  await checkMail();
+  assert.equal(contextFrom(cache()).exclusionsReady, true);
+  cache().marksAt = Date.now() - 600_000;
+  assert.equal(contextFrom(cache()).exclusionsReady, false);
+  env.labels = [{ id: "L1", name: "Letterglance/Doesn't need me" }];
+  env.labelled.L1 = Array.from({ length: 101 }, (_, i) => String(i));
+  await checkMail();
+  assert.equal(contextFrom(cache()).exclusionsReady, false, "Gmail reports another page of excluded senders");
 });
 
 test("a sender choice is saved in Gmail even though Gmail answers with an empty body", async () => {

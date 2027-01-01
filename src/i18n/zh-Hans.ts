@@ -470,7 +470,7 @@ export const zhHans: Dictionary = {
   "assist.provider": "AI 服务商",
   "assist.apiKey": "API 密钥",
   "assist.providerKey": "{provider} API 密钥",
-  "assist.consent": "当你选择“总结”或“建议回复”时，Letterglance 会用你的密钥把这封邮件的发件人、主题和正文发送给 {provider}。搜索只发送你输入的内容。不会在后台发送任何内容。",
+  "assist.consent": "你选择“总结”或“建议回复”时，Letterglance 会用你的密钥把这封邮件的发件人、主题、正文和你设置的附加说明发送给 {provider}。使用 AI 搜索时会发送搜索词和当天日期。不会在后台发送。",
   "assist.keyStored": "你的密钥加密保存在此浏览器中，使用费用由你向 {provider} 支付。",
   "assist.checking": "正在验证密钥…",
   "assist.agree": "同意并开启",
@@ -480,9 +480,9 @@ export const zhHans: Dictionary = {
   "assist.summaryLanguage": "摘要语言",
   "assist.summaryLanguageDetail": "用于摘要和说明邮件要你做什么的那一行。建议的回复保持邮件的语言。",
   "assist.judge": "让 Assist 判断哪些需要我处理",
-  "assist.judgeSends": "打开 Letterglance 时，以及打开期间收到新邮件时，它会用你的密钥把未读邮件发送给 {provider}：最多 {count} 封最新邮件的发件人、主题、预览和收到日期，以及每封是否直接发给你、是否为回复、你是否给发件人写过信。",
-  "assist.judgeScope": "这包括各种未读邮件，不只是已经判为需要你处理的。识别出含有验证码的邮件、你标为“不需要我处理”的发件人，以及 Gmail 归入“推广”的邮件不会发送，除非推广邮件是真人直接发给你的。Letterglance 关闭时不会发送任何内容。",
-  "assist.judgeCost": "每次请求的费用由你向 {provider} 支付。一封邮件通常只发送一次，只有在 Chrome 重启，或你更换模型或摘要语言后才会再次发送。",
+  "assist.judgeSends": "打开 Letterglance 时，Assist 最多检查所有账号中最新的 {count} 封未读邮件，弹窗打开期间也会检查新邮件。{provider} 会收到发件人、主题、预览、收件日期，以及邮件是否直接发给你、是否为回复、你是否给发件人写过信。",
+  "assist.judgeScope": "本地规则略过的邮件也在范围内。已识别的验证码、自动回复、你自己发的邮件和你标为“不需要我处理”的发件人的邮件不会发送。推广邮件只在有人直接写给你时才会发送。特殊格式的验证码可能无法识别。弹窗关闭时不会发送。",
+  "assist.judgeCost": "每次请求都由你向 {provider} 付费。结果保留到浏览器关闭。重试、重启 Chrome、更换模型或摘要语言、重新开启此功能，都可能再次发送预览。",
   "assist.remove": "移除密钥并关闭",
 
   // Advanced settings
@@ -531,7 +531,6 @@ export const zhHans: Dictionary = {
   "about.kept": "你的设置、账号的地址、名称和颜色、Assist 密钥（加密）及你的同意记录、延后邮件的 ID 和提醒时间，以及每个账号的收件箱和垃圾邮件最近收到邮件的时间。从不保存邮件的发件人、主题或正文。",
   "about.judgeOn": "“让 Assist 判断哪些需要我处理”已开启：打开 Letterglance 时，以及打开期间收到新邮件时，最多 {count} 封最新未读邮件的发件人、主题、预览和收到日期会发送给 {provider}，并附上每封是否直接发给你、是否为回复、你是否给发件人写过信。识别出含有验证码的邮件和 Gmail 归入“推广”的大部分邮件不会发送。",
   "about.judgeOff": "“让 Assist 判断哪些需要我处理”已关闭，打开 Letterglance 时不会发送任何内容。",
-  "about.instructions": "如果你填写了附加说明，它会随摘要和建议回复的请求一起发送。",
   "about.assistOff": "Assist 已关闭，不会发送任何内容。",
   "about.policy": "完整隐私政策",
 };

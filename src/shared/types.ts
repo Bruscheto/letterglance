@@ -104,6 +104,8 @@ export interface GlanceContext {
   sent: Record<string, boolean>;
   /** Sender address to "the user starred mail from them". Missing: not looked up yet. */
   starred: Record<string, boolean>;
+  /** Assist needs both the account's own addresses and its excluded senders before it can send a preview. */
+  exclusionsReady: boolean;
   always: string[];
   never: string[];
 }

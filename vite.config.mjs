@@ -81,6 +81,7 @@ export default defineConfig(({ mode }) => ({
   ...(mode === "demo" && { base: "./" }),
   build: {
     copyPublicDir: false,
+    license: extensionOnly && { fileName: "THIRD-PARTY.md" },
     outDir: mode === "demo" ? "dist/demo" : "dist/client",
     rolldownOptions: {
       // The extension's background service worker is a second entry with a fixed name the manifest can point to.

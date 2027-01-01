@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 test("Flight demo runs sample rounds in the shared popup without contacting Gmail", async t => {
-  const browser = await chromium.launch({ channel: "chromium" });
+  const browser = await chromium.launch({ channel: "chromium", ignoreDefaultArgs: ["--hide-scrollbars"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 840 } });
   page.setDefaultTimeout(4500);
@@ -36,6 +36,24 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
   for (const n of [5, 15, 50, 0, 1]) {
     await select(n);
     await expectCount(n);
+    if (n === 0) {
+      const others = page.locator(".others-row");
+      const layout = () => page.locator(".view-inbox .scroll").evaluate(el => {
+        const { x, width } = el.getBoundingClientRect();
+        const offsets = [".paper", ".verdict", ".others-row"].map(selector => {
+          const box = el.querySelector(selector).getBoundingClientRect();
+          return box.x + box.width / 2 - (x + width / 2);
+        });
+        return { overflows: el.scrollHeight > el.clientHeight, width: el.clientWidth, offsets };
+      });
+      const closed = await layout();
+      assert.equal(closed.overflows, false);
+      assert.ok(closed.offsets.every(offset => Math.abs(offset) < 0.5));
+      await others.click();
+      assert.deepEqual(await layout(), { ...closed, overflows: true });
+      await others.click();
+      assert.deepEqual(await layout(), closed);
+    }
   }
   await page.locator(".complete").click();
   await page.locator("[data-flight=away]").waitFor();
@@ -98,6 +116,34 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
   await scene("登录失败");
   await page.locator(".login .banner-error").waitFor();
   await scene("普通收件箱");
+  await page.locator(".head-actions > button").nth(1).click();
+  // A long name must not trigger quick switching or move the right edge on expansion.
+  await page.locator(".account-name").first().click();
+  const name = page.locator(".account-name-input").first();
+  await name.fill("设计评审研发团队通信部门和很长的名字超长账号名称");
+  await name.blur();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("1");
+  const picker = page.locator(".account-picker");
+  const edge = await picker.evaluate(async el => {
+    await Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished));
+    return el.getBoundingClientRect().right;
+  });
+  const box = await picker.boundingBox();
+  await page.mouse.move(edge - 1, box.y + box.height / 2);
+  await page.waitForTimeout(250);
+  assert.equal(await picker.locator(".account-quick").count(), 0);
+  await picker.locator(".account-dot-target").hover();
+  await picker.locator(".account-quick").waitFor();
+  const widths = await picker.evaluate(async el => {
+    const samples = [];
+    do {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      samples.push(el.getBoundingClientRect().right);
+    } while (el.getAnimations({ subtree: true }).length);
+    return samples;
+  });
+  assert.ok(widths.every(right => Math.abs(right - edge) < 1), "Account picker edge moved under the pointer");
   await page.locator(".head-actions > button").nth(1).click();
   for (let i = 0; i < 3; i++) {
     await page.locator(".account-more button").last().click();

@@ -1,6 +1,6 @@
 // Builds the Chrome Web Store upload: only the extension's own files, zipped as dist/letterglance-<version>.zip.
 import { execFile } from "node:child_process";
-import { readFile, readdir, rm, stat } from "node:fs/promises";
+import { appendFile, copyFile, readFile, readdir, rm, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { readOAuthConfig, writeExtensionConfig } from "./extension-config.mjs";
 
@@ -22,6 +22,16 @@ await run("npx", ["vite", "build", "--outDir", "dist/store", "--emptyOutDir", "-
   cwd: root, env: { ...process.env, VITE_TARGET: "extension" },
 });
 const manifest = await writeExtensionConfig(out, config, { includeKey: false });
+await copyFile(new URL("LICENSE", root), new URL("LICENSE", out));
+// Vite collects the main licenses of JS modules. The bundled font and the SDK's earlier contributions have their own.
+const notices = new URL("THIRD-PARTY.md", out);
+for (const [name, path] of [
+  ["Atkinson Hyperlegible Next", "@fontsource-variable/atkinson-hyperlegible-next/LICENSE"],
+  ["@anthropic-ai/sdk contributions under MIT", "@anthropic-ai/sdk/LICENSE-MIT"],
+]) {
+  const license = await readFile(new URL("node_modules/" + path, root), "utf8");
+  await appendFile(notices, `\n\n## ${name}\n\n${license}\n`);
+}
 
 // Nothing but extension files may ship: no dotfolders, no Sites worker, no source maps.
 async function listFiles(folder, prefix = "") {
@@ -37,10 +47,10 @@ async function listFiles(folder, prefix = "") {
   return nested.flat();
 }
 const files = await listFiles("dist/store/");
-const ALLOWED = /^(index\.html|add-account\.html|background\.js|mail-audio\.(html|js)|sounds\/(?:(?:yaru|ocean|oxygen)\.ogg|(?:CREDITS|LGPL|GPL)\.txt)|boot\.js|manifest\.json|_locales\/(?:en|zh_CN)\/messages\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/[\w.-]+\.(js|css|woff2))$/;
+const ALLOWED = /^(LICENSE|THIRD-PARTY\.md|index\.html|add-account\.html|background\.js|mail-audio\.(html|js)|sounds\/(?:(?:yaru|ocean|oxygen)\.ogg|(?:CREDITS|LGPL|GPL)\.txt)|boot\.js|manifest\.json|_locales\/(?:en|zh_CN)\/messages\.json|account-picker\.json|icon\.svg|icons\/icon-\d+\.png|assets\/sky-[\w-]+\.webp|assets\/[\w.-]+\.(js|css|woff2))$/;
 const unexpected = files.filter((f) => !ALLOWED.test(f));
 if (unexpected.length) throw new Error(`Unexpected files in the store package: ${unexpected.join(", ")}`);
-if (files.some((f) => /^assets\/App-/.test(f))) throw new Error("The web prototype leaked into the store package.");
+if (files.some((f) => /^assets\/(App|mock)-/.test(f))) throw new Error("The web prototype leaked into the store package.");
 if ("key" in manifest) throw new Error("The store package must not contain a manifest key.");
 
 const zip = new URL(`dist/letterglance-${manifest.version}.zip`, root);

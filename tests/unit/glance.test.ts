@@ -129,6 +129,13 @@ test("Assist can drop an office's announcement, but not its replies, nor what a 
   assert.equal(withJudgement(notice, context({ starred: { "admissions@school.example": true } }), 0, no).needs, true, "starred");
 });
 
+test("a confirmation stays visible even when another rule would let Assist demote it", () => {
+  const verify = mail("office@school.example", { subject: "Verify your account" });
+  assert.equal(withJudgement({ ...verify, important: true }, context(), 0, no).needs, true);
+  const known = context({ sent: { "office@school.example": true } });
+  assert.equal(withJudgement({ ...verify, filed: true }, known, 0, no).needs, true);
+});
+
 test("codes, dismissed senders, automatic replies and the user's own mail are never offered to Assist", () => {
   assert.equal(isJudgeable(mail("dana@lumen.studio"), context()), true);
   assert.equal(isJudgeable(mail("news@shop.com", { bulk: true, filed: true }), context()), true);

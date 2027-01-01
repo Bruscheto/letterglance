@@ -26,7 +26,6 @@ export function aboutSections(t: Translate, { provider, judgeOn }: AboutState): 
         ? [
           t("assist.consent", { provider: name }),
           judgeOn ? t("about.judgeOn", { count: MAX_JUDGED, provider: name }) : t("about.judgeOff"),
-          t("about.instructions"),
           t("assist.keyStored", { provider: name }),
         ]
         : [t("about.assistOff")],

@@ -66,8 +66,10 @@ Assist starts off. In **Settings → Assist**, choose OpenAI or Claude, grant ac
 | Feature | What goes to the provider |
 | --- | --- |
 | Summarize or suggest replies | Sender, subject and message text with quoted history trimmed, plus any additional instructions |
-| Ask in search (Cmd/Ctrl+Enter) | The words you typed |
-| Let Assist judge what needs me | Sender, subject, preview and arrival date of up to 50 of the newest unread messages while the popup is open, and whether each was addressed to you, is a reply or comes from someone you’ve written to, if you enable this separate switch. Recognized sign-in codes are left out, and so is mail in Gmail’s Promotions unless a person sent it straight to you |
+| Ask in search (Cmd/Ctrl+Enter) | The words you typed and today’s date |
+| Let Assist judge what needs me | Sender, subject, preview and arrival date of up to 50 of the newest unread messages across accounts on open, plus new arrivals while the popup is open, and whether each was addressed to you, is a reply or comes from someone you’ve written to, if you enable this separate switch. Recognized sign-in codes are left out, and so is mail in Gmail’s Promotions unless a person sent it straight to you |
+
+If Gmail cannot return the account’s aliases or the current sender exclusions, including when the exclusions span more than 100 labeled messages, automatic judgment pauses for that account. The local rules still work.
 
 Requests go directly from the popup to the selected provider. The background worker never calls Assist. Summaries and reply suggestions last until the popup closes. What Assist judged about new mail is reused during the browser session. **Remove key and turn off** deletes the stored key and releases the provider permission.
 
@@ -156,7 +158,7 @@ To release, set the same version in `public/manifest.json` and `package.json`, m
 
 ## Open source
 
-Letterglance is open source under the [MIT License](LICENSE). Each store release is built from this repository with `npm run package:store` and tagged with its version, such as `v0.2.0`, so you can check the code behind the claims in the [privacy policy](privacy.html). The store zip adds only the OAuth client ID, which is public in any installed extension. A fork needs its own Google Cloud project and OAuth client: see [Load the extension in Chrome](#load-the-extension-in-chrome).
+Letterglance is open source under the [MIT License](LICENSE). Each store release is built from this repository with `npm run package:store` and tagged with its version, such as `v0.2.0`, so you can check the code behind the claims in the [privacy policy](privacy.html). The store zip includes the public OAuth client ID, the project license and third-party notices in `THIRD-PARTY.md`. A fork needs its own Google Cloud project and OAuth client: see [Load the extension in Chrome](#load-the-extension-in-chrome).
 
 Bundled third-party files keep their own licenses:
 

@@ -87,6 +87,53 @@ test("popup startup, account isolation and menu interactions", async (t) => {
   t.diagnostic(`Mount with 10 cached messages: first ${first.ms.toFixed(1)} ms, repeat median ${median.toFixed(1)} ms`);
   const { page } = await open();
   const popup = page.locator("#root .lg");
+  const picker = popup.locator(".account-picker .pick");
+  const dots = picker.locator(".account-dot-target");
+  const quick = popup.locator(".account-quick");
+  // Let the hover delay elapse over the label, including after crossing the dots.
+  await dots.hover();
+  await picker.locator(".account-label").hover();
+  await page.waitForTimeout(250);
+  assert.equal(await quick.count(), 0);
+  await dots.hover();
+  const work = quick.getByRole("button", { name: "work", exact: true });
+  await work.waitFor();
+  const accountLayout = () => popup.locator(".account-picker").evaluate(async el => {
+    await Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished));
+    const parts = el.querySelectorAll(".swatch, .account-label, .pick svg");
+    return Array.from(parts, part => [part.getBoundingClientRect().x, getComputedStyle(part).opacity]);
+  });
+  const spread = await accountLayout();
+  await work.hover();
+  assert.equal(await picker.innerText(), "work");
+  assert.equal(await popup.getByText("home mail 1", { exact: true }).count(), 1);
+  await picker.hover();
+  assert.equal(await picker.innerText(), "All accounts");
+  assert.equal(await picker.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  await work.hover();
+  await work.click();
+  await quick.locator('[aria-pressed="true"][aria-label="work"]').waitFor();
+  await picker.hover();
+  assert.deepEqual(await accountLayout(), spread, "Choosing a dot must not move the label, caret or dots");
+  assert.equal(await picker.innerText(), "work");
+  assert.equal(await popup.getByText("home mail 1", { exact: true }).count(), 0);
+  await quick.getByRole("button", { name: "All accounts", exact: true }).click();
+  await popup.locator(".status").hover();
+  await quick.waitFor({ state: "detached" });
+  await dots.hover();
+  await quick.waitFor();
+  await page.keyboard.press("Escape");
+  await quick.waitFor({ state: "detached" });
+  assert.equal(await picker.innerText(), "All accounts");
+  // Spreading dots under a stationary pointer must not turn a menu click into a filter change.
+  await popup.locator(".status").hover();
+  await dots.hover();
+  await quick.waitFor();
+  await page.mouse.down();
+  await page.mouse.up();
+  await popup.locator(".account-picker .menu").waitFor();
+  assert.equal(await picker.innerText(), "All accounts");
+  await page.keyboard.press("Escape");
   for (const { label } of accounts) {
     await popup.getByText(label + " mail 1", { exact: true }).click();
     const preview = popup.locator(".priority.expanded");
@@ -244,7 +291,14 @@ test("Flight in the extension follows the inbox and stays inside the popup", asy
         const box = await popup.boundingBox();
         assert.ok(box.height <= 600 && box.width <= 800);
         await page.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
-        await popup.locator(".account-picker .pick").click();
+        const pick = popup.locator(".account-picker .pick");
+        await pick.locator(".account-dot-target").hover();
+        const quick = popup.locator(".account-quick");
+        await quick.waitFor();
+        const strip = await quick.boundingBox();
+        assert.ok(strip.x >= 0 && strip.x + strip.width <= box.width + 1);
+        await pick.click();
+        await quick.waitFor({ state: "detached" });
         const menu = popup.locator(".account-picker .menu");
         await menu.waitFor();
         assert.equal(await menu.getByRole("menuitemradio").count(), 3);
@@ -281,6 +335,12 @@ test("Flight in the extension follows the inbox and stays inside the popup", asy
   await popup.locator(".head-actions > button").nth(1).click();
   await popup.locator(".preference-nav button").last().click();
   await popup.locator(".preference-nav button:last-child[aria-current]").waitFor();
+  const footerGap = await popup.locator(".settings-scroll").evaluate(el => {
+    const bounds = el.getBoundingClientRect();
+    const bottom = el.querySelector(".credits").getBoundingClientRect().bottom;
+    return (bounds.bottom - bottom) * el.offsetHeight / bounds.height;
+  });
+  assert.ok(footerGap >= 0 && footerGap <= 20, "Settings should stop just below the credits");
   await shot("extension-settings");
   await page.keyboard.press("Escape");
   assert.deepEqual(mutations, []);

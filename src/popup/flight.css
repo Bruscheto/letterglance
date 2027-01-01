@@ -107,10 +107,62 @@
 .lg[data-view=inbox] {background:var(--surface) linear-gradient(157deg,color-mix(in srgb,var(--surface) 90%,#aed1ff),var(--surface) 36%)}
 .view-inbox .head {padding:8px 17px 0;height:49px;background:none}
 .is-scrolled .head {background:var(--surface)}
-.pick .account-stack {display:inline-flex;align-items:center;flex:none;padding:1px}
-.view-inbox .account-stack .swatch {width:10px;height:10px;box-shadow:0 0 0 1.3px var(--surface)}
-.account-stack .swatch+.swatch {margin-left:-2px}
-.head .account-picker .pick {font-size:13px;font-weight:500;gap:8px}
+/* Keep the same dots, label and caret through both directions of the transition.
+   Only the marks move. Their expanded click targets stay in fixed slots. */
+.view-pickers {container-type:inline-size}
+.account-picker {
+  --slot:26px;--spread:165ms cubic-bezier(.22,.8,.3,1);
+  display:flex;align-items:center;width:max-content;max-width:100%;border-radius:9px;
+  interpolate-size:allow-keywords;transition:width var(--spread),background-color 100ms ease;
+}
+.account-picker:has(.account-quick,.pick[aria-expanded=true]),.account-picker:hover {background:var(--hover)}
+.head .account-picker .pick {flex:1 1 auto;font-size:13px;font-weight:500;gap:8px;padding-left:4px;background:none}
+.account-picker .pick::before {content:"";position:absolute;inset:0;border-radius:inherit}
+.account-dot-target {display:none}
+.account-picker .pick:focus-visible {outline:none}
+.account-picker:has(.pick:focus-visible) {outline:2px solid var(--ring);outline-offset:1px}
+.account-label {flex:1 1 auto;text-align:left}
+.account-stack {
+  display:flex;align-items:center;flex:none;position:relative;padding-left:2px;
+  width:calc(20px + var(--dots) * 8px);transition:width var(--spread);
+}
+.account-stack button {
+  flex:none;display:grid;place-items:center;width:var(--slot);height:30px;
+  padding:0;border:0;color:var(--ink-2);background:none;
+}
+.view-inbox .account-stack .swatch {
+  width:10px;height:10px;box-shadow:0 0 0 1.3px var(--surface);pointer-events:none;
+  translate:calc(var(--index) * (8px - var(--slot)));
+  transition:translate var(--spread),opacity 110ms,transform 110ms,box-shadow 110ms;
+}
+.account-stack svg {opacity:0;transition:opacity 110ms}
+.account-stack[data-filtered=true] {width:28px}
+.account-stack[data-filtered=true] .swatch {translate:calc(-1 * var(--index) * var(--slot))}
+.account-stack[data-filtered=true] :where([aria-pressed=false]) .swatch {opacity:0}
+@container (max-width:190px) {
+  .account-picker {--slot:22px}
+}
+@container (min-width:141px) {
+  /* The closed buttons are inert. Match the visible dots with 2px of tolerance. */
+  .account-dot-target {
+    display:block;position:absolute;top:calc(50% - 7px);left:calc(var(--slot) / 2 - 5px);
+    height:14px;width:calc(14px + (var(--dots) - 1) * 8px);border-radius:7px;
+  }
+  .account-stack[data-filtered=true]+.pick .account-dot-target {width:14px}
+  /* A long name must never make the collapsed target wider than its expanded state. */
+  .account-picker {
+    --spread-width:calc(2px + (var(--dots) + 1) * var(--slot));
+    --picker-width:calc(var(--spread-width) + 113px);
+    max-width:min(100%,var(--picker-width));
+  }
+  .account-picker:has(.account-quick) {width:var(--picker-width)}
+  .account-picker .account-quick {width:var(--spread-width);z-index:1}
+  .view-inbox .account-quick button .swatch {translate:0;opacity:1;box-shadow:none}
+  .account-quick button[aria-pressed=true] .swatch {box-shadow:0 0 0 2px var(--hover),0 0 0 3.5px var(--acc)}
+  .account-quick button[data-pointed=true] .swatch {transform:scale(1.2);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 14%,transparent)}
+  .account-quick svg {opacity:1}
+  .account-quick button[data-pointed=true] svg {color:var(--ink)}
+}
 .view-pickers .account-picker .menu {left:0;max-width:min(295px,72vw)}
 .head-actions {gap:7px}
 .head-actions .menu button {justify-content:flex-start;gap:10px}
@@ -218,7 +270,7 @@
 .summary.finished:before {
   content:"";position:absolute;inset:0 0 14%;z-index:-1;pointer-events:none;
   background:url("./sky.webp") center 97% / cover;
-  mask-image:radial-gradient(ellipse 96% 49% at 52% 49%,
+  mask-image:radial-gradient(ellipse 50% 49% at 50% 49%,
     #000 0%,#000e 24%,#0009 48%,#0004 67%,#0001 85%,transparent 100%);
   opacity:.21;transition:opacity 700ms ease;
 }
@@ -271,14 +323,13 @@
 .composer .composer-text:focus {outline:none;border:none;box-shadow:none}
 .composer:focus-within {box-shadow:inset 0 0 0 1px var(--line)}
 .composer .composer-signature {background:none}
-.lg .settings-scroll {position:relative;padding:0 var(--edge) 25px;background:none;overscroll-behavior:contain}
+.lg .settings-scroll {position:relative;padding-inline:var(--edge);background:none;overscroll-behavior:contain}
 .preferences .dialog-body {padding:22px}
 .preference-nav {display:flex;align-items:center;margin:10px var(--edge) 7px;gap:2px;background:var(--shade);border-radius:13px;padding:3px}
 .preference-nav button {flex:1;min-width:0;border:none;background:transparent;font-size:12px;color:var(--ink-3);font-weight:500;padding:7px 0;border-radius:10px;transition:background-color .18s}
 .preference-nav button:hover {color:var(--ink)}
 .preference-nav button[aria-current] {font-weight:590;color:var(--ink);background:var(--surface);box-shadow:0 1px 3px #182c4920,0 0 0 1px #182c4906}
 .prefs-block {padding-top:5px}
-.prefs-block:last-child {min-height:100%}
 .settings .settings-title {font-size:13.5px;color:var(--ink);font-weight:560;padding:15px 1px 9px;gap:8px}
 .settings .settings-heading {padding:15px 1px 9px}
 .settings .settings-heading .settings-title {padding:0}
@@ -309,6 +360,8 @@
 .lg .sheet {border-radius:24px 24px 0 0;padding:17px var(--edge) 20px;max-height:90%;background:linear-gradient(155deg,var(--mist),var(--surface) 30%)}
 .sheet-head {padding-bottom:10px}
 .sheet-head h2 {font-size:18px;font-weight:575;letter-spacing:-.025em}
+/* Put the track in the sheet's outer inset, with clear space beside the keys. */
+.sheet-body {margin-inline-end:calc(-1 * var(--edge));padding-inline-end:14px;scrollbar-gutter:stable}
 .key-group {padding-bottom:16px}
 .key-group h3 {font-size:12px;font-weight:480;color:var(--ink-3);margin:7px 0}
 .shortcut-list>div {height:35px;border:0}
