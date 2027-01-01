@@ -65,7 +65,9 @@ export function useGmailMail(start: PopupStart): MailSource {
   });
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
   const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies, i18n);
-  cleared.current = mail.hidden;
+  const { trashed } = mail;
+  const gone = { ...mail.hidden, ...trashed };
+  cleared.current = gone;
   const glance = useGlance(accounts, inbox.inboxes, start.glance);
   useSeenMail(inbox.inboxes, glance.contexts, shared.settings.notify);
   const spam = useSpam(accounts, shared.settings.checkSpam, start.spam);
@@ -93,16 +95,16 @@ export function useGmailMail(start: PopupStart): MailSource {
       unread: m.unread !== false && !mail.hidden[id],
     };
   };
-  const messages = inboxMessages.filter((m) => !isSnoozed(snoozed, m.accountId, m.id) && !mail.hidden[messageKey(m)]).map(decorate);
+  const messages = inboxMessages.filter((m) => !isSnoozed(snoozed, m.accountId, m.id) && !gone[messageKey(m)]).map(decorate);
   // Mail starred here since Starred last loaded joins the list without waiting for Gmail.
   const starredIds = new Set(starredList.messages?.map(messageKey));
   const starredExtra = messages.filter((m) => m.starred && !starredIds.has(m.id));
   const starred = starredList.messages
-    ? [...starredList.messages.map(decorate), ...starredExtra].filter((m) => accountIds.has(m.accountId)).sort((a, b) => b.receivedAt - a.receivedAt)
+    ? [...starredList.messages.map(decorate), ...starredExtra].filter((m) => accountIds.has(m.accountId) && !trashed[m.id]).sort((a, b) => b.receivedAt - a.receivedAt)
     : null;
   // Cleared and snoozed mail leaves the count; the same id can be both, so count each message once.
   const unreadFor = (id: string): number => {
-    const removed = (inbox.inboxes[id]?.messages ?? []).filter((m) => mail.hidden[knownKey(id, m.id)] || isSnoozed(snoozed, id, m.id)).length;
+    const removed = (inbox.inboxes[id]?.messages ?? []).filter((m) => gone[knownKey(id, m.id)] || isSnoozed(snoozed, id, m.id)).length;
     return Math.max(0, (inbox.inboxes[id]?.total ?? 0) - removed);
   };
   const rows = accounts.map((account) => ({
@@ -234,7 +236,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     starred,
     starredLoading: starredList.loading,
     search: searchList.key
-      ? { query: searchList.key, loading: searchList.loading, results: (searchList.messages ?? []).map(decorate).filter((m) => accountIds.has(m.accountId)) }
+      ? { query: searchList.key, loading: searchList.loading, results: (searchList.messages ?? []).map(decorate).filter((m) => accountIds.has(m.accountId) && !trashed[m.id]) }
       : null,
     total,
     moreIn: accounts.filter((a) => (inbox.inboxes[a.id]?.total ?? 0) > (inbox.inboxes[a.id]?.messages.length ?? 0)).map((a) => a.id),

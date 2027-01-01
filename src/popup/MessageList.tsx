@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
-import { Archive, ArrowUpRight, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, X } from "@phosphor-icons/react";
+import { Archive, ArrowUpRight, CaretDown, Check, Clock, DotsThree, Paperclip, Plus, Star, Trash, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Menu, SnoozeMenu, Swatch } from "./ui.tsx";
 import { CopyCode } from "./CopyCode.tsx";
 import { isUnread } from "./useInboxNavigation.ts";
@@ -132,7 +132,7 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
     else onOpen(message);
   }
 
-  const triage = unread ? [true, capabilities.archive, capabilities.snooze].filter(Boolean).length : 0;
+  const triage = unread ? [true, true, capabilities.archive, capabilities.snooze].filter(Boolean).length : 0;
   const snooze = snoozeOpen && <SnoozeMenu onClose={() => onSnoozeMenu(null)} onPick={(until) => leave("snooze", until)} />;
   const actionCount = triage + (inStarred ? 1 : 0) + (glance ? 1 : 0);
   const classes = ["row", priority && "priority", expanded && "expanded", active && "is-active", fresh && "is-fresh", leaving && "is-leaving", snoozeOpen && "has-menu",
@@ -167,6 +167,7 @@ function MessageRow({ message, account, showAccount, active, fresh, selecting, s
           {unread && capabilities.archive && (
             <IconButton label={t("action.archive")} shortcut="E" onClick={() => leave("archive")}><Archive size={15} /></IconButton>
           )}
+          {unread && <IconButton label={t("action.trash")} shortcut="#" onClick={() => leave("trash")}><Trash size={15} /></IconButton>}
           {unread && capabilities.snooze && (
             <IconButton label={t("action.snooze")} shortcut="S" aria-expanded={snoozeOpen} onClick={() => onSnoozeMenu(snoozeOpen ? null : message.id)}>
               <Clock size={15} />

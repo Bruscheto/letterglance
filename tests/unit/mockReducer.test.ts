@@ -24,6 +24,15 @@ test("clearing mail can be undone one step at a time", () => {
   assert.equal(undone.messages.find((m) => m.id === a.id)?.done, "read");
 });
 
+test("undoing a delete brings mail back as it was, read or unread", () => {
+  const start = build("inbox");
+  const [a, b] = start.messages;
+  const ids = [a.id, b.id];
+  const deleted = run(start, { type: "done", ids: [a.id], kind: "read", label: "Marked as read" }, { type: "done", ids, kind: "trashed", label: "Moved to Trash" });
+  assert.deepEqual(deleted.messages.filter((m) => ids.includes(m.id)).map((m) => m.done), ["trashed", "trashed"]);
+  assert.deepEqual(run(deleted, { type: "undo" }).messages.filter((m) => ids.includes(m.id)).map((m) => m.done), ["read", null]);
+});
+
 test("new mail arrives in order, and a manual check with nothing new says so", () => {
   let state = build("inbox");
   const queued = state.arriving.length;
