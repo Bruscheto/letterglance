@@ -338,7 +338,7 @@ test("Flight in the extension follows the inbox and stays inside the popup", asy
   await popup.locator(".find-start").waitFor();
   await shot("extension-search");
   await page.keyboard.press("Escape");
-  await popup.locator(".head-actions > button").nth(1).click();
+  await popup.locator(".head-actions > button").nth(2).click();
   await popup.locator(".preference-nav button").last().click();
   await popup.locator(".preference-nav button:last-child[aria-current]").waitFor();
   const footerGap = await popup.locator(".settings-scroll").evaluate(el => {

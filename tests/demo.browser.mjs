@@ -135,7 +135,7 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
   await scene("登录失败");
   await page.locator(".login .banner-error").waitFor();
   await scene("普通收件箱");
-  await page.locator(".head-actions > button").nth(1).click();
+  await page.locator(".head-actions > button").nth(2).click();
   // A long name must not trigger quick switching or move the right edge on expansion.
   await page.locator(".account-name").first().click();
   const name = page.locator(".account-name-input").first();
@@ -163,7 +163,7 @@ test("Flight demo runs sample rounds in the shared popup without contacting Gmai
     return samples;
   });
   assert.ok(widths.every(right => Math.abs(right - edge) < 1), "Account picker edge moved under the pointer");
-  await page.locator(".head-actions > button").nth(1).click();
+  await page.locator(".head-actions > button").nth(2).click();
   for (let i = 0; i < 3; i++) {
     await page.locator(".account-more button").last().click();
     await page.locator(".menu-danger").click();
