@@ -23,7 +23,9 @@ const SKIP_TAGS = new Set(["STYLE", "SCRIPT", "HEAD", "TITLE", "NOSCRIPT", "TEMP
 const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|max-height\s*:\s*0(?![.\d])/i;
 const BLOCK_STYLE = /(?:^|[;\s])display\s*:\s*(?:block|table|flex|grid|list-item)\b/i;
 const BULLET = /^[•●▪‣◦·○■]\s*/;
-const MARKER_CELL = /^(?:[•●▪‣◦·○■\-–*✓✔]|\d{1,2}[.)])$/;
+/** Answers in a form receipt, chosen or not. The large circle tells an empty choice from a "○" bullet. */
+const CHOICE = /^[◉◯☑☐]$/;
+const MARKER_CELL = /^(?:[•●▪‣◦·○■\-–*✓✔◉◯☑☐]|\d{1,2}[.)])$/;
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
@@ -141,7 +143,7 @@ class Reader {
     if (node.nodeType !== ELEMENT_NODE) return;
     const element = node as Element;
     const tag = element.tagName;
-    if (SKIP_TAGS.has(tag.toUpperCase()) || isHidden(element)) return;
+    if (SKIP_TAGS.has(tag.toUpperCase()) || isHidden(element) || element.classList.contains("gmail_signature_prefix")) return;
     if (tag === "BR") {
       this.runs.push({ ...context.mark, text: "\n", size: context.size });
       return;
@@ -154,6 +156,12 @@ class Reader {
         this.runs.push({ ...context.mark, text, size: context.size < LEGIBLE ? DEFAULT_SIZE : context.size, picture: Boolean(context.mark.href) });
       }
       else if (alt && alt.length > 2) this.pictures.push(alt);
+      return;
+    }
+    const role = element.getAttribute("role");
+    if (role === "radio" || role === "checkbox") {
+      const checked = element.getAttribute("aria-checked") === "true";
+      this.runs.push({ text: `${role === "radio" ? (checked ? "◉" : "◯") : checked ? "☑" : "☐"} `, size: context.size });
       return;
     }
     const quoted = isQuote(element);
@@ -301,7 +309,7 @@ class Reader {
 
     const lone = first.length === 1 && first[0].kind === "text" ? segmentText(first[0].runs) : "";
     if (filled.length === 2 && MARKER_CELL.test(lone) && second[0].kind === "text") {
-      const marker = /\d/.test(lone) ? lone.replace(")", ".") : "•";
+      const marker = /\d/.test(lone) ? lone.replace(")", ".") : CHOICE.test(lone) ? lone.replace("◯", "○") : "•";
       second.forEach((draft, i) => isPlain(draft) && Object.assign(draft, { depth: Math.max(context.depth, 1), marker: i ? undefined : marker }));
       outer.push(...second);
       return;

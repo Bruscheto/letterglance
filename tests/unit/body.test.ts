@@ -191,3 +191,34 @@ test("a long address is shown by its site, a short one and link text as they are
   assert.equal(shownText({ text: "https://example.com/a", href: "https://example.com/a" }), "https://example.com/a");
   assert.equal(shownText({ text: "Track " + "your parcel ".repeat(6), href }), "Track " + "your parcel ".repeat(6));
 });
+
+test("a link rewritten by a mail filter is shown by where it goes", () => {
+  const pad = "&d=" + "x".repeat(60);
+  const shown = (href: string) => shownText({ text: href, href });
+  assert.equal(shown(`https://urldefense.proofpoint.com/v2/url?u=https-3A__code.example_settings_security-2Dlog${pad}`), "code.example/settings/secur…");
+  assert.equal(shown(`https://urldefense.com/v3/__https:/code.example/contact__;!!${"x".repeat(40)}`), "code.example/contact");
+  assert.equal(shown(`https://nam01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fcode.example%2Fa${pad}`), "code.example/a");
+  assert.equal(shown(`https://www.google.com/url?q=https://code.example/a${pad}`), "code.example/a");
+  assert.match(shown(`https://urldefense.proofpoint.com/v2/url?u=javascript-3Aalert${pad}`), /^urldefense/);
+  assert.match(shown(`https://urldefense.proofpoint.com/v2/url?u=-zz${pad}`), /^urldefense/);
+  const href = `https://urldefense.proofpoint.com/v2/url?u=https-3A__www.code.example_a${pad}`;
+  assert.deepEqual(callToAction([{ text: "Open", href }]), { text: "Open", href, host: "code.example" }, "the link itself stays as sent");
+});
+
+test("a form receipt shows which answers were chosen", () => {
+  const choice = (role: string, checked: boolean, label: string) =>
+    `<table><tr><td><div role="${role}" aria-checked="${checked}" aria-label="${label}"></div></td><td></td><td>${label}</td></tr></table>`;
+  assert.deepEqual(html(choice("radio", true, "Morning") + choice("radio", false, "Evening") + choice("checkbox", true, "I agree") + choice("checkbox", false, "Send news")),
+    ["item1◉ Morning", "item1○ Evening", "item1☑ I agree", "item1☐ Send news"]);
+});
+
+test("large sentences, drawn lines and long address lists don't take over", () => {
+  const sentence = "<b>Plan ahead:</b> set up an alert for the route you take most days, and leave when the road is clear.";
+  assert.deepEqual(html(`<p style="font-size:20px">Your week</p><p style="font-size:16px">${sentence}</p><p style="font-size:12px">${"Terms apply to every trip. ".repeat(10)}</p>`).slice(0, 2),
+    ["heading1 Your week", "p Plan ahead: set up an alert for the route you take most days, and leave when the road is clear."]);
+  assert.deepEqual(html("<p>One</p><p>──────────</p><p>Two</p><p>---</p><p>Three</p>"), ["p One", "rule", "p Two", "rule", "p Three"]);
+  const guests = (count: number) => Array.from({ length: count }, (_, i) => `<div><a href="mailto:g${i}@example.com">Guest ${i}</a></div>`).join("");
+  assert.equal(html(`<p>Guests</p>${guests(8)}`).length, 2);
+  assert.equal(html(`<p>Guests</p>${guests(3)}`).length, 4);
+  assert.deepEqual(html('<p>Best,</p><span class="gmail_signature_prefix">-- </span><br><div class="gmail_signature">Dana</div>'), ["p Best,", "textsmall Dana"]);
+});

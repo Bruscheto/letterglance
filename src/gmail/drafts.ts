@@ -18,6 +18,11 @@ const MAX_HEADING = 140;
 const MAX_WEIGHT = 200;
 /** With more links than this on lines of their own, none of them is the one thing to do. */
 const MAX_LONE_LINKS = 3;
+/** Large text that is a whole sentence of this length is a paragraph. */
+const MAX_LARGE_SENTENCE = 80;
+/** From this many addresses on lines of their own, such as a guest list, they follow one another instead. */
+const MIN_ADDRESSES = 6;
+const LINE = /^([-=_*~—─])(?:\s?\1){2,}$/;
 
 export type Mark = Omit<Segment, "text">;
 export interface Run extends Segment {
@@ -147,8 +152,31 @@ function dropRepeats(drafts: Draft[]): Draft[] {
   return drafts.filter((draft) => draft.kind !== "text" || !draft.runs.every((run) => run.picture) || !said.has(start(draft)));
 }
 
+const isAddress = (draft: Draft): draft is TextDraft => onlyLink(draft) && Boolean((draft as TextDraft).runs[0].href?.startsWith("mailto:"));
+
+function joinAddresses(drafts: Draft[]): Draft[] {
+  const joined: Draft[] = [];
+  for (let i = 0; i < drafts.length; i++) {
+    const draft = drafts[i];
+    let end = i;
+    while (end < drafts.length && isAddress(drafts[end]) && drafts[end].quote === draft.quote) end++;
+    if (!isAddress(draft) || end - i < MIN_ADDRESSES) {
+      joined.push(draft);
+      continue;
+    }
+    const all = drafts.slice(i, end) as TextDraft[];
+    joined.push({ ...draft, runs: all.flatMap(({ runs, size }, at) => (at ? [{ text: ", ", size }, ...runs] : runs)) });
+    i = end - 1;
+  }
+  return joined;
+}
+
+/** Sets apart the lines that senders draw with characters. */
+const drawnLines = (drafts: Draft[]): Draft[] =>
+  drafts.map((draft) => (isPlain(draft) && LINE.test(segmentText(draft.runs)) ? { kind: "rule", quote: draft.quote } : draft));
+
 export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Segment[] | Block)[] {
-  const drafts = joinLines(dropRepeats(all));
+  const drafts = joinAddresses(joinLines(drawnLines(dropRepeats(all))));
   const main = mainSize(drafts);
   const texts = drafts.filter((draft) => draft.kind === "text");
   const total = texts.reduce((sum, draft) => sum + textLength(draft.runs), 0);
@@ -159,7 +187,8 @@ export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Se
     if (draft.depth || draft.small || onlyLink(draft) || length > MAX_HEADING) return undefined;
     if (draft.heading) return draft.size >= main * SMALL_RATIO ? draft.heading : undefined;
     if (draft.size < main * HEADING_RATIO) return undefined;
-    return draft.size >= main * TITLE_RATIO ? 1 : 2;
+    if (draft.size >= main * TITLE_RATIO) return 1;
+    return length > MAX_LARGE_SENTENCE && /[.。]$/.test(segmentText(draft.runs)) ? undefined : 2;
   };
   const noHeadings = texts.length > 1 && share(texts.filter(styled).flatMap((draft) => draft.runs));
   const anyButton = drafts.some(isButton) || drafts.filter(onlyLink).length > MAX_LONE_LINKS;

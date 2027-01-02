@@ -33,12 +33,32 @@ export function linkify(text: string): Segment[] {
   return segments;
 }
 
+/** Where a link goes. Proofpoint, Outlook and Google Calendar pass the links in mail through their own site, which says nothing about the target. */
+export function destination(href: string): URL {
+  const url = new URL(href);
+  let target: string | null | undefined;
+  try {
+    if (/^urldefense(\.proofpoint)?\.com$/.test(url.hostname)) {
+      target = url.pathname.startsWith("/v2/")
+        ? decodeURIComponent((url.searchParams.get("u") ?? "").replace(/-/g, "%").replace(/_/g, "/"))
+        : url.href.match(/\/v3\/__(.+?)__;/)?.[1].replace(/^(https?:)\/+/, "$1//");
+    } else if (url.hostname.endsWith(".safelinks.protection.outlook.com")) target = url.searchParams.get("url");
+    else if (url.hostname === "www.google.com" && url.pathname === "/url") target = url.searchParams.get("q") ?? url.searchParams.get("url");
+    const safe = safeHref(target);
+    return safe?.startsWith("http") ? new URL(safe) : url;
+  } catch {
+    return url;
+  }
+}
+
 /** A long bare URL as its site and the start of its path, so a tracking link doesn't fill the popup. The link keeps the whole address. */
 export function shownText({ text, href }: Segment): string {
-  if (!href || text.length <= MAX_SHOWN_URL || !/^https?:\/\/\S+$/i.test(text)) return text;
-  const { host, pathname } = new URL(href);
+  const bare = text.trimEnd();
+  if (!href || bare.length <= MAX_SHOWN_URL || !/^https?:\/\/\S+$/i.test(bare)) return text;
+  const { host, pathname, search, hash } = destination(href);
   const path = pathname.length > 1 ? pathname : "";
-  return host + (path.length > 16 ? path.slice(0, 15) : path) + "…";
+  const cut = path.length > 16;
+  return host + (cut ? path.slice(0, 15) : path) + (cut || search || hash ? "…" : "") + text.slice(bare.length);
 }
 
 export interface CallToAction {
@@ -52,5 +72,5 @@ export function callToAction(paragraph: Segment[]): CallToAction | null {
   const [only] = paragraph;
   if (paragraph.length !== 1 || !only.href || only.text.length > MAX_CTA_LENGTH) return null;
   if (/^https?:\/\//i.test(only.text) || only.href.startsWith("mailto:")) return null;
-  return { text: only.text, href: only.href, host: new URL(only.href).hostname.replace(/^www\./, "") };
+  return { text: only.text, href: only.href, host: destination(only.href).hostname.replace(/^www\./, "") };
 }

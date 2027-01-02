@@ -96,7 +96,7 @@ export function pictureText(image: Element, mark: Mark): string {
   const alt = image.getAttribute("alt")?.trim() ?? "";
   if (/^\p{Extended_Pictographic}/u.test(alt) && alt.length <= 12) return alt;
   const link = mark.href ? image.closest("a") : null;
-  if (!link || link.textContent?.trim() || alt.length > MAX_ALT || /\blogo\b|^\S*[_.]\S*$/i.test(alt)) return "";
+  if (!link || link.textContent?.trim() || alt.length > MAX_ALT || /\blogo\b|^\S*[_.]\S*$|^(gif|image|img|photo|picture|banner|icon)$/i.test(alt)) return "";
   return Math.min(pixels(image, "width") || Infinity, pixels(image, "height") || Infinity) <= ICON_SIZE ? "" : alt;
 }
 
