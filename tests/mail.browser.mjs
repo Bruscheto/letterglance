@@ -9,10 +9,13 @@ const FOLDER = new URL("mail/", import.meta.url);
 const part = (mimeType, text) => ({ mimeType, body: { data: Buffer.from(text.replace(/\r?\n/g, "\r\n")).toString("base64url") } });
 
 /** Mail with an attachment and inline pictures: the text is three levels down, after a plain version that should not be used. */
-const nested = (html) => ({ mimeType: "multipart/mixed", parts: [
-  { mimeType: "multipart/related", parts: [{ mimeType: "multipart/alternative", parts: [part("text/plain", "Plain version"), part("text/html", html)] }] },
+const nested = (html, separate) => ({ mimeType: "multipart/mixed", parts: [
+  { mimeType: "multipart/related", parts: [{ mimeType: "multipart/alternative", parts: [part("text/plain", "Plain version"), separate ? { mimeType: "text/html", filename: "", body: { size: html.length, attachmentId: "text" } } : part("text/html", html)] }] },
   { mimeType: "application/pdf", filename: "terms.pdf", body: { size: 2048, attachmentId: "a1" } },
 ] });
+
+/** Gmail sends the text of a large part separately. Every other sample arrives that way. */
+const apart = (i) => i % 2 === 1;
 
 test("every word of the sample mail is on screen in the popup", async (t) => {
   const names = (await readdir(FOLDER)).filter((name) => name.endsWith(".html"));
@@ -31,8 +34,10 @@ test("every word of the sample mail is on screen in the popup", async (t) => {
   await page.route("https://gmail.googleapis.com/**", (route) => {
     const url = new URL(route.request().url());
     const id = url.pathname.match(/\/messages\/(\d+)$/)?.[1];
+    const separate = url.pathname.match(/\/messages\/(\d+)\/attachments\/text$/)?.[1];
+    if (separate) return route.fulfill({ json: part("text/html", sources[separate]).body });
     return id && url.searchParams.get("format") === "full"
-      ? route.fulfill({ json: { threadId: id, internalDate: "0", payload: nested(sources[id]) } }) : route.fulfill({ status: 503, json: {} });
+      ? route.fulfill({ json: { threadId: id, internalDate: "0", payload: nested(sources[id], apart(Number(id))) } }) : route.fulfill({ status: 503, json: {} });
   });
   await page.goto(new URL("/index.html", worker.url()).href);
   const popup = page.locator("#root .lg");
