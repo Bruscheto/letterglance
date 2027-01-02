@@ -19,13 +19,11 @@ interface Props {
   glance: GlanceSplit;
   mail: MailSource;
   checking: boolean;
-  /** When the newest listed message arrived; 0 without mail. */
-  newest: number;
   filter: string;
   onFilter: (id: string) => void;
 }
 
-export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unsettled, newest, filter, onFilter }: Props) {
+export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unsettled, filter, onFilter }: Props) {
   const i18n = useI18n();
   const { t } = i18n;
   const [replay, setReplay] = useState(0);
@@ -34,6 +32,8 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unse
   const accounts = mail.accounts.filter((a) => filter === "all" || a.id === filter);
   const elsewhere = filter === "all" || glance.othersCount || n ? [] : mail.accounts.filter((a) => a.id !== filter && a.unread > 0);
   const missing = accounts.some((a) => a.status === "reconnect");
+  /** When the newest listed message arrived; both lists start with their newest. */
+  const newest = Math.max(0, ...[glance.needs[0], glance.others[0]].map((m) => m?.receivedAt ?? 0));
   /** The newest mail an answer was given for. */
   const [answered, setAnswered] = useState(-Infinity);
   // Reading mail brings older unread into the list to be checked. The answer given stays meanwhile, or the plane and

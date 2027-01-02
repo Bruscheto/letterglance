@@ -198,7 +198,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
           </section>
         ) : hasRows ? (
           <MessageList key={activeFilter} messages={glance ? glance.others : listed} spam={spam} remote={remote}
-            title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging} newest={listed[0]?.receivedAt ?? 0}/>}
+            title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging}/>}
             glance={glance && { ...glance, asks, codes, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
