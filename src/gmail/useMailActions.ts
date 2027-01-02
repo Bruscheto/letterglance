@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
-import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, moveToTrash, readDraftText, restoreFromTrash, sendReply, sendUnsubscribe } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, loadPicture, moveToTrash, readDraftText, restoreFromTrash, sendReply, sendUnsubscribe } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { LocalizedError, ReplyCancelledError, describeError } from "../shared/errors.ts";
@@ -12,7 +12,7 @@ import type { Bodies } from "../shared/store.ts";
 import { everyone } from "../shared/recipients.ts";
 import { snoozeTime } from "../shared/time.ts";
 import { withSignature } from "../shared/signature.ts";
-import type { ActionFailure, Message, MessageBody, ReplyTarget, RestoredReply, Toast } from "../shared/types.ts";
+import type { ActionFailure, Message, MessageBody, PictureAttachment, ReplyTarget, RestoredReply, Toast } from "../shared/types.ts";
 
 type Kind = "read" | "archived" | "snoozed" | "starred" | "unstarred" | "reply" | "other";
 type ChangeKind = Exclude<Kind, "reply" | "other">;
@@ -435,6 +435,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
       /** Shows a confirmation whose Undo runs `revert`. */
       remember: (label: string, revert: () => Promise<unknown>) => push({ key: ++toastKey, label, kind: "other", targets: [], revert }),
       dismissToast: () => setToast(null),
+      loadPicture: (message: Message, picture: PictureAttachment) => loadPicture(gmailId(message.id), message.accountId, picture),
       loadBody(message: Message): Promise<MessageBody> {
         const saved = savedBodies.current[message.id];
         if (saved) return Promise.resolve(saved);

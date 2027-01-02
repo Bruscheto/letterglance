@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { codeIn, cueIn, textOf } from "../shared/cues.ts";
+import { paragraphText } from "../shared/paragraphs.ts";
 import type { Message, MessageBody, Paragraph } from "../shared/types.ts";
 
 const plain = (paragraphs: Paragraph[]): string =>
-  paragraphs.map((p) => (typeof p === "string" ? p : p.map((segment) => segment.text).join(""))).join("\n");
+  paragraphs.map(paragraphText).join("\n");
 
 /**
  * Message id to the code its row can copy, for mail whose code still works. A message whose subject and preview

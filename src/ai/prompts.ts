@@ -3,6 +3,7 @@
  * Provider output is untrusted: anything that does not pass these checks is treated as a failure.
  */
 import { AssistError } from "./types.ts";
+import { paragraphText } from "../shared/paragraphs.ts";
 import type { AssistMessage, AssistPrefs, AssistProvider, Assistant, Complete, JudgeInput } from "./types.ts";
 import { MAIL_KINDS, mailbox, senderKey } from "../shared/glance.ts";
 import type { Judgement, MailKind } from "../shared/glance.ts";
@@ -47,9 +48,6 @@ export const MODELS: Record<AssistProvider, readonly ModelOption[]> = {
 export const defaultModel = (provider: AssistProvider): string => MODELS[provider][0].id;
 
 const QUOTE_START = /^On .{4,200} wrote:\s*$/m;
-
-const paragraphText = (paragraph: Paragraph): string =>
-  typeof paragraph === "string" ? paragraph : paragraph.map((segment) => segment.text).join("");
 
 /** Drops quoted history: everything from an "On … wrote:" line, and lines starting with ">". */
 export function stripQuoted(text: string): string {

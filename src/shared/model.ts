@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quietHours: false,
   quietFrom: 22,
   quietTo: 7,
+  showPictures: false,
   sendDelay: 5,
   summaryLanguage: "email",
   summaryDetail: "brief",
