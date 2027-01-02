@@ -13,6 +13,7 @@ Select **Choose a Google account** to connect Gmail. Use **+** to add another ac
 | Action | Shortcut |
 | --- | --- |
 | Open the popup | Alt+Shift+G, or Option+Shift+G on macOS |
+| Open it in a small window from any app, while Chrome is running | Ctrl+Shift+0, or Cmd+Shift+0 on macOS |
 | Move through mail | J / K |
 | Open the selected message | Enter |
 | Select messages | X |
@@ -27,6 +28,8 @@ Select **Choose a Google account** to connect Gmail. Use **+** to add another ac
 | Search across accounts | / |
 | Change popup size | + / − |
 | Show keyboard shortcuts | ? |
+
+The small window closes when you press the shortcut again, press Esc in the inbox or switch to something else. It stays open while a reply has text in it or Settings is open. A note above the inbox introduces the shortcut once. To change it, follow the steps under **Settings → General → Open from any app**.
 
 The interface follows the browser language by default. English and Simplified Chinese are available. The summary language in Assist is independent of the interface language.
 

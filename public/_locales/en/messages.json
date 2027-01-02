@@ -10,5 +10,9 @@
   "openCommand": {
     "message": "Open Letterglance",
     "description": "The keyboard shortcut's name on chrome://extensions/shortcuts."
+  },
+  "openAnywhereCommand": {
+    "message": "Open Letterglance from any app",
+    "description": "The name on chrome://extensions/shortcuts of the shortcut that also works outside Chrome."
   }
 }

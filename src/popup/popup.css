@@ -229,6 +229,7 @@
 
 .hint { display: flex; align-items: center; gap: 8px; margin: 10px 12px 2px; padding: 7px 4px 7px 12px; border-radius: 8px; background: var(--chrome); color: var(--ink-2); font-size: var(--text-sm); line-height: 1.55; }
 .hint p { flex: 1; }
+.hint .text-btn { flex: none; }
 .hint .icon-btn { width: 24px; height: 24px; }
 
 /* ---------- Message list ---------- */
@@ -407,6 +408,7 @@
 .sheet:focus { outline: none; }
 .sheet-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
 .sheet-text { margin-bottom: 10px; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.55; }
+.steps { display: grid; gap: 6px; margin: 0 0 10px; padding-left: 20px; }
 .sheet-section { padding: 10px 0 2px; border-top: 1px solid var(--line); }
 .sheet-section h3 { margin-bottom: 2px; font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .sheet-section p { margin-bottom: 6px; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.5; }

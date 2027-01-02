@@ -4,6 +4,7 @@ import { SelectField, FieldLabel, IconButton, Menu, onMenuTriggerPointerDown, Se
 import { InfoTip } from "./InfoTip.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
+import { AnyAppSetting } from "./AnyAppShortcut.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
 import { AboutSheet } from "./DataSheets.tsx";
 import type { Assist } from "../ai/useAssist.ts";
@@ -264,6 +265,8 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
               checked={settings.checkSpam} onChange={(checkSpam) => onChange({ checkSpam })} />
           </div>
         </section>
+
+        <AnyAppSetting />
 
         <LanguageSettings value={settings.interfaceLanguage} onChange={(interfaceLanguage) => onChange({ interfaceLanguage })} />
 

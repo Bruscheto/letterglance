@@ -12,6 +12,18 @@ export function requestTestNotification(): void {
   chrome.runtime.sendMessage({ type: TEST_NOTIFICATION }).catch(() => {});
 }
 
+/** The command in the manifest that works while another app is in front. */
+export const QUICK_COMMAND = "open-anywhere";
+/** The popup's page when it has a window of its own. */
+export const QUICK_PAGE = "index.html?window";
+
+/** The shortcut was pressed in the popup's own window. */
+export const QUICK_CLOSE = "quick-close";
+
+export function requestQuickClose(): void {
+  chrome.runtime.sendMessage({ type: QUICK_CLOSE }).catch(() => {});
+}
+
 /** The open popup found new mail; the worker chimes once per message, whoever noticed it first. */
 export const MAIL_ARRIVED = "mail-arrived";
 
