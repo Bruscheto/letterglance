@@ -38,7 +38,7 @@ function Paragraph({ paragraph }: { paragraph: ParagraphData }) {
 
 type Body =
   | { state: "loading"; attachments: Attachment[] }
-  | { state: "ready"; paragraphs: ParagraphData[]; attachments: Attachment[] }
+  | { state: "ready"; paragraphs: ParagraphData[]; attachments: Attachment[]; truncated?: boolean }
   /** Only Gmail's preview snippet is available (no loader, or loading failed). */
   | { state: "preview"; paragraphs: ParagraphData[]; attachments: Attachment[] };
 
@@ -60,11 +60,11 @@ function useBody(message: Message, loadBody: BodyLoader | undefined): Body {
   }, [id, inlineBody, loadBody]);
 
   const attachments = message.attachments ?? [];
-  if (message.body) return { state: "ready", paragraphs: message.body, attachments };
+  if (message.body) return { state: "ready", paragraphs: message.body, attachments, truncated: message.bodyTruncated };
   if (!loadBody) return { state: "preview", paragraphs: [message.snippet], attachments };
   if (loaded?.id !== message.id) return { state: "loading", attachments };
   return loaded.body
-    ? { state: "ready", paragraphs: loaded.body.paragraphs, attachments: loaded.body.attachments }
+    ? { state: "ready", ...loaded.body }
     : { state: "preview", paragraphs: [message.snippet], attachments };
 }
 
@@ -202,6 +202,11 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
             </div>
           ) : (
             body.paragraphs.map((paragraph, i) => <Paragraph key={i} paragraph={paragraph} />)
+          )}
+          {body.state === "ready" && body.truncated && (
+            <p className="peek-more">
+              {tRich(i18n, "peek.truncated", { link: <a href={href} target="_blank" rel="noreferrer">{t("peek.readInGmail")}</a> })}
+            </p>
           )}
           {body.state === "preview" && loadBody && (
             <p className="peek-more">

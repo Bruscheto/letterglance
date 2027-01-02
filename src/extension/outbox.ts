@@ -1,16 +1,16 @@
 /** Sends replies when their Undo window ends, whether or not the popup is still open. */
-import { GmailError, sendDraft } from "../gmail/client.ts";
-import { REPLY_FAILED, REPLY_SENT, listPending, takePending } from "../shared/outbox.ts";
+import { GmailError, changeRead, sendDraft } from "../gmail/client.ts";
+import { REPLY_FAILED, REPLY_READ, REPLY_SENT, listPending, takePending } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
-import { notifyUnsent } from "./checker.ts";
+import { checkMail, notifyUnsent } from "./checker.ts";
 
 export const OUTBOX_ALARM = "outbox";
 const NOT_FOUND = 404;
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-const tell = (type: string, draftId: string): void => {
-  chrome.runtime.sendMessage({ type, draftId }).catch(() => {});
+const tell = (type: string, draftId: string, details = {}): void => {
+  chrome.runtime.sendMessage({ type, draftId, ...details }).catch(() => {});
 };
 
 /**
@@ -23,6 +23,18 @@ async function armAlarm(): Promise<void> {
   else await chrome.alarms.clear(OUTBOX_ALARM);
 }
 
+/** A message the user has answered no longer waits for them. If Gmail refuses, it only stays unread. */
+async function markAnswered({ accountId, messageId, draftId }: PendingSend): Promise<void> {
+  if (!messageId) return;
+  try {
+    await changeRead(messageId, true, accountId);
+    tell(REPLY_READ, draftId, { accountId, messageId });
+    await checkMail();
+  } catch (error) {
+    console.warn("Letterglance could not mark an answered message as read", error);
+  }
+}
+
 async function send(entry: PendingSend): Promise<void> {
   try {
     await sendDraft(entry.draftId, entry.accountId);
@@ -33,7 +45,9 @@ async function send(entry: PendingSend): Promise<void> {
     console.warn("Letterglance could not send a reply", error);
     tell(REPLY_FAILED, entry.draftId);
     await notifyUnsent(entry.accountId, entry.threadId, entry.to);
+    return;
   }
+  await markAnswered(entry);
 }
 
 async function sendWhenDue(draftId: string): Promise<void> {

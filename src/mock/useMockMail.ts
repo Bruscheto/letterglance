@@ -93,17 +93,17 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
       trash: (messages) => send({ type: "done", ids: messages.map((m) => m.id), kind: "trashed", label: t("status.trashed", { count: messages.length }) }),
       snooze: (ids, until) => send({ type: "done", ids, kind: "snoozed", label: t("status.snoozedUntil", { time: snoozeTime(i18n(), until) }) }),
       setStarred: (ids, starred) => send({ type: "star", ids, starred, label: t(starred ? "status.starred" : "status.starRemoved", { count: ids.length }) }),
-      reply: (_message, _text, target) => new Promise<void>((resolve, reject) => {
+      reply: (message, _text, target) => new Promise<void>((resolve, reject) => {
         const key = nextToastKey();
         const delayMs = live.current.settings.sendDelay * 1000;
         if (!delayMs) {
-          send({ type: "reply-sent", key });
+          send({ type: "reply-sent", key, id: message.id });
           resolve();
           return;
         }
         const timer = setTimeout(() => {
           replies.current.delete(key);
-          send({ type: "reply-sent", key });
+          send({ type: "reply-sent", key, id: message.id });
           resolve();
         }, delayMs);
         replies.current.set(key, () => {

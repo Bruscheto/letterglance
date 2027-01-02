@@ -60,6 +60,8 @@ export interface Message {
   attachments?: Attachment[];
   automated?: boolean;
   body?: Paragraph[];
+  /** The message is longer than `body`. */
+  bodyTruncated?: boolean;
   /** The List-Unsubscribe target: a web page when the sender offers one, otherwise a mailto: address. */
   unsubscribe?: string;
   /** Set only when Gmail confirmed the sender, so a forged message can't choose where the request goes. */
@@ -129,6 +131,8 @@ export interface GlanceContext {
 export interface MessageBody {
   paragraphs: Paragraph[];
   attachments: Attachment[];
+  /** The message is longer than `paragraphs`. */
+  truncated?: boolean;
 }
 
 /** Which list the inbox view shows: all unread, unread from people, or starred mail (read or not). */
@@ -196,6 +200,15 @@ export interface Toast {
   info?: boolean;
   /** How long an Undo toast stays, when it must outlast the usual time (a long Undo send window). */
   holdMs?: number;
+}
+
+/** A change Gmail didn't take, shown in every view until it is tried again or dismissed. */
+export interface ActionFailure {
+  key: number;
+  text: string;
+  /** Does the failed change again; absent when there is nothing left to repeat. */
+  retry?: () => void;
+  dismiss: () => void;
 }
 
 export type MailStatus = "unconfigured" | "onboarding" | "connecting" | "loading" | "ready";
@@ -292,6 +305,7 @@ export interface MailSource {
   freshIds: string[];
   canReceive: boolean;
   toast: Toast | null;
+  failure?: ActionFailure | null;
   settings: Settings;
   /** What the glance knows per account: own addresses, correspondents, sender choices. */
   glance: Record<string, GlanceContext>;

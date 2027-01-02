@@ -132,9 +132,10 @@ test("starring sample mail can be undone, and a pending reply's undo changes no 
   assert.equal(pending.toast?.label, "Sending reply…");
   const cancelled = reducer(pending, { type: "undo" });
   assert.deepEqual(cancelled.messages, undone.messages);
-  const sent = reducer(pending, { type: "reply-sent", key: 99 });
+  const sent = reducer(pending, { type: "reply-sent", key: 99, id: target.id });
   assert.equal(sent.toast?.label, "Reply sent");
   assert.equal(sent.history.length, undone.history.length);
+  assert.equal(sent.messages.find((m) => m.id === target.id)?.done, "read", "an answered message no longer waits");
 });
 
 test("a list load fetches only unknown messages and reads unread state from the unread list", async () => {

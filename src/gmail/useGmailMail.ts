@@ -16,7 +16,7 @@ import { useSignatures } from "./useSignatures.ts";
 import { useSharedState } from "./useSharedState.ts";
 import { requestCheck, requestTestNotification } from "../extension/messages.ts";
 import { BADGE_COLOR, badgeCount, badgeText } from "../shared/badge.ts";
-import { LocalizedError, describeError } from "../shared/errors.ts";
+import { describeError } from "../shared/errors.ts";
 import { displayLabel } from "../shared/model.ts";
 import { useI18nFor } from "../i18n/react.tsx";
 import {
@@ -66,7 +66,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     freshMs: STARRED_FRESH_MS, initial: start.starred && { key: STARRED, snapshot: start.starred }, onLoaded: saveStarred,
   });
   const searchList = useRemoteList(accounts, inboxMessages, inbox.setError, { freshMs: SEARCH_FRESH_MS });
-  const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], inbox.setError, start.bodies, i18n);
+  const mail = useMailActions(inbox.inboxes, [...(starredList.messages ?? []), ...(searchList.messages ?? [])], start.bodies, i18n);
   const { trashed } = mail;
   const gone = { ...mail.hidden, ...trashed };
   cleared.current = gone;
@@ -92,6 +92,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       ...m, id,
       automated: isAutomated(m.from.email),
       body: body?.paragraphs,
+      bodyTruncated: body?.truncated,
       attachments: body?.attachments,
       starred: mail.stars[id] ?? m.starred,
       unread: m.unread !== false && !mail.hidden[id],
@@ -124,82 +125,14 @@ export function useGmailMail(start: PopupStart): MailSource {
   }, [badge]);
 
   const { load, loadMore, markSeen } = inbox;
-  const { notify, remember } = mail.actions;
+  const { fail, notify, remember } = mail.actions;
   const { mark, currentMark, markGlanced, forgetGlance } = glance;
-  const onError = inbox.setError;
   const loadStarred = starredList.load;
   const loadSearch = searchList.load;
   const t = useCallback((...args: Parameters<typeof i18n.t>): string => liveI18n.current.t(...args), []);
-  const actions = useMemo<MailActions>(() => ({
-    ...mail.actions,
-    reply: (message: Message, text: string, target: ReplyTarget) =>
-      mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
-        liveSignatures.current[message.accountId] ?? "", sendDelay.current, target),
-    unsubscribe: (message: Message) =>
-      mail.actions.unsubscribe(message, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
-    loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
-    search: (query: string) => {
-      const trimmed = query.trim();
-      loadSearch(trimmed || null, trimmed ? searchQuery(trimmed) : undefined);
-    },
-    async refresh() {
-      const { arrived, failed } = await load();
-      if (failed) return;
-      notify(!arrived.length ? t("status.noNewMail")
-        : arrived.length === 1 ? t("status.newMessageFrom", { name: arrived[0].from.name }) : t("status.newMessages", { count: arrived.length }));
-    },
-    retry: () => {
-      load();
-    },
-    markSeen,
-    loadMore,
-    receive: () => {},
-    connect() {
-      updateShared("signin", () => ({ startedAt: Date.now(), error: null }));
-      openPage("add-account.html");
-    },
-    cancelConnect: () => {
-      updateShared("signin", (s) => ({ ...s, startedAt: 0 }));
-    },
-    addAccount: () => openPage("add-account.html"),
-    reconnect: (id: string) => openPage("add-account.html?email=" + encodeURIComponent(id)),
-    updateAccount: (id: string, patch: Partial<Account>) => {
-      updateShared("accounts", (list) => withAccountPatch(list, id, patch));
-    },
-    moveAccount: (id: string, delta: number) => {
-      updateShared("accounts", (list) => withAccountMoved(list, id, delta));
-    },
-    async removeAccount(id: string) {
-      await updateShared("accounts", (list) => withoutAccount(list, id));
-      await Promise.all([
-        mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
-        forgetAccountToken(id), removeSpamCache(id),
-        updateShared("spam", ({ [id]: _removed, ...others }) => others),
-      ]);
-      notify(t("status.accountRemoved"));
-    },
-    updateSettings: (patch: Partial<Settings>) => {
-      updateShared("settings", (settings) => ({ ...settings, ...patch }));
-    },
-    markSender(accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) {
-      if (messageId) messageId = gmailId(messageId);
-      const previous = currentMark(accountId, sender);
-      const name = firstName(sender);
-      const fail = (error: unknown) => onError(error instanceof Error ? error : new LocalizedError("errors.choiceNotSaved"));
-      mark(accountId, sender, choice, messageId).catch(fail);
-      if (!choice) {
-        notify(t("status.senderReset", { name }));
-        return;
-      }
-      remember(choice === "never" ? t("status.senderNever", { name }) : t("status.senderAlways", { name }),
-        () => mark(accountId, sender, previous, messageId));
-    },
-    markGlanced,
-    testNotification() {
-      requestTestNotification();
-      notify(t("status.testSent"));
-    },
-    async notSpam(match: SpamMatch) {
+  const actions = useMemo<MailActions>(() => {
+    async function notSpam(match: SpamMatch): Promise<void> {
+      const again = () => void notSpam(match);
       const { id, accountId } = match;
       const reload = async () => {
         await load([accountId]);
@@ -210,7 +143,7 @@ export function useGmailMail(start: PopupStart): MailSource {
         await changeSpam(id, false, accountId);
       } catch (error) {
         await setSpamMatch(match, true);
-        onError(error);
+        fail(error, { what: "notSpam", again });
         return;
       }
       remember(t("status.movedToInbox"), async () => {
@@ -219,8 +152,81 @@ export function useGmailMail(start: PopupStart): MailSource {
         await reload();
       });
       await reload();
-    },
-  }), [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, onError, t]);
+    }
+    return {
+      ...mail.actions,
+      reply: (message: Message, text: string, target: ReplyTarget) =>
+        mail.actions.reply(message, text, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? "",
+          liveSignatures.current[message.accountId] ?? "", sendDelay.current, target),
+      unsubscribe: (message: Message) =>
+        mail.actions.unsubscribe(message, liveAccounts.current.find((a) => a.id === message.accountId)?.email ?? ""),
+      loadStarred: (force = false) => loadStarred(STARRED, STARRED_QUERY, force),
+      search: (query: string) => {
+        const trimmed = query.trim();
+        loadSearch(trimmed || null, trimmed ? searchQuery(trimmed) : undefined);
+      },
+      async refresh() {
+        const { arrived, failed } = await load();
+        if (failed) return;
+        notify(!arrived.length ? t("status.noNewMail")
+          : arrived.length === 1 ? t("status.newMessageFrom", { name: arrived[0].from.name }) : t("status.newMessages", { count: arrived.length }));
+      },
+      retry: () => {
+        load();
+      },
+      markSeen,
+      loadMore,
+      receive: () => {},
+      connect() {
+        updateShared("signin", () => ({ startedAt: Date.now(), error: null }));
+        openPage("add-account.html");
+      },
+      cancelConnect: () => {
+        updateShared("signin", (s) => ({ ...s, startedAt: 0 }));
+      },
+      addAccount: () => openPage("add-account.html"),
+      reconnect: (id: string) => openPage("add-account.html?email=" + encodeURIComponent(id)),
+      updateAccount: (id: string, patch: Partial<Account>) => {
+        updateShared("accounts", (list) => withAccountPatch(list, id, patch));
+      },
+      moveAccount: (id: string, delta: number) => {
+        updateShared("accounts", (list) => withAccountMoved(list, id, delta));
+      },
+      async removeAccount(id: string) {
+        await updateShared("accounts", (list) => withoutAccount(list, id));
+        await Promise.all([
+          mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
+          forgetAccountToken(id), removeSpamCache(id),
+          updateShared("spam", ({ [id]: _removed, ...others }) => others),
+        ]);
+        notify(t("status.accountRemoved"));
+      },
+      updateSettings: (patch: Partial<Settings>) => {
+        updateShared("settings", (settings) => ({ ...settings, ...patch }));
+      },
+      markSender(accountId: string, sender: Sender, choice: SenderMark | null, messageId?: string) {
+        if (messageId) messageId = gmailId(messageId);
+        const previous = currentMark(accountId, sender);
+        const name = firstName(sender);
+        const save = (): void => {
+          mark(accountId, sender, choice, messageId).catch((error: unknown) => fail(error, { what: "sender", again: save }));
+        };
+        save();
+        if (!choice) {
+          notify(t("status.senderReset", { name }));
+          return;
+        }
+        remember(choice === "never" ? t("status.senderNever", { name }) : t("status.senderAlways", { name }),
+          () => mark(accountId, sender, previous, messageId));
+      },
+      markGlanced,
+      testNotification() {
+        requestTestNotification();
+        notify(t("status.testSent"));
+      },
+      notSpam,
+    };
+  }, [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, fail, t]);
 
   const { at, behind } = checkStatus(accounts, checkedAt);
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
@@ -248,6 +254,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     freshIds: inbox.freshIds,
     canReceive: false,
     toast: mail.toast,
+    failure: mail.failure,
     restoredReply: mail.restored,
     settings: shared.settings,
     glance: glance.contexts,

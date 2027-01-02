@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchesQuery } from "../shared/model.ts";
-import { ReplyCancelledError } from "../shared/errors.ts";
 import { EMPTY_GLANCE, isJudgeable, isSettled, needsYou, withJudgement } from "../shared/glance.ts";
 import type { GlanceReason, Judgement } from "../shared/glance.ts";
 import type { AccountView, ListMode, MailSource, Message, ReplyTarget } from "../shared/types.ts";
@@ -255,11 +254,11 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== message.id)));
     setReplyAll(message.id, false);
     setReplyOpen(false);
-    actions.reply(message, text, target).catch((error: unknown) => {
+    actions.reply(message, text, target).catch(() => {
       setDrafts((prev) => ({ ...prev, [message.id]: text }));
       setReplyAll(message.id, target.all);
       const current = viewRef.current;
-      if (error instanceof ReplyCancelledError && current.name === "peek" && current.id === message.id) setReplyOpen(true);
+      if (current.name === "peek" && current.id === message.id) setReplyOpen(true);
     });
   }
 

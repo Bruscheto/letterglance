@@ -1,6 +1,6 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
 import { knownKey } from "../shared/messageKey.ts";
-import { htmlToParagraphs, safeHref, textToParagraphs } from "./body.ts";
+import { htmlToBody, safeHref, textToBody } from "./body.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
@@ -82,7 +82,8 @@ export async function gmail<T>(path: string, options: RequestInit, account: stri
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (timeout.aborted) throw new LocalizedError("errors.gmailSlow");
-      throw error;
+      // The browser's own words for this ("Failed to fetch") are English only and say nothing of use.
+      throw new LocalizedError("errors.gmailUnreachable");
     }
     // Some calls (batchModify) answer with an empty body.
     if (response.ok) {
@@ -306,11 +307,11 @@ export async function loadBody(id: string, account: string): Promise<MessageBody
   const attachments = findAttachments(item.payload);
   const html = findPart(item.payload, "text/html");
   if (html?.body?.data) {
-    const paragraphs = htmlToParagraphs(decodeBase64Url(html.body.data));
-    if (paragraphs.length) return { paragraphs, attachments };
+    const body = htmlToBody(decodeBase64Url(html.body.data));
+    if (body.paragraphs.length) return { ...body, attachments };
   }
   const plain = findPart(item.payload, "text/plain");
-  return { paragraphs: textToParagraphs(plain?.body?.data ? decodeBase64Url(plain.body.data) : decodeEntities(item.snippet || "")), attachments };
+  return { ...textToBody(plain?.body?.data ? decodeBase64Url(plain.body.data) : decodeEntities(item.snippet || "")), attachments };
 }
 
 export function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: string[] }, account: string): Promise<unknown> {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Window } from "happy-dom";
-import { callToAction, htmlToParagraphs, linkify, safeHref, textToParagraphs } from "../../src/gmail/body.ts";
+import { callToAction, htmlToBody, linkify, safeHref, textToBody } from "../../src/gmail/body.ts";
 import type { Segment } from "../../src/shared/types.ts";
 
 // The popup parses mail HTML with the browser's DOMParser; happy-dom provides one for Node.
@@ -20,7 +20,7 @@ const VERIFY_EMAIL = `<html><head><style>.x{color:red}</style></head><body>
 </table><div class="gmail_quote">On Mon someone wrote: old</div><script>alert(1)</script></body></html>`;
 
 test("table-layout HTML becomes separate paragraphs with safe links only", () => {
-  assert.deepEqual(show(htmlToParagraphs(VERIFY_EMAIL)), [
+  assert.deepEqual(show(htmlToBody(VERIFY_EMAIL).paragraphs), [
     "Verify Your Email",
     "Hi Zhiqi,",
     "Please verify your email address.",
@@ -32,7 +32,7 @@ test("table-layout HTML becomes separate paragraphs with safe links only", () =>
 });
 
 test("a lone short link is a call to action that names its domain", () => {
-  const paragraphs = htmlToParagraphs(VERIFY_EMAIL);
+  const paragraphs = htmlToBody(VERIFY_EMAIL).paragraphs;
   assert.deepEqual(paragraphs.map(callToAction).filter(Boolean), [
     { text: "Verify your email", href: "https://account.example.com/verify?t=abc", host: "account.example.com" },
   ]);
@@ -50,11 +50,33 @@ test("plain text links URLs, trims trailing punctuation and drops quoted replies
   assert.deepEqual(linkify("See https://example.com/a?b=1, then reply."), [
     { text: "See " }, { text: "https://example.com/a?b=1", href: "https://example.com/a?b=1" }, { text: ", then reply." },
   ]);
-  assert.deepEqual(show(textToParagraphs("Hello\n\nSee https://x.io.\n\nOn Mon, Jan 1, 2026 Bob wrote:\n> old")), ["Hello", "See [https://x.io](https://x.io/)."]);
+  assert.deepEqual(show(textToBody("Hello\n\nSee https://x.io.\n\nOn Mon, Jan 1, 2026 Bob wrote:\n> old").paragraphs), ["Hello", "See [https://x.io](https://x.io/)."]);
 });
 
-test("long bodies are cut at the limit", () => {
+test("a forwarded message is shown whole, a quoted one is not", () => {
+  const quote = (attribution: string, text: string) =>
+    `<div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">${attribution}<br></div>${text}</div>`;
+  const reply = quote("On Mon, Jan 4, 2027 Bob wrote:", "<p>old</p>");
+  for (const line of ["---------- Forwarded message ---------", "---------- 转发的邮件 ---------"]) {
+    const shown = show(htmlToBody(`<div>Please confirm by Friday</div>${quote(line, `<p>Room 204 at 3pm</p>${reply}`)}`).paragraphs);
+    assert.deepEqual(shown, ["Please confirm by Friday", line, "Room 204 at 3pm", "On Mon, Jan 4, 2027 Bob wrote:", "old"]);
+  }
+  assert.deepEqual(show(htmlToBody(`<div>Yes</div>${quote("On Mon, Jan 4, 2027 Bob wrote:", `<p>See below</p>${quote("---------- Forwarded message ---------", "old")}`)}`).paragraphs), ["Yes"]);
+  const cite = (text: string) => `<div>FYI</div><blockquote type="cite"><div>${text}</div><div>Room 204</div></blockquote>`;
+  assert.deepEqual(show(htmlToBody(cite("Begin forwarded message:")).paragraphs), ["FYI", "Begin forwarded message:", "Room 204"]);
+  assert.deepEqual(show(htmlToBody(cite("-----Original Message-----")).paragraphs), ["FYI"]);
+  const plain = "FYI\n\n---------- Forwarded message ---------\nFrom: Bob\n\nRoom 204\n\nOn Mon, Jan 4, 2027 Ann wrote:\n> Where?";
+  assert.deepEqual(show(textToBody(plain).paragraphs).slice(-2), ["Room 204", "On Mon, Jan 4, 2027 Ann wrote:\n> Where?"]);
+});
+
+test("long bodies are cut at the limit and say so", () => {
   const html = Array.from({ length: 50 }, (_, i) => `<p>${"word ".repeat(40)}${i}</p>`).join("");
-  const total = htmlToParagraphs(html, 1000).reduce((sum, p) => sum + p.reduce((s, seg) => s + seg.text.length, 0), 0);
+  const { paragraphs, truncated } = htmlToBody(html, 1000);
+  const total = paragraphs.reduce((sum, p) => sum + p.reduce((s, seg) => s + seg.text.length, 0), 0);
   assert.ok(total <= 1300, `kept ${total} characters`);
+  assert.equal(truncated, true);
+  assert.equal(htmlToBody(html).truncated, false);
+  assert.equal(htmlToBody("<p>1234567890</p><p> </p>", 10).truncated, false, "nothing but space is left out");
+  assert.equal(textToBody("x".repeat(11), 10).truncated, true);
+  assert.equal(textToBody("x".repeat(10) + "\n", 10).truncated, false);
 });

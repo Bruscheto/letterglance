@@ -63,7 +63,7 @@ export type MockAction =
   | { type: "done"; ids: string[]; kind: DoneKind; label: string }
   | { type: "star"; ids: string[]; starred: boolean; label: string }
   | { type: "reply-pending"; key: number; holdMs: number; label: string }
-  | { type: "reply-sent"; key: number }
+  | { type: "reply-sent"; key: number; id: string }
   | { type: "undo" }
   | { type: "dismiss-toast" }
   | { type: "toast"; label: string }
@@ -194,7 +194,8 @@ export function reducer(state: MockState, action: MockAction): MockState {
       return { ...state, history: [...state.history, entry], toast: entry };
     }
     case "reply-sent":
-      return { ...state, history: state.history.filter((h) => h.key !== action.key), toast: info(textFor(state)("status.replySent")) };
+      return { ...state, messages: state.messages.map((m) => (m.id === action.id && m.done === null ? { ...m, done: "read" } : m)),
+        history: state.history.filter((h) => h.key !== action.key), toast: info(textFor(state)("status.replySent")) };
     case "undo": {
       const last = state.history.at(-1);
       if (!last) return state;
