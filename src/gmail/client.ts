@@ -301,14 +301,29 @@ export async function loadInbox(account: string, known: { messages: Message[] } 
   return { email: account, total: counts.unread, messages };
 }
 
-function decodeBase64Url(data: string): string {
-  const binary = atob(data.replace(/-/g, "+").replace(/_/g, "/"));
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+function bytesOf(data: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(atob(data.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 }
+
+const decodeBase64Url = (data: string) => new TextDecoder().decode(bytesOf(data));
+
+/** Text in UTF-8 or, where it isn't that, in the charset its part names. */
+function decodeText(data: string, part: MessagePart): string {
+  const bytes = bytesOf(data);
+  const type = part.headers?.find((h) => h.name.toLowerCase() === "content-type")?.value;
+  const charset = type?.match(/charset\s*=\s*"?([^\s";]+)/i)?.[1];
+  for (const label of ["utf-8", charset]) {
+    try { if (label) return new TextDecoder(label, { fatal: true }).decode(bytes); } catch { /* Another charset, or one the browser doesn't know. */ }
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/** Gmail sends the text of a large part separately, under an attachment id. */
+const hasText = ({ body }: MessagePart) => Boolean(body?.data || body?.attachmentId);
 
 function findPart(part: MessagePart | undefined, type: string): MessagePart | null {
   if (!part) return null;
-  if (part.mimeType === type && part.body?.data) return part;
+  if (part.mimeType === type && (part.filename ? part.body?.data : hasText(part))) return part;
   for (const child of part.parts || []) {
     const found = findPart(child, type);
     if (found) return found;
@@ -325,7 +340,7 @@ function findAttachments(part: MessagePart | undefined): Attachment[] {
 /** The parts that make up the text, in order. Apple Mail puts text before and after an attachment in parts of their own. */
 function textParts(part: MessagePart | undefined): MessagePart[] {
   if (!part || part.filename || part.mimeType === "message/rfc822") return [];
-  if (/^text\/(html|plain)$/.test(part.mimeType ?? "")) return part.body?.data ? [part] : [];
+  if (/^text\/(html|plain)$/.test(part.mimeType ?? "")) return hasText(part) ? [part] : [];
   const children = (part.parts ?? []).map(textParts);
   if (part.mimeType !== "multipart/alternative") return children.flat();
   // HTML is preferred because it keeps link text ("Verify your email") and layout.
@@ -341,11 +356,16 @@ function attachedPictures(part: MessagePart | undefined): [string, PictureAttach
   return [...own, ...(part.parts ?? []).flatMap(attachedPictures)];
 }
 
-function partBody({ mimeType, body }: MessagePart, attached: Map<string, PictureAttachment>): BodyText & Pick<MessageBody, "pictured"> {
-  const text = decodeBase64Url(body?.data ?? "");
+function partBody(mimeType: string | undefined, text: string, attached: Map<string, PictureAttachment>): BodyText & Pick<MessageBody, "pictured"> {
   if (mimeType !== "text/html") return textToBody(text);
   const read = htmlToBody(text, BODY_LIMIT, { attached });
   return read.picturesLeftOut ? { ...read, pictured: htmlToBody(text, BODY_LIMIT, { attached, remote: true }).paragraphs } : read;
+}
+
+/** What an attachment id stands for, in base64url. */
+async function loadAttachment(id: string, account: string, attachmentId: string): Promise<string> {
+  const { data } = await gmail<{ data: string }>(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, {}, account);
+  return data;
 }
 
 /** The message as paragraphs and other blocks. */
@@ -354,9 +374,14 @@ export async function loadBody(id: string, account: string): Promise<MessageBody
   const attachments = findAttachments(item.payload);
   const plain = findPart(item.payload, "text/plain");
   const attached = new Map(attachedPictures(item.payload));
-  const bodies = textParts(item.payload).map((part) => partBody(part, attached));
+  const read = async (part: MessagePart) => {
+    const { data, attachmentId } = part.body ?? {};
+    const text = data ? decodeBase64Url(data) : attachmentId ? decodeText(await loadAttachment(id, account, attachmentId), part) : "";
+    return partBody(part.mimeType, text, attached);
+  };
+  const bodies = await Promise.all(textParts(item.payload).map(read));
   const shown = bodies.some((body) => body.paragraphs.length) ? bodies
-    : [plain ? partBody(plain, attached) : textToBody(decodeEntities(item.snippet || ""))];
+    : [plain ? await read(plain) : textToBody(decodeEntities(item.snippet || ""))];
   return {
     paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments,
     ...(bodies.some((body) => body.pictured) && { pictured: bodies.flatMap((body) => body.pictured ?? body.paragraphs) }),
@@ -365,7 +390,7 @@ export async function loadBody(id: string, account: string): Promise<MessageBody
 
 /** A picture attached to the message, as a data URL. */
 export async function loadPicture(id: string, account: string, picture: PictureAttachment): Promise<string> {
-  const { data } = await gmail<{ data: string }>(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(picture.id)}`, {}, account);
+  const data = await loadAttachment(id, account, picture.id);
   return `data:${picture.type};base64,${data.replace(/-/g, "+").replace(/_/g, "/")}`;
 }
 
