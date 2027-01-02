@@ -398,6 +398,7 @@
 .status-text { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow: hidden; color: var(--ink-3); white-space: nowrap; }
 .status-text > span { overflow: hidden; text-overflow: ellipsis; }
 .status-text.is-toast { color: var(--ink); animation: lg-fade 160ms ease-out; }
+.status-text.is-quick { animation: none; }
 .status-text .text-btn { margin-left: -2px; padding: 2px 6px; font-size: var(--text-xs); }
 .status-link { padding: 4px 8px; border-radius: 6px; color: var(--ink-2); text-decoration: none; }
 .status-link:hover { background: var(--press); color: var(--ink); }
@@ -475,7 +476,8 @@
 .mail-table .is-amount { text-align: end; white-space: nowrap; }
 .mail-table .is-pairs td:first-child { color: var(--ink-3); }
 .mail-table .is-pairs td:last-child { color: var(--ink); }
-.peek-loading { display: grid; gap: 9px; padding-top: 4px; }
+/* A text that loads quickly shows no placeholder first. */
+.peek-loading { display: grid; gap: 9px; padding-top: 4px; animation: lg-fade 120ms 200ms ease-out backwards; }
 .peek-text a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 2px; overflow-wrap: anywhere; }
 .peek-text a:hover { text-decoration-color: var(--ink); }
 .peek-cta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

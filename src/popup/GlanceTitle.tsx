@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { foldStep } from "./folds.ts";
 import { compactCount } from "../shared/model.ts";
 import { Swatch } from "./ui.tsx";
 import { Paper } from "./Paper.tsx";
+import { useQuickChange } from "./hooks.ts";
 import { useI18n } from "../i18n/react.tsx";
 import { verdictText } from "../shared/glance.ts";
 import type { MailSource } from "../shared/types.ts";
 import type { GlanceSplit } from "./useInboxNavigation.ts";
+
+/** An answer counts as given once it has stood this long: as the popup opens, Assist starts a moment after the list shows. */
+const ANSWER_MS = 1000;
 
 interface Props {
   theme: string;
@@ -19,7 +23,7 @@ interface Props {
   onFilter: (id: string) => void;
 }
 
-export function GlanceTitle({ theme, onFold, total, glance, mail, checking, filter, onFilter }: Props) {
+export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unsettled, filter, onFilter }: Props) {
   const i18n = useI18n();
   const { t } = i18n;
   const [replay, setReplay] = useState(0);
@@ -28,9 +32,22 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking, filt
   const accounts = mail.accounts.filter((a) => filter === "all" || a.id === filter);
   const elsewhere = filter === "all" || glance.othersCount || n ? [] : mail.accounts.filter((a) => a.id !== filter && a.unread > 0);
   const missing = accounts.some((a) => a.status === "reconnect");
+  /** When the newest listed message arrived; both lists start with their newest. */
+  const newest = Math.max(0, ...[glance.needs[0], glance.others[0]].map((m) => m?.receivedAt ?? 0));
+  /** The newest mail an answer was given for. */
+  const [answered, setAnswered] = useState(-Infinity);
+  // Reading mail brings older unread into the list to be checked. The answer given stays meanwhile, or the plane and
+  // title would come and go with every message read; only newer mail can put "nothing" in doubt.
+  const checking = unsettled && !(answered >= newest || (n > 0 && answered > -Infinity));
   // The footer says that Gmail is being checked; a recent answer stays meanwhile.
   const waiting = checking || (mail.refreshing && mail.outdated);
   const reliable = !mail.offline && !missing && !checking && !mail.error && (n > 0 || !waiting);
+  const answers = !unsettled && !waiting && newest > answered;
+  useEffect(() => {
+    if (!answers) return undefined;
+    const timer = setTimeout(() => setAnswered(newest), ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [answers, newest]);
   const done = !n && reliable;
   const verdict =
     waiting && !n && !mail.offline && !mail.error && !missing
@@ -42,6 +59,7 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking, filt
           : glance.othersCount === 0 && n === 0
             ? t("empty.caughtUp")
             : verdictText(i18n, n, glance.sure).replace(/[.。]$/, "");
+  const quick = useQuickChange(verdict) ? "is-quick" : undefined;
   const parts = accounts.map((account) => ({
     account,
     count: glance.needs.filter((m) => m.accountId === account.id).length,
@@ -65,12 +83,12 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking, filt
       )}
       <h2 className="verdict" aria-live="polite">
         {reliable && n > 0 ? (
-          <span key={verdict} aria-label={verdict}>
+          <span key={verdict} className={quick} aria-label={verdict}>
             <strong>{n}</strong>
             {t(n === 1 ? "flight.single" : "flight.pending")}
           </span>
         ) : (
-          <span key={verdict}>{verdict}</span>
+          <span key={verdict} className={quick}>{verdict}</span>
         )}
       </h2>
       {done && (
