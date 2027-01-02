@@ -225,6 +225,8 @@
 .banner > svg { flex: none; }
 .banner-warn { background: var(--warn-bg); color: var(--warn-ink); }
 .banner-warn .text-btn, .banner-error .text-btn { color: inherit; }
+.failure { flex: none; border: 0; }
+.failure .icon-btn { color: inherit; }
 .banner-error { background: var(--error-bg); color: var(--error-ink); }
 
 .hint { display: flex; align-items: center; gap: 8px; margin: 10px 12px 2px; padding: 7px 4px 7px 12px; border-radius: 8px; background: var(--chrome); color: var(--ink-2); font-size: var(--text-sm); line-height: 1.55; }

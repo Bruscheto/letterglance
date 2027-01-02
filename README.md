@@ -39,7 +39,7 @@ The verdict at the top of the inbox uses [local rules](src/shared/glance.ts), an
 
 The local rules pick only what they can be sure about:
 
-- A sign-in code, until it expires (30 minutes if the message doesn’t say), or something to confirm or act on. These are found by [their wording](src/shared/cues.ts), in English and Chinese, whoever sent them.
+- A sign-in code, until it expires (30 minutes if the message doesn’t say), or something to confirm or act on, such as a sign-in link. These are found by [their wording](src/shared/cues.ts), in English and Chinese, whoever sent them.
 - Direct mail from a person when you’ve written to them, you’ve starred their mail, they’re answering an earlier message, or Gmail marked the message important. Automated mail, bulk mail and automatic replies don’t count here.
 
 They miss a good part of what matters, such as a changed class time or a bill with an unusual subject, so without Assist the verdict says “Nothing clearly needs you.” Expand the remaining messages to see what was set aside.
@@ -66,7 +66,9 @@ Snoozing leaves mail unread in Gmail. Letterglance hides it until the selected t
 
 A reply goes to the sender. When others got the message too, the reply box offers **Reply all**. It lists everyone who will get the reply, leaves out your own addresses, and the button says how many people it sends to.
 
-Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, check Gmail Drafts. The pending send schedule lives only in the browser session.
+Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, check Gmail Drafts. The pending send schedule lives only in the browser session. Once a reply is sent, the message it answers is marked as read.
+
+When Gmail refuses a change, the popup says what failed, and **Retry** repeats just that change for the mail it failed on.
 
 ### Optional Assist
 

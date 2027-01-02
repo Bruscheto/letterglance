@@ -170,7 +170,7 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await spam.getByText(text, { exact: true }).waitFor();
   }
   await spam.getByRole("button", { name: "Not spam" }).click();
-  await popup.locator(".banner-error").waitFor();
+  await popup.locator(".failure").waitFor();
   await spam.waitFor();
   await popup.getByRole("button", { name: "Settings" }).click();
   const lastCheck = popup.locator(".background-check .setting-detail");

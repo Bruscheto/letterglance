@@ -107,7 +107,7 @@ test("concurrent body reads share a request and removal invalidates late respons
     return response.promise;
   };
   const inboxes = { [account.id]: snapshot };
-  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], {}, ENGLISH));
   const row = { ...message, id: knownKey(account.id, message.id) };
   await act(async () => {
     const { loadBody, forgetAccount } = hook.value.actions;
@@ -129,7 +129,7 @@ test("a body that arrives after another popup page removed its account is not ke
   const kept = { [knownKey(other.id, "1")]: { paragraphs: ["Kept"], attachments: [] } };
   const inboxes = { [account.id]: snapshot, [other.id]: { ...snapshot, email: other.email, messages: [{ ...message, accountId: other.id }] } };
   Object.assign(session, { "lg:accounts": [account, other], ["grant:" + other.id]: { token: "test", expires: Date.now() + 3600000 } });
-  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, kept, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], kept, ENGLISH));
   await act(async () => {
     const late = hook.value.actions.loadBody({ ...message, id: knownKey(account.id, message.id) });
     Object.assign(session, { "lg:accounts": [other], "lg:bodies": { version: 3, bodies: kept } });
@@ -156,13 +156,59 @@ test("star and undo use the chosen account and send the bare ID to Gmail", async
     calls.push(new URL(String(url)).pathname);
     return Response.json({});
   };
-  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], {}, ENGLISH));
   const key = knownKey(account.id, message.id);
   await act(async () => hook.value.actions.setStarred([key], true));
   assert.deepEqual(hook.value.stars, { [key]: true });
   await act(async () => hook.value.actions.undo());
   assert.deepEqual(hook.value.stars, {});
   assert.deepEqual(calls, Array(2).fill("/gmail/v1/users/me/messages/1/modify"));
+  await hook.close();
+});
+
+test("when Gmail refuses part of a change, only that mail comes back and Retry sends only that", async () => {
+  const calls: string[] = [];
+  const refuse = new Set(["2", "3"]);
+  globalThis.fetch = async (url) => {
+    const id = new URL(String(url)).pathname.split("/").at(-2)!;
+    calls.push(id);
+    return refuse.has(id) ? new Response("{}", { status: 500 }) : Response.json({});
+  };
+  const keys = ["1", "2", "3"].map((id) => knownKey(account.id, id));
+  const inboxes = { [account.id]: inboxOf([mail("1", 1), mail("2", 2), mail("3", 3)]) };
+  const hook = await renderHook(() => useMailActions(inboxes, [], {}, ENGLISH));
+  await act(async () => hook.value.actions.archive(keys));
+  assert.deepEqual(Object.keys(hook.value.hidden), [keys[0]]);
+  assert.equal(hook.value.toast!.label, "Archived");
+  assert.match(hook.value.failure!.text, /2/);
+
+  calls.length = 0;
+  refuse.delete("2");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  await act(async () => { hook.value.failure!.retry!(); await settle(); });
+  assert.deepEqual(calls, ["2", "3"]);
+  assert.deepEqual(Object.keys(hook.value.hidden), keys.slice(0, 2));
+  refuse.clear();
+  await act(async () => { hook.value.failure!.retry!(); await settle(); });
+  assert.equal(hook.value.failure, null);
+  assert.deepEqual(Object.keys(hook.value.hidden), keys);
+  await hook.close();
+});
+
+test("a failed Undo says so and can be tried again", async () => {
+  let refuse = false;
+  globalThis.fetch = async () => (refuse ? new Response("{}", { status: 500 }) : Response.json({}));
+  const inboxes = { [account.id]: snapshot };
+  const hook = await renderHook(() => useMailActions(inboxes, [], {}, ENGLISH));
+  const key = knownKey(account.id, message.id);
+  await act(async () => hook.value.actions.markRead([key]));
+  refuse = true;
+  await act(async () => hook.value.actions.undo());
+  assert.deepEqual(Object.keys(hook.value.hidden), [key], "Gmail still has it as read");
+  refuse = false;
+  await act(async () => { hook.value.failure!.retry!(); await new Promise((resolve) => setTimeout(resolve, 20)); });
+  assert.deepEqual(hook.value.hidden, {});
+  assert.equal(hook.value.failure, null);
   await hook.close();
 });
 
@@ -174,7 +220,7 @@ test("a completed request no longer retains an evicted message body", async () =
   };
   // A message opened from a previous search falls out of the retained list on the next save.
   const inboxes = {};
-  const hook = await renderHook(() => useMailActions(inboxes, [], failOnError, {}, ENGLISH));
+  const hook = await renderHook(() => useMailActions(inboxes, [], {}, ENGLISH));
   const read = (id: string) => act(async () => {
     await hook.value.actions.loadBody({ ...message, id: knownKey(account.id, id) });
   });

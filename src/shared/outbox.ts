@@ -26,6 +26,8 @@ const keyFor = (draftId: string): string => PREFIX + draftId;
 export const OUTBOX_WAKE = "outbox-wake";
 export const REPLY_SENT = "reply-sent";
 export const REPLY_FAILED = "reply-failed";
+/** The message a sent reply answers is now marked as read. */
+export const REPLY_READ = "reply-read";
 
 export function parsePending(value: unknown): PendingSend | null {
   if (typeof value !== "object" || value === null) return null;

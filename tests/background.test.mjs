@@ -798,6 +798,22 @@ test("a reply whose window ended while the worker was stopped is sent as soon as
   assert.equal(env.alarms.outbox, undefined, "nothing left to wake for");
 });
 
+test("an answered message is marked as read once its reply went, and only then", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  await addPending({ ...waiting("d2", -1), messageId: "m9" });
+  await runOutbox();
+  await settle();
+  assert.deepEqual(env.modified, [{ id: "m9", token: "work@co.com", body: { removeLabelIds: ["UNREAD"] } }]);
+  assert.deepEqual(env.told, [{ type: "reply-sent", draftId: "d2" }, { type: "reply-read", draftId: "d2", accountId: "work@co.com", messageId: "m9" }]);
+
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  env.draftStatus = 500;
+  await addPending({ ...waiting("d3", -1), messageId: "m9" });
+  await runOutbox();
+  await settle();
+  assert.deepEqual(env.modified, []);
+});
+
 test("a reply waits for its window, with an alarm in case the worker stops", async () => {
   reset({ local: { "lg:accounts": ACCOUNTS } });
   const entry = waiting("d2", 60);

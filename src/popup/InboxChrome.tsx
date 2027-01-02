@@ -1,8 +1,8 @@
-import { ArrowUp, Keyboard, WarningCircle, WifiSlash } from "@phosphor-icons/react";
+import { ArrowUp, Keyboard, WarningCircle, WifiSlash, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Swatch } from "./ui.tsx";
 import { compactCount } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
-import type { AccountView, ListMode, Toast } from "../shared/types.ts";
+import type { AccountView, ActionFailure, ListMode, Toast } from "../shared/types.ts";
 import type { AssistNotice } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 import type { I18n } from "../i18n/index.ts";
@@ -44,6 +44,19 @@ export function Banners({ offline, lastChecked, error, reconnect, refreshing, on
         </div>
       ))}
     </>
+  );
+}
+
+/** Above the footer in every view, because mail is also archived, deleted and answered from the message itself. */
+export function FailureNote({ failure }: { failure: ActionFailure }) {
+  const { t } = useI18n();
+  return (
+    <div className="banner banner-error failure" role="alert" key={failure.key}>
+      <WarningCircle size={15} />
+      <p>{failure.text}</p>
+      {failure.retry && <button type="button" className="text-btn" onClick={failure.retry}>{t("banner.retry")}</button>}
+      <IconButton label={t("failed.dismiss")} onClick={failure.dismiss}><X size={13} /></IconButton>
+    </div>
   );
 }
 

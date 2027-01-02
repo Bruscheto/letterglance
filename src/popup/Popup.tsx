@@ -2,7 +2,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import "./popup.css";
 import "./flight.css";
 import { FoldPlayer } from "./FoldPlayer.tsx";
-import { StatusBar, statusText } from "./InboxChrome.tsx";
+import { FailureNote, StatusBar, statusText } from "./InboxChrome.tsx";
 import { InboxView } from "./InboxView.tsx";
 import { Login } from "./Login.tsx";
 import { Shortcuts } from "./Overlays.tsx";
@@ -104,6 +104,7 @@ export function Popup({ mail, assistStart, onFold, onExternal }: PopupProps) {
           </div>
         )}
 
+        {mail.failure && <FailureNote failure={mail.failure} />}
         <StatusBar newCount={newCount} onLatest={showLatest} feedbackOnly={nav.view.name === "settings"} toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
           gmailHref={gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message)}
           status={statusText(i18n, { loading: status === "loading", refreshing: mail.refreshing, offline: mail.offline, lastChecked: mail.lastChecked, now })} />

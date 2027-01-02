@@ -71,7 +71,7 @@ export function prepareMessage(message: Message, paragraphs: Paragraph[]): Prepa
     : message.from.email;
   return {
     input: { from, subject: message.subject, body: body.slice(0, MAX_BODY_CHARS) },
-    truncated: body.length > MAX_BODY_CHARS,
+    truncated: body.length > MAX_BODY_CHARS || Boolean(message.bodyTruncated),
   };
 }
 
