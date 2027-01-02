@@ -22,6 +22,15 @@ const MAX_LONE_LINKS = 3;
 const MAX_LARGE_SENTENCE = 80;
 /** From this many addresses on lines of their own, such as a guest list, they follow one another instead. */
 const MIN_ADDRESSES = 6;
+/** A check mark or star that stands alone above the line it belongs to. */
+const LONE_MARK = /^[★☆✓✔✅•●]$/;
+/** How pictures are described for people who can't see them, rather than what is written on them. */
+const DESCRIPTION = /^(an? )?(\w+ )?(photo|image|picture|screenshot|illustration|graphic) (of|for|showing)\b/i;
+/** How the part of a mailing that the law asks for begins. */
+const FOOTER = /^\s*(©|\(c\)|copyright\b)|\b(receiving|received) this (e-?mail|message|newsletter)\b|\b(e-?mail|message) was sent (to|by)\b|您?收到(这封|此)邮件/i;
+const UNSUBSCRIBE = /unsubscribe|opt.?out|退订|取消订阅/i;
+/** Terms as long as this, with an asterisk or the word itself, belong to the footer below them. */
+const MIN_TERMS = 200;
 const LINE = /^([-=_*~—─])(?:\s?\1){2,}$/;
 
 export type Mark = Omit<Segment, "text">;
@@ -171,12 +180,42 @@ function joinAddresses(drafts: Draft[]): Draft[] {
   return joined;
 }
 
+const hasLink = (draft: Draft | undefined): boolean =>
+  draft?.kind === "text" && draft.runs.some((run) => run.href && !run.picture);
+
+/** The description of a linked picture says nothing more when the link beside it has words of its own. */
+const dropDescriptions = (drafts: Draft[]): Draft[] =>
+  drafts.filter((draft, i) => !(draft.kind === "text" && draft.runs.every((run) => run.picture) && DESCRIPTION.test(segmentText(draft.runs))
+    && (hasLink(drafts[i - 1]) || hasLink(drafts[i + 1]))));
+
+/** Puts a mark drawn above a line in front of it, as in a list. */
+function joinMarks(drafts: Draft[]): Draft[] {
+  return drafts.flatMap((draft, i) => {
+    const marks = (mark: Draft | undefined, line: Draft | undefined): boolean => Boolean(mark && line && isPlain(mark) && isPlain(line)
+      && LONE_MARK.test(segmentText(mark.runs)) && !LONE_MARK.test(segmentText(line.runs)) && !line.heading && mark.quote === line.quote);
+    if (marks(draft, drafts[i + 1])) return [];
+    return marks(drafts[i - 1], draft) ? [{ ...draft, depth: 1, marker: segmentText((drafts[i - 1] as TextDraft).runs) } as Draft] : [draft];
+  });
+}
+
 /** Sets apart the lines that senders draw with characters. */
 const drawnLines = (drafts: Draft[]): Draft[] =>
   drafts.map((draft) => (isPlain(draft) && LINE.test(segmentText(draft.runs)) ? { kind: "rule", quote: draft.quote } : draft));
 
+/** Where the footer of a mailing starts: in its second half, with no heading after it. */
+function footerStart(drafts: Draft[], isHeading: (draft: TextDraft) => boolean): number {
+  const text = (draft: Draft) => (draft.kind === "text" ? segmentText(draft.runs) : "");
+  const starts = (draft: Draft) => FOOTER.test(text(draft)) || (draft.kind === "text" && draft.runs.some((run) => run.href && UNSUBSCRIBE.test(run.text)));
+  const afterHeading = drafts.findLastIndex((draft) => draft.kind === "text" && isHeading(draft)) + 1;
+  const from = Math.max(afterHeading, Math.ceil(drafts.length / 2), 1);
+  let start = drafts.findIndex((draft, i) => i >= from && starts(draft));
+  if (start < 0) return drafts.length;
+  while (start > Math.max(afterHeading, 1) && text(drafts[start - 1]).length > MIN_TERMS && /^\s*\*|\bterms\b/i.test(text(drafts[start - 1]))) start--;
+  return start;
+}
+
 export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Segment[] | Block)[] {
-  const drafts = joinAddresses(joinLines(drawnLines(dropRepeats(all))));
+  const drafts = joinAddresses(joinLines(joinMarks(drawnLines(dropDescriptions(dropRepeats(all))))));
   const main = mainSize(drafts);
   const texts = drafts.filter((draft) => draft.kind === "text");
   const total = texts.reduce((sum, draft) => sum + textLength(draft.runs), 0);
@@ -191,6 +230,7 @@ export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Se
     return length > MAX_LARGE_SENTENCE && /[.。]$/.test(segmentText(draft.runs)) ? undefined : 2;
   };
   const noHeadings = texts.length > 1 && share(texts.filter(styled).flatMap((draft) => draft.runs));
+  const footer = footerStart(drafts, (draft) => !noHeadings && Boolean(styled(draft)));
   const anyButton = drafts.some(isButton) || drafts.filter(onlyLink).length > MAX_LONE_LINKS;
 
   const blocks: (Segment[] | Block)[] = [];
@@ -214,7 +254,7 @@ export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Se
     } else {
       const level = noHeadings ? undefined : styled(draft);
       const segments = clean(draft.runs, plain || Boolean(level) || isLink(draft.runs));
-      const small = draft.small || FORWARDED_LINE.test(segmentText(segments).split("\n")[0]) || (draft.size <= main * SMALL_RATIO && draft.size <= SMALL_SIZE);
+      const small = draft.small || i >= footer || FORWARDED_LINE.test(segmentText(segments).split("\n")[0]) || (draft.size <= main * SMALL_RATIO && draft.size <= SMALL_SIZE);
       // Among buttons, or next to other links, a link on a line of its own is not what the message asks for.
       const minor = onlyLink(draft) && !isButton(draft)
         && (anyButton || (i === drafts.length - 1 && drafts.slice(0, i).some(onlyLink)) || [drafts[i - 1], drafts[i + 1]].some((near) => near && onlyLink(near)));

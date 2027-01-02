@@ -74,6 +74,23 @@ export function spaced(element: Element, style: string, side: "top" | "bottom"):
   return element.tagName !== "SPAN" && element.tagName !== "A";
 }
 
+/** Whether an inline box is set apart from the words beside it by space that the text lacks. Codes with one box per character stay whole. */
+export function setApart(element: Element, style: string): boolean {
+  if (!/display\s*:\s*inline-block/i.test(style)) return false;
+  const text = element.textContent?.trim() ?? "";
+  if (!text) return !isZero(styleValue(style, "width") ?? "0");
+  const margin = (styleValue(style, "margin") ?? "0").split(/\s+/);
+  const right = margin[1] ?? margin[0];
+  const sides = [styleValue(style, "margin-left") ?? margin[3] ?? right, styleValue(style, "margin-right") ?? right];
+  return text.length > 1 && sides.some((side) => !isZero(side) && side !== "auto");
+}
+
+/** Text that only borrows the line breaks of <pre>, in the font of the rest of the message. */
+export const isProse = (style: string): boolean => {
+  const font = styleValue(style, "font-family");
+  return Boolean(font && !/mono|courier|consol|menlo/.test(font));
+};
+
 /** A link drawn as a button, by itself or by the table cell around it. */
 export function looksLikeButton(link: Element): boolean {
   const drawn = (element: Element) => {
@@ -96,7 +113,7 @@ export function pictureText(image: Element, mark: Mark): string {
   const alt = image.getAttribute("alt")?.trim() ?? "";
   if (/^\p{Extended_Pictographic}/u.test(alt) && alt.length <= 12) return alt;
   const link = mark.href ? image.closest("a") : null;
-  if (!link || link.textContent?.trim() || alt.length > MAX_ALT || /\blogo\b|^\S*[_.]\S*$|^(gif|image|img|photo|picture|banner|icon)$/i.test(alt)) return "";
+  if (!link || link.textContent?.trim() || alt.length > MAX_ALT || /\blogo\b|^\S*[_.]\S*$|^(gif|image|img|photo|picture|banner|icon|dec|decorative( image)?)$/i.test(alt)) return "";
   return Math.min(pixels(image, "width") || Infinity, pixels(image, "height") || Infinity) <= ICON_SIZE ? "" : alt;
 }
 

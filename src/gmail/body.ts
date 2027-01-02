@@ -6,7 +6,7 @@
  */
 import { EMPHASIS_SHARE, FORWARDED, FORWARDED_LINE, isLink, isPlain, largest, onlyLink, sameSize, textLength, tidy, toBlocks, toLines, withBreak } from "./drafts.ts";
 import type { Draft, Mark, Run, TextDraft } from "./drafts.ts";
-import { DEFAULT_SIZE, LEGIBLE, fontSize, isZero, looksLikeButton, markOf, pictureText, spaced, styleOf, styleValue } from "./mailStyle.ts";
+import { DEFAULT_SIZE, LEGIBLE, fontSize, isZero, isProse, looksLikeButton, markOf, pictureText, setApart, spaced, styleOf, styleValue } from "./mailStyle.ts";
 import { plainBlocks } from "./plainText.ts";
 import { paragraphText, segmentText } from "../shared/paragraphs.ts";
 import type { Block, Segment } from "../shared/types.ts";
@@ -189,7 +189,10 @@ class Reader {
       return;
     }
     if (!BLOCK_TAGS.has(tag) && !BLOCK_STYLE.test(style)) {
+      const apart = setApart(element, style);
+      if (apart) this.runs.push({ text: " ", size: inner.size });
       this.walkAll(element, inner);
+      if (apart) this.runs.push({ text: " ", size: inner.size });
       return;
     }
 
@@ -204,6 +207,7 @@ class Reader {
     const level = tag.match(/^H([1-6])$/)?.[1];
     const mso = style.match(/mso-list\s*:[^;]*level(\d)/i);
     if (tag === "HR") this.add({ kind: "rule", quote: context.quote }, 0);
+    else if (tag === "PRE" && isProse(style)) this.walkAll(element, { ...context, pre: true });
     else if (tag === "PRE") this.preformatted(element, context);
     else if (tag === "TR") this.row(element, context);
     else if (mso) {

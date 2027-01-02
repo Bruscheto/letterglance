@@ -222,3 +222,26 @@ test("large sentences, drawn lines and long address lists don't take over", () =
   assert.equal(html(`<p>Guests</p>${guests(3)}`).length, 4);
   assert.deepEqual(html('<p>Best,</p><span class="gmail_signature_prefix">-- </span><br><div class="gmail_signature">Dana</div>'), ["p Best,", "textsmall Dana"]);
 });
+
+test("space, marks and picture descriptions that only make sense in the sender's layout", () => {
+  const gap = '<span style="display:inline-block;width:8px"></span>';
+  assert.deepEqual(html(`<p>Hello</p><p><span>Ann Lee</span>${gap}<span>Operations</span></p>
+<p><span style="display:inline-block;margin:0 10px 4px 0">555 0100</span><span style="display:inline-block">555 0101</span></p>`), ["p Hello", "p Ann Lee Operations", "p 555 0100 555 0101"]);
+  const digits = [..."4821"].map((digit) => `<span style="display:inline-block;margin:0 4px">${digit}</span>`).join("");
+  assert.deepEqual(html(`<p>Your code</p><p>${digits}</p>`), ["p Your code", "p 4821"]);
+  assert.deepEqual(html("<p>We do this:</p><p>✓</p><p>Carry the boxes</p><p>★</p><p>Keep them dry</p>"), ["p We do this:", "item1✓ Carry the boxes", "item1★ Keep them dry"]);
+  const story = (alt: string, title: string) => `<p><a href="https://news.example/1"><img alt="${alt}" src="a.png"></a></p><p>${title}</p>`;
+  const linked = '<a href="https://news.example/2">Students win</a>';
+  assert.deepEqual(html(`<p>News</p>${story("Photo of two students", linked)}${story("decorative image", linked)}`), ["p News", "text [Students win](https://news.example/2)", "text [Students win](https://news.example/2)"]);
+  assert.match(html(`<p>News</p>${story("Photo of two students", "Students win")}`)[1], /Photo of two students/, "the only link stays");
+  assert.deepEqual(html('<p>Presale starts Thursday at ten in the morning.</p><pre style="font-family:sans-serif">CODE: <b>PINE</b></pre>'), ["p Presale starts Thursday at ten in the morning.", "p CODE: PINE"]);
+});
+
+test("the footer of a mailing is fine print, whatever its size", () => {
+  const terms = `*Offer terms: ${"one use for each customer. ".repeat(10)}`;
+  const body = "<h1>Big sale</h1><p>Everything is cheaper this week.</p><p>Come and see us.</p>";
+  const footer = `<p>${terms}</p><p>© 2027 Example Shop</p><p>1 Main St</p><p><a href="https://shop.example/u">Unsubscribe</a></p>`;
+  assert.deepEqual(html(body + footer).map((line) => line.split(" ")[0]), ["heading1", "p", "p", "textsmall", "textsmall", "textsmall", "textsmall"]);
+  assert.deepEqual(html("<p>Hi Sam,</p><p>Please unsubscribe me from the list.</p><p>Thanks,</p><p>Ann</p>").map((line) => line.split(" ")[0]), ["p", "p", "p", "p"]);
+  assert.equal(html(`<p>You are receiving this email because you joined.</p>${"<p>News of the day.</p>".repeat(4)}`).filter((line) => line.startsWith("textsmall")).length, 0);
+});
