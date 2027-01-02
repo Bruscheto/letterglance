@@ -322,14 +322,15 @@ export async function wakeSnoozed(key: string): Promise<void> {
   await checkMail();
 }
 
-/** A reply the user sent could not be sent. Shown even in quiet hours: it reports the user's own action. */
-export async function notifyUnsent(accountId: string, threadId: string | undefined, to: string): Promise<void> {
+/** A reply the user sent could not be sent, or may not have been (`unsure`). Shown even in quiet hours: it reports the user's own action. */
+export async function notifyUnsent(accountId: string, threadId: string | undefined, to: string, unsure: boolean): Promise<void> {
   const { accounts, settings } = await readShared();
   const account = accounts.find((a) => a.id === accountId);
   const i18n = createI18n(settings.interfaceLanguage);
+  const title = unsure ? i18n.t("unsent.title", { count: 1 }) : to ? i18n.t("notify.replyToNotSent", { name: to }) : i18n.t("notify.replyNotSent");
   await chrome.notifications.create(notificationId("msg", accountId, "", threadId), {
-    type: "basic", iconUrl: ICON, priority: 2, title: to ? i18n.t("notify.replyToNotSent", { name: to }) : i18n.t("notify.replyNotSent"),
-    message: i18n.t("notify.inDrafts"), contextMessage: account && displayLabel(i18n, account.label),
+    type: "basic", iconUrl: ICON, priority: 2, title,
+    message: i18n.t(unsure ? "errors.replyUnsure" : "notify.inDrafts"), contextMessage: account && displayLabel(i18n, account.label),
   });
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gmailId, knownKey, messageKey } from "../shared/messageKey.ts";
-import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, loadPicture, moveToTrash, readDraftText, restoreFromTrash, sendReply, sendUnsubscribe } from "./client.ts";
+import { changeArchived, changeRead, changeStarred, createReplyDraft, deleteDraft, loadBody, loadPicture, moveToTrash, readDraftText, restoreFromTrash, sendUnsubscribe } from "./client.ts";
 import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { LocalizedError, ReplyCancelledError, describeError } from "../shared/errors.ts";
@@ -91,7 +91,7 @@ function describeFailure({ key, what, error, targets, again }: Failure, i18n: I1
 interface Waiter {
   entry: HistoryEntry;
   sent: () => void;
-  failed: () => void;
+  failed: (unsure: boolean) => void;
 }
 
 const wakeOutbox = (): void => {
@@ -253,8 +253,9 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
     }
 
     /**
-     * Shows "Sending reply…" with Undo for a reply in the outbox and listens for the worker's report. Undo takes the
-     * reply out of the outbox first; if the worker already took it, it is too late and the footer says so.
+     * Shows "Sending reply…" for a reply in the outbox, with Undo if it has a window, and listens for the worker's
+     * report. Undo takes the reply out of the outbox first; if the worker already took it, it is too late and the footer
+     * says so, then tells how sending went.
      */
     function watch(pending: Pick<PendingSend, "draftId" | "accountId">, label: string, holdMs: number, onSent: () => void,
       onFailed: (error: Error) => void, onCancelled: () => void) {
@@ -264,8 +265,8 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
       };
       const cancel = () => {
         takePending(pending.draftId).then((taken) => {
-          settle();
           if (taken) {
+            settle();
             forgetPending(taken).catch((error: unknown) => console.warn("Letterglance could not forget an undone reply", error));
             onCancelled();
             return;
@@ -273,7 +274,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
           setToast({ key: ++toastKey, label: t("status.tooLateToUndo"), info: true });
         }).catch((error: unknown) => fail(error, { what: "undo" }));
       };
-      const entry: HistoryEntry = { key: ++toastKey, label, kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS };
+      const entry: HistoryEntry = { key: ++toastKey, label, kind: "reply", targets: [], cancel, holdMs: holdMs + SENT_GRACE_MS, info: !holdMs };
       waiters.current.set(pending.draftId, {
         entry,
         sent() {
@@ -281,15 +282,16 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
           setToast((current) => (current === entry || !current ? { key: ++toastKey, label: t("status.replySent"), info: true } : current));
           onSent();
         },
-        failed() {
+        failed(unsure) {
           settle();
           setToast((current) => (current === entry ? null : current));
-          const error = new LocalizedError("errors.replyNotSent");
+          const error = new LocalizedError(unsure ? "errors.replyUnsure" : "errors.replyNotSent");
           fail(error);
           onFailed(error);
         },
       });
-      push(entry);
+      if (holdMs) push(entry);
+      else setToast(entry);
     }
 
     /** Keeps the body for the next time the popup opens, alongside bodies of mail still listed (inbox, Starred, search). */
@@ -358,26 +360,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
       setStarred: (ids: string[], starred: boolean) => apply(ids, starred ? "starred" : "unstarred",
         (count) => t(starred ? "status.starred" : "status.starRemoved", { count }), (m) => changeStarred(m.id, starred, m.accountId)),
       /**
-       * With a window, the reply waits as a Gmail draft that the worker sends when the window ends, so closing the
-       * popup never loses it. Undo deletes the draft. Without one, it is sent at once.
+       * The reply waits as a Gmail draft that the worker sends when the Undo window ends, or at once without one, so
+       * closing the popup never loses it. Undo deletes the draft.
        */
       async reply(message: Message, text: string, from: string, signature: string, delaySeconds: number, target: ReplyTarget): Promise<void> {
-        if (!delaySeconds) {
-          try {
-            await sendReply(message, text, from, signature, target);
-          } catch (error) {
-            fail(error, { what: "reply" });
-            throw error;
-          }
-          // The message is answered. If Gmail refuses this, it only stays unread.
-          const answered = { id: gmailId(message.id), accountId: message.accountId };
-          changeRead(answered.id, true, answered.accountId).then(() => {
-            show("read", [answered]);
-            requestCheck();
-          }).catch((error: unknown) => console.warn("Letterglance could not mark an answered message as read", error));
-          setToast({ key: ++toastKey, label: t("status.replySent"), info: true });
-          return;
-        }
         let draftId: string;
         try {
           draftId = await createReplyDraft(message, text, from, signature, target);
@@ -457,10 +443,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
   // The worker reports when a waiting reply went out or failed.
   useEffect(() => {
     const listener = (message: unknown) => {
-      const { type, draftId, accountId, messageId } = (message ?? {}) as { type?: string; draftId?: string; accountId?: string; messageId?: string };
+      const { type, draftId, accountId, messageId, unsure } = (message ?? {}) as { type?: string; draftId?: string; accountId?: string; messageId?: string; unsure?: boolean };
       const waiter = typeof draftId === "string" ? waiters.current.get(draftId) : undefined;
       if (type === REPLY_SENT) waiter?.sent();
-      if (type === REPLY_FAILED) waiter?.failed();
+      if (type === REPLY_FAILED) waiter?.failed(unsure === true);
       if (type === REPLY_READ && accountId && messageId) setHidden((prev) => ({ ...prev, [knownKey(accountId, gmailId(messageId))]: accountId }));
     };
     chrome.runtime.onMessage.addListener(listener);

@@ -34,6 +34,7 @@ const keyFor = (draftId: string): string => PREFIX + draftId;
 /** Message types between the popup and the worker. */
 export const OUTBOX_WAKE = "outbox-wake";
 export const REPLY_SENT = "reply-sent";
+/** With `unsure`, it may have been sent all the same. */
 export const REPLY_FAILED = "reply-failed";
 /** The message a sent reply answers is now marked as read. */
 export const REPLY_READ = "reply-read";

@@ -28,6 +28,8 @@ const DETAIL_BATCH = 10;
 /** Waits before asking again after a rate limit or a server error, plus up to a second at random, as Gmail's guide asks. */
 const RETRY_DELAYS_MS = [1000, 2000];
 const RETRY_JITTER_MS = 1000;
+/** Waits before each look at whether a reply went out after all. */
+const SENT_CHECK_DELAYS_MS = [1000, 2000, 4000];
 /** Gmail answers 403 for these too, which says nothing about access. */
 const RATE_LIMIT_REASONS = ["rateLimitExceeded", "userRateLimitExceeded"];
 const DAILY_LIMIT_REASON = "dailyLimitExceeded";
@@ -486,11 +488,6 @@ export async function sendUnsubscribe(way: OneClick, from: string, account: stri
   }
 }
 
-export function sendReply(message: Message, text: string, from: string, signature: string, target: ReplyTarget): Promise<unknown> {
-  const raw = encodeBase64Url(replyMime(message, text, from, signature, target));
-  return gmail("messages/send", { method: "POST", body: JSON.stringify({ raw, threadId: message.threadId }) }, message.accountId);
-}
-
 /** Saves the reply as a draft in its thread, so it waits in Gmail rather than in the popup. Resolves to the draft id. */
 export async function createReplyDraft(message: Message, text: string, from: string, signature: string, target: ReplyTarget): Promise<string> {
   const raw = encodeBase64Url(replyMime(message, text, from, signature, target));
@@ -522,8 +519,34 @@ export async function readDraftText(draftId: string, account: string, signatureC
   return replyTextFromMime(decodeBase64Url(raw), signatureChars);
 }
 
-export function sendDraft(draftId: string, account: string): Promise<unknown> {
-  return gmail("drafts/send", { method: "POST", body: JSON.stringify({ id: draftId }) }, account);
+/** `gone`: there was no draft to send. `unsure`: Gmail didn't say whether it went, and couldn't be asked. */
+export type SendOutcome = "sent" | "unsent" | "unsure" | "gone";
+
+/**
+ * Sends a draft. Without a clear answer (too slow, a lost connection, a server error) the mail may still have gone out,
+ * so this looks for the draft: Gmail deletes it on sending. One that is still there may be on its way, so it looks again.
+ */
+export async function sendDraft(draftId: string, account: string): Promise<SendOutcome> {
+  try {
+    await gmail("drafts/send", { method: "POST", body: JSON.stringify({ id: draftId }) }, account);
+    return "sent";
+  } catch (error) {
+    console.warn("Letterglance got no confirmation that a reply was sent", error);
+    if (error instanceof GmailError && error.status === NOT_FOUND) return "gone";
+    if (error instanceof ReconnectError || (error instanceof GmailError && error.status < SERVER_ERROR)) return "unsent";
+  }
+  let outcome: SendOutcome = "unsure";
+  for (const delay of SENT_CHECK_DELAYS_MS) {
+    await wait(delay);
+    try {
+      await gmail("drafts/" + encodeURIComponent(draftId) + "?format=minimal", {}, account);
+      outcome = "unsent";
+    } catch (error) {
+      if (error instanceof GmailError && error.status === NOT_FOUND) return "sent";
+      outcome = "unsure";
+    }
+  }
+  return outcome;
 }
 
 export function deleteDraft(draftId: string, account: string): Promise<unknown> {

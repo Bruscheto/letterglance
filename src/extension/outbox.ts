@@ -1,11 +1,10 @@
 /** Sends replies when their Undo window ends, whether or not the popup is still open. */
-import { GmailError, changeRead, sendDraft } from "../gmail/client.ts";
+import { changeRead, sendDraft } from "../gmail/client.ts";
 import { REPLY_FAILED, REPLY_READ, REPLY_SENT, forgetPending, listPending, takePending, takeUntold } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
 import { checkMail, notifyLeftBehind, notifyUnsent } from "./checker.ts";
 
 export const OUTBOX_ALARM = "outbox";
-const NOT_FOUND = 404;
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -36,18 +35,17 @@ async function markAnswered({ accountId, messageId, draftId }: PendingSend): Pro
 }
 
 async function send(entry: PendingSend): Promise<void> {
-  try {
-    await sendDraft(entry.draftId, entry.accountId);
+  const outcome = await sendDraft(entry.draftId, entry.accountId);
+  // Undo deleted the draft in the moment the window ended: nothing was meant to be sent.
+  if (outcome === "gone") return;
+  if (outcome === "sent") {
     tell(REPLY_SENT, entry.draftId);
-  } catch (error) {
-    // Undo deleted the draft in the moment the window ended: nothing was meant to be sent.
-    if (error instanceof GmailError && error.status === NOT_FOUND) return;
-    console.warn("Letterglance could not send a reply", error);
-    tell(REPLY_FAILED, entry.draftId);
-    await notifyUnsent(entry.accountId, entry.threadId, entry.to);
+    await markAnswered(entry);
     return;
   }
-  await markAnswered(entry);
+  const unsure = outcome === "unsure";
+  tell(REPLY_FAILED, entry.draftId, { unsure });
+  await notifyUnsent(entry.accountId, entry.threadId, entry.to, unsure);
 }
 
 async function sendWhenDue(draftId: string): Promise<void> {

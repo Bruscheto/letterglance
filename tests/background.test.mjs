@@ -49,6 +49,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...g
   env.chimes = 0;
   env.sentDrafts = [];
   env.draftStatus = 200; // what drafts/send answers
+  env.draftLeft = () => 200; // what looking for the draft answers afterwards; 0 is no connection
+  env.draftLooks = 0;
   env.spam = {}; // accountId -> message[] in spam, with optional extra headers
   env.spamReads = 0;
   env.browser = { left: 100, top: 50, width: 1200, state: "normal" }; // the browser window used last
@@ -81,6 +83,11 @@ globalThis.fetch = async (url, options = {}) => {
     if (env.draftStatus !== 200) return { ok: false, status: env.draftStatus, json: async () => ({}), text: async () => "" };
     env.sentDrafts.push({ id: JSON.parse(options.body).id, token });
     return ok({ id: "sent" });
+  }
+  if (path.startsWith("drafts/")) {
+    const status = env.draftLeft(++env.draftLooks);
+    if (!status) throw new TypeError("Failed to fetch");
+    return status === 200 ? ok({ id: path.slice("drafts/".length) }) : { ok: false, status, json: async () => ({}) };
   }
   if (path === "settings/sendAs") return ok({ sendAs: [{ sendAsEmail: token }] });
   if (path === "labels" && options.method === "POST") {
@@ -811,7 +818,7 @@ test("an answered message is marked as read once its reply went, and only then",
   env.draftStatus = 500;
   await addPending({ ...waiting("d3", -1), messageId: "m9" });
   await runOutbox();
-  await settle();
+  await settle(150);
   assert.deepEqual(env.modified, []);
 });
 
@@ -843,11 +850,11 @@ test("a failed send leaves the draft and says so; a draft Undo already deleted s
   env.draftStatus = 500;
   await addPending(waiting("d4", -1));
   await runOutbox();
-  await settle();
+  await settle(150);
   assert.equal(env.notifications.length, 1, "shown even with notifications off: it is about the user's own reply");
   assert.equal(env.notifications[0].title, "Your reply to Priya wasn't sent");
   assert.match(env.notifications[0].id, /^msg\|work@co.com\|\|t9$/, "clicking it opens the thread");
-  assert.deepEqual(env.told, [{ type: "reply-failed", draftId: "d4" }]);
+  assert.deepEqual(env.told, [{ type: "reply-failed", draftId: "d4", unsure: false }]);
 
   reset({ local: { "lg:accounts": ACCOUNTS } });
   env.draftStatus = 404;
@@ -856,6 +863,44 @@ test("a failed send leaves the draft and says so; a draft Undo already deleted s
   await settle();
   assert.deepEqual(env.notifications, []);
   assert.deepEqual(env.told, []);
+});
+
+test("a send Gmail didn't confirm counts as sent once its draft is gone, and is never sent twice", async () => {
+  // Gone at once, or only on the last look because Gmail was still at work.
+  for (const gone of [1, 3]) {
+    reset({ local: { "lg:accounts": ACCOUNTS } });
+    env.draftStatus = 503;
+    env.draftLeft = (look) => (look >= gone ? 404 : 200);
+    await addPending({ ...waiting("d10", -1), messageId: "m9" });
+    await runOutbox();
+    await settle(150);
+    assert.deepEqual(env.notifications, []);
+    assert.deepEqual(env.told.map((m) => m.type), ["reply-sent", "reply-read"]);
+    assert.equal(env.draftLooks, gone);
+  }
+});
+
+test("a send nobody can confirm says so instead of claiming it failed", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  env.draftStatus = 503;
+  env.draftLeft = () => 0;
+  await addPending({ ...waiting("d11", -1), messageId: "m9" });
+  await runOutbox();
+  await settle(150);
+  assert.deepEqual(env.told, [{ type: "reply-failed", draftId: "d11", unsure: true }]);
+  assert.deepEqual(env.notifications.map((n) => [n.title, n.message]),
+    [["A reply may not have been sent", "Gmail didn't confirm your reply. Check Sent in Gmail before you send it again."]]);
+  assert.deepEqual(env.modified, []);
+});
+
+test("a send Gmail refused is reported at once", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS } });
+  env.draftStatus = 400;
+  await addPending(waiting("d12", -1));
+  await runOutbox();
+  await settle();
+  assert.deepEqual(env.told, [{ type: "reply-failed", draftId: "d12", unsure: false }]);
+  assert.equal(env.draftLooks, 0);
 });
 
 test("after a restart, a reply Chrome closed on is told about once, and its mark names only the account", async () => {
@@ -890,7 +935,7 @@ test("a reply that was sent, refused or undone leaves no mark", async () => {
     env.draftStatus = status;
     await addPending(waiting("d8", -1));
     await runOutbox();
-    await settle();
+    await settle(150);
     assert.deepEqual([...Object.keys(env.local), ...Object.keys(env.session)].filter((key) => /unsent|sending/.test(key)), [], "status " + status);
   }
   await addPending(waiting("d9", 5_000));

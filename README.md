@@ -66,7 +66,7 @@ Snoozing leaves mail unread in Gmail. Letterglance hides it until the selected t
 
 A reply goes to the sender. When others got the message too, the reply box offers **Reply all**. It lists everyone who will get the reply, leaves out your own addresses, and the button says how many people it sends to.
 
-Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, the reply stays in Gmail Drafts and Letterglance says so after the restart. The pending send schedule lives only in the browser session. Once a reply is sent, the message it answers is marked as read.
+Replies have a five-second Undo window by default. Change it under **Settings → Advanced**. During the delay, Gmail holds the reply as a draft and the worker handles sending even if the popup closes. If Chrome closes before sending, the reply stays in Gmail Drafts and Letterglance says so after the restart. The pending send schedule lives only in the browser session. If Gmail’s answer to a send gets lost, the worker looks for the draft, which Gmail deletes on sending, before it says whether the reply went out. Once a reply is sent, the message it answers is marked as read.
 
 When Gmail refuses a change, the popup says what failed, and **Retry** repeats just that change for the mail it failed on.
 
