@@ -425,6 +425,46 @@ test("long rounds advance on the first action and keep their position through se
   }
 });
 
+test("a message keeps its layout at every size, and nothing it points to is loaded", async (t) => {
+  const { context, worker } = await launchExtension(t);
+  const data = fixture();
+  data.session["lg:bodies"].bodies = {};
+  await load(worker, data);
+  const page = await context.newPage();
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  const columns = ["Region", "Orders", "Revenue", "Returns", "Average basket", "Change since last week"];
+  const part = (mimeType, text) => ({ mimeType, body: { data: Buffer.from(text).toString("base64url") } });
+  // Apple Mail splits the text around an attachment.
+  const payload = { mimeType: "multipart/mixed", parts: [
+    part("text/html", `<h1>Weekly numbers</h1><ul><li>Orders are up</li></ul><img src="https://tracker.example/open.png"><div style="background:url(https://tracker.example/b.png)">
+      <table border="1"><tr>${columns.map((name) => `<th>${name}</th>`).join("")}</tr><tr>${columns.map((_, i) => `<td>$${i + 1}04,210.00</td>`).join("")}</tr></table></div>`),
+    { mimeType: "application/pdf", filename: "report.pdf", body: { size: 2048 } },
+    part("text/html", "<blockquote>Settle this first</blockquote><p>See you Monday</p>"),
+  ] };
+  await page.route("https://gmail.googleapis.com/**", (route) => (new URL(route.request().url()).searchParams.get("format") === "full"
+    ? route.fulfill({ json: { threadId: "t", internalDate: "0", payload } }) : route.fulfill({ status: 503, json: {} })));
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  await popup.getByText("home mail 1", { exact: true }).click();
+  await popup.getByRole("heading", { name: "Weekly numbers" }).waitFor();
+  await popup.getByRole("listitem").filter({ hasText: "Orders are up" }).waitFor();
+  await popup.locator("blockquote").getByText("Settle this first").waitFor();
+  await popup.getByText("See you Monday", { exact: true }).waitFor();
+  await popup.getByText("report.pdf").waitFor();
+  for (const [size, zoom] of [["small", 1], ["xlarge", 1.35]]) {
+    await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage: "en", size, seenHint: true });
+    await page.locator(`#root .lg[style*="zoom: ${zoom};"]`).waitFor();
+    const [body, table] = await popup.evaluate((el) => [".peek-body", ".mail-table"].map((name) => {
+      const { scrollWidth, clientWidth } = el.querySelector(name);
+      return scrollWidth - clientWidth;
+    }));
+    assert.equal(body, 0, size + ": the message doesn't scroll sideways");
+    assert.ok(table > 0, size + ": a wide table scrolls by itself");
+  }
+  assert.deepEqual(requests.filter((url) => url.includes("tracker.example")), []);
+});
+
 test("a sign-in code is copied from its row, and the message's text is read only when the preview lacks it", async (t) => {
   const { context, worker } = await launchExtension(t);
   const data = fixture();

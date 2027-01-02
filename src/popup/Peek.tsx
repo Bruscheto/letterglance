@@ -1,11 +1,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star, Trash } from "@phosphor-icons/react";
+import { MailText } from "./MailText.tsx";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
 import { useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
-import { callToAction, linkify } from "../gmail/body.ts";
+import { paragraphText } from "../shared/paragraphs.ts";
 import { gmailUrl } from "../shared/model.ts";
 import { isMarketing } from "../shared/unsubscribe.ts";
 import { fullTime, shortTime } from "../shared/time.ts";
@@ -14,26 +15,11 @@ import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 
 const LEAVE_MS = 160;
-const toSegments = (paragraph: ParagraphData) => (typeof paragraph === "string" ? linkify(paragraph) : paragraph);
 
-function Paragraph({ paragraph }: { paragraph: ParagraphData }) {
-  const segments = toSegments(paragraph);
-  const action = callToAction(segments);
-  if (action) {
-    return (
-      <p className="peek-cta">
-        <a className="secondary-btn" href={action.href} target="_blank" rel="noopener noreferrer" title={action.href}>{action.text}</a>
-        <span className="peek-cta-host">{action.host}</span>
-      </p>
-    );
-  }
-  return (
-    <p>
-      {segments.map((segment, i) => (segment.href
-        ? <a key={i} href={segment.href} target="_blank" rel="noopener noreferrer" title={segment.href}>{segment.text}</a>
-        : <span key={i}>{segment.text}</span>))}
-    </p>
-  );
+/** Many notifications open with their subject, which is already the title here. */
+function withoutSubject(paragraphs: ParagraphData[], subject: string): ParagraphData[] {
+  const repeats = paragraphs.length > 1 && paragraphText(paragraphs[0]).trim().toLowerCase() === subject.trim().toLowerCase();
+  return repeats ? paragraphs.slice(1) : paragraphs;
 }
 
 type Body =
@@ -201,7 +187,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
               <span className="sk" style={{ width: "60%" }} />
             </div>
           ) : (
-            body.paragraphs.map((paragraph, i) => <Paragraph key={i} paragraph={paragraph} />)
+            <MailText paragraphs={withoutSubject(body.paragraphs, message.subject)} />
           )}
           {body.state === "ready" && body.truncated && (
             <p className="peek-more">

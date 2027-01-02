@@ -29,10 +29,29 @@ export interface Sender {
 export interface Segment {
   text: string;
   href?: string;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  code?: boolean;
 }
 
-/** Sample mail uses plain strings; Gmail bodies arrive as text and link segments. */
-export type Paragraph = string | Segment[];
+/** A part of a message that is more than a plain paragraph. */
+export type Block = (
+  /** `small` is fine print: footers, signatures, the header of a forwarded message. */
+  | { kind: "text"; segments: Segment[]; small?: boolean }
+  | { kind: "heading"; segments: Segment[]; level: 1 | 2 }
+  /** One paragraph of a list item. Only the first carries a marker: "•" or the item's number. */
+  | { kind: "item"; segments: Segment[]; depth: number; marker?: string }
+  | { kind: "table"; rows: Segment[][][]; head?: boolean }
+  | { kind: "pre"; text: string }
+  | { kind: "rule" }
+) & {
+  /** How many levels deep the part is quoted. */
+  quote?: number;
+};
+
+/** Sample mail uses plain strings; Gmail bodies arrive as segments, or as blocks where the layout matters. */
+export type Paragraph = string | Segment[] | Block;
 
 export interface Attachment {
   name: string;

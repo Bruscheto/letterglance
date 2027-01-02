@@ -1,6 +1,8 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
 import { knownKey } from "../shared/messageKey.ts";
-import { htmlToBody, safeHref, textToBody } from "./body.ts";
+import { htmlToBody, textToBody } from "./body.ts";
+import type { BodyText } from "./body.ts";
+import { safeHref } from "./links.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
@@ -301,17 +303,30 @@ function findAttachments(part: MessagePart | undefined): Attachment[] {
   return [...own, ...(part.parts || []).flatMap(findAttachments)];
 }
 
-/** The message as paragraphs; HTML is preferred because it keeps link text ("Verify your email") and layout. */
+/** The parts that make up the text, in order. Apple Mail puts text before and after an attachment in parts of their own. */
+function textParts(part: MessagePart | undefined): MessagePart[] {
+  if (!part || part.filename || part.mimeType === "message/rfc822") return [];
+  if (/^text\/(html|plain)$/.test(part.mimeType ?? "")) return part.body?.data ? [part] : [];
+  const children = (part.parts ?? []).map(textParts);
+  if (part.mimeType !== "multipart/alternative") return children.flat();
+  // HTML is preferred because it keeps link text ("Verify your email") and layout.
+  return children.find((parts) => parts.some((child) => child.mimeType === "text/html")) ?? children.find((parts) => parts.length) ?? [];
+}
+
+const partBody = ({ mimeType, body }: MessagePart): BodyText => {
+  const text = decodeBase64Url(body?.data ?? "");
+  return mimeType === "text/html" ? htmlToBody(text) : textToBody(text);
+};
+
+/** The message as paragraphs and other blocks. */
 export async function loadBody(id: string, account: string): Promise<MessageBody> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=full`, {}, account);
   const attachments = findAttachments(item.payload);
-  const html = findPart(item.payload, "text/html");
-  if (html?.body?.data) {
-    const body = htmlToBody(decodeBase64Url(html.body.data));
-    if (body.paragraphs.length) return { ...body, attachments };
-  }
   const plain = findPart(item.payload, "text/plain");
-  return { ...textToBody(plain?.body?.data ? decodeBase64Url(plain.body.data) : decodeEntities(item.snippet || "")), attachments };
+  const bodies = textParts(item.payload).map(partBody);
+  const shown = bodies.some((body) => body.paragraphs.length) ? bodies
+    : [plain ? partBody(plain) : textToBody(decodeEntities(item.snippet || ""))];
+  return { paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments };
 }
 
 export function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: string[] }, account: string): Promise<unknown> {
