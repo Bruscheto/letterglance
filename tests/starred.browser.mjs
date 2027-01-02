@@ -85,4 +85,11 @@ test("a star set here or in Gmail is still there when the popup opens again, and
   await popup.getByText("Mail 2", { exact: true }).waitFor();
   assert.equal(await popup.getByText("Mail 1", { exact: true }).count(), 1);
   assert.equal(await popup.getByText("Mail 3", { exact: true }).count(), 0);
+
+  // Checking for new mail takes one click in the header.
+  await page.keyboard.press("v");
+  labels[4] = ["INBOX", "UNREAD"];
+  await popup.locator(".head-actions").getByRole("button", { name: "Check for new mail" }).click();
+  await popup.locator(".others-row").click();
+  await popup.getByText("Mail 4", { exact: true }).waitFor();
 });

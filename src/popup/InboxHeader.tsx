@@ -138,6 +138,9 @@ export function ListHeader({ mode, accounts, filter, onFilter, refreshing, loadi
       </div>
       {mode!=="inbox" && <button className="return-list" type="button" onClick={()=>onMode("inbox")}>{t(`list.${mode}`)} <X size={12}/></button>}
       <div className="head-actions">
+        {/* aria-disabled rather than disabled, so the button keeps keyboard focus while it checks. */}
+        <IconButton label={t("header.refresh")} className={refreshing ? "is-spinning" : ""} aria-disabled={refreshing || loading}
+          onClick={() => { if (!refreshing && !loading) onRefresh(); }}><ArrowClockwise size={18} /></IconButton>
         <IconButton label={t("header.search")} shortcut="/" onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
         <IconButton label={t("settings.title")} onClick={onSettings}><GearSix size={18} /></IconButton>
         <span className="menu-anchor">
@@ -151,8 +154,6 @@ export function ListHeader({ mode, accounts, filter, onFilter, refreshing, loadi
                 <Icon size={16}/><span>{t(`list.${id}`)}</span>{mode===id && <Check size={14} weight="bold"/>}
               </button>;
             })}
-            <hr/>
-            <button type="button" role="menuitem" disabled={refreshing||loading} onClick={()=>{close();onRefresh()}}><ArrowClockwise size={16}/>{t("header.refresh")}</button>
             <hr/>
             {hasSubset && <button type="button" role="menuitem" onClick={() => {close(); onMarkNeeds();}}>{t("study.markNeeds",{count: needs})}</button>}
             <button type="button" role="menuitem" disabled={!shown || loading} onClick={() => {close(); onMarkAll();}}>{shown ? markLabel : t("header.nothingToMark")}</button>
