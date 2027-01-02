@@ -19,13 +19,15 @@ const CODE = [
   /\b(verification|authentication|authori[sz]ation|sign[- ]?in|log[- ]?in|one[- ]time|single[- ]use|two[- ]factor|2fa)\s+(pass)?(code|pin)\b/i,
   /\bone[- ]time pass(word|code)\b/i,
   /\bOTP\b/,
+  /\bsteam guard code\b/i,
+  /\bcode\s+(you('ll|’ll)?\s+need\s+)?to\s+(sign|log)[- ]?in\b/i,
   /\b(\d|four|five|six|seven|eight)[- ]digit\s+(\w+\s+){0,2}(pass)?(code|pin)\b/i,
   /\bPIN(\s+(is|number))?\s*:?\s*\d{4,}\b/,
   /验证码|校验码|动态码|动态密码|登录码|一次性(密码|代码)|驗證碼/,
 ];
 /** Also printed on tickets, coupons and doors, so these need a second sign that the user is signing in. */
 const MAYBE_CODE = /\b(confirmation|security|access|activation|temporary)\s+(pass)?(code|pin)\b|\b(your|this) (\w+ ){0,3}(code|pin) (is|expires)\b|确认码|安全码/i;
-const SIGNING_IN = /\b(enter|expires?|valid for|didn['’]t request|did not request|sign(ing)?[- ]in|log(ging)?[- ]in|log[- ]?in page|verify)\b|输入|有效|过期|登录/i;
+const SIGNING_IN = /\b(enter|expires?|valid for|didn['’]t request|did not request|(don['’]t|do not|never) share|sign(ing)?[- ]in|log(ging)?[- ]in|log[- ]?in page|verify)\b|输入|有效|过期|登录|请勿(泄露|告诉|分享)|不要(泄露|告诉|分享)/i;
 /** Unlike access or activation codes, hardly ever a coupon, so these count in list mail too. */
 const CONFIRMATION_CODE = /\b(confirmation|security)\s+(pass)?(code|pin)\b|确认码|安全码/i;
 /** Four to eight digits that aren't a year, or two groups of three. */
@@ -35,6 +37,8 @@ const CODE_MIXED = /\b(?=[A-Z-]*\d)(?=[\d-]*[A-Z])(?:[A-Z\d]{5,8}|[A-Z\d]{3}-[A-
 
 const ACTION = [
   /\b(verify|confirm|activate|validate)\s+(your|this)\s+(\w+\s+)?(e-?mail|account|identity|business|address|registration|phone|status|eligibility|device)\b/i,
+  /\bfinish\s+(updating|changing|setting up|creating)\s+your\s+(\w+\s+)?(e-?mail|account)\b/i,
+  /\btried to create an account for you\b/i,
   /\b(finish|complete)\s+(verifying|your\s+(\w+\s+)?(verification|registration|sign-?up|enrol+ment))\b/i,
   /\b(link|invitation|invite)\b[^.!?]{0,30}\bexpir(es?|ing)\b/i,
   /验证(你|您)的(邮箱|电子邮件|账号|账户|帐号|身份|手机)|(完成|进行)(邮箱|账号|账户|身份|学生)?验证/,
@@ -42,6 +46,10 @@ const ACTION = [
 ];
 /** Common in running text, so only a subject counts. */
 const ACTION_SUBJECT = /\baction (is )?(required|needed)\b|\b(response|reply|signature) (is )?(required|requested|needed)\b|需要(你|您)(处理|操作|回复|确认)|请尽快(处理|回复|确认)/i;
+
+/** A link that signs the user in. It lapses like a code. Bills and notices also say where to log in, so the subject has to be about it. */
+const SIGN_IN_LINK = /\b(magic|sign[- ]?in|log[- ]?in)\s+link\b|\blink\s+(below\s+)?to\s+(finish\s+)?(sign|log)(ing)?[- ]?in\b|登录链接|链接[^。！？]{0,6}登录/i;
+const SIGN_IN_SUBJECT = /(?<!\bnew\s)\b(sign|log)(ing)?[- ]?in\b|\bmagic link\b|登录(?!提醒|通知)/i;
 
 const UNITS: readonly [RegExp, number][] = [[/^(m|分)/i, MINUTE_MS], [/^(h|小)/i, HOUR_MS], [/^(d|天)/i, DAY_MS]];
 const LIFE = [
@@ -115,6 +123,8 @@ export function cueIn(message: CueMessage, now: number): Cue | null {
   const life = statedLife(text);
   if (hasCode(message)) return age < (life ?? CODE_LIFE_MS) ? "code" : null;
   // List mail borrows these phrases to be opened.
-  if (message.bulk || !(ACTION.some((pattern) => pattern.test(text)) || ACTION_SUBJECT.test(message.subject))) return null;
+  if (message.bulk) return null;
+  if (SIGN_IN_LINK.test(text) && SIGN_IN_SUBJECT.test(message.subject) && age < (life ?? CODE_LIFE_MS)) return "action";
+  if (!(ACTION.some((pattern) => pattern.test(text)) || ACTION_SUBJECT.test(message.subject))) return null;
   return life === undefined || age < life ? "action" : null;
 }

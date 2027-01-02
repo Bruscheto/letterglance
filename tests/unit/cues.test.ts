@@ -19,6 +19,8 @@ test("sign-in codes count, in English and Chinese", () => {
     ["您的验证码", "验证码 482913，10 分钟内有效。"],
     ["登录提醒", "动态密码：7731，请勿告诉他人"],
     ["安全码 5521", "请在 5 分钟内输入"],
+    ["Fieldnote Account", "Your Fieldnote Account Code is: 482913. Don't share it with anyone."],
+    ["Access from a new computer", "Here is the Steam Guard code you need to login to account alex: F7K2M"],
   ];
   for (const [subject, snippet] of codes) assert.equal(cue(subject, snippet), "code", subject);
 });
@@ -72,6 +74,25 @@ test("something to confirm counts until its link runs out, but not in list mail"
   assert.equal(cue("Weekly update", "No action required this week"), null, "only a subject can ask for action");
 });
 
+test("a sign-in link counts for as long as a code does", () => {
+  for (const [subject, snippet] of [
+    ["Sign in to Fieldnote", "Secure link to log in to Fieldnote. Click the link to sign in"],
+    ["Your magic link", "Tap the button below"],
+    ["登录 Fieldnote", "点击下方链接即可登录"],
+  ]) {
+    assert.equal(cue(subject, snippet), "action", subject);
+    assert.equal(cue(subject, snippet, CODE_LIFE_MS), null, subject);
+    assert.equal(cue(subject, snippet, MINUTE, true), null, subject);
+  }
+  assert.equal(cue("Your statement is ready", "Use the link below to log in and view it"), null);
+  assert.equal(cue("New sign-in to your account", "If this wasn't you, use this link to sign in and review"), null);
+});
+
+test("an unfinished sign-up or change counts", () => {
+  assert.equal(cue("One more step", "Finish changing your email to keep using Fieldnote."), "action");
+  assert.equal(cue("Fieldnote sign-up", "Someone tried to create an account for you. Was it you?"), "action");
+});
+
 test("the code to copy comes out ready to paste", () => {
   for (const [text, code] of [
     ["Your verification code\nYour code is 482913. It expires in 10 minutes.", "482913"],
@@ -88,6 +109,8 @@ test("the code to copy comes out ready to paste", () => {
     ["482913是您的验证码", "482913"],
     ["安全码 5521\n请在 5 分钟内输入", "5521"],
     ["Sign in to Fieldnote\nHi Alex,\nHere is the code you asked for.\n482913\nOrder 77120934\n© 2027 Fieldnote, 94107 San Francisco", "482913"],
+    ["Access from a new computer\nHere is the Steam Guard code you need to login to account alex: F7K2M", "F7K2M"],
+    ["Your Fieldnote Account Code is: 482913. Don't share it with anyone.", "482913"],
     ["Your sign-in code\n4 8 2 9 1 3\nIt expires soon.", "482913"],
   ]) assert.equal(codeIn(text), code, text);
 });
