@@ -4,21 +4,11 @@ import { Window } from "happy-dom";
 import { htmlToBody, textToBody } from "../../src/gmail/body.ts";
 import { callToAction, linkify, safeHref, shownText } from "../../src/gmail/links.ts";
 import { paragraphText } from "../../src/shared/paragraphs.ts";
-import type { Block, Segment } from "../../src/shared/types.ts";
+import { layout, show } from "./mailLayout.ts";
 
 // The popup parses mail HTML with the browser's DOMParser; happy-dom provides one for Node.
 globalThis.DOMParser = new Window().DOMParser as unknown as typeof DOMParser;
 
-type Part = Segment[] | Block;
-const withLinks = (segments: Segment[]) => segments.map((s) => (s.href ? `[${s.text}](${s.href})` : s.text)).join("");
-const show = (parts: Part[]) => parts.map((part) => (Array.isArray(part) ? withLinks(part) : "segments" in part ? withLinks(part.segments) : paragraphText(part)));
-/** Each part with its kind, for tests about layout. */
-const layout = (parts: Part[]) => parts.map((part) => {
-  if (Array.isArray(part)) return "p " + withLinks(part);
-  const { kind, quote } = part;
-  const detail = kind === "item" ? part.depth + (part.marker ?? "") : kind === "heading" ? part.level : kind === "text" && part.small ? "small" : "";
-  return `${quote ? ">".repeat(quote) + " " : ""}${kind}${detail} ${show([part])[0]}`.trim();
-});
 const html = (source: string) => layout(htmlToBody(source).paragraphs);
 
 const VERIFY_EMAIL = `<html><head><style>.x{color:red}</style></head><body>

@@ -1,0 +1,10 @@
+p Hi Robin,
+p Thanks for getting in touch about the community garden. We have gone through the applications and would like to offer you plot 14, which is next to the tool shed.
+p What to do next:
+item11. Sign the agreement at [https://garden.example/agreement](https://garden.example/agreement)
+item12. Pay the fee
+pre Plot          $40
+Key deposit   $10
+p Best,
+Dana
+textsmall Elm Street Garden

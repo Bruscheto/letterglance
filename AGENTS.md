@@ -4,6 +4,7 @@
 
 - Use npm. Keep the demo on sample mail. Verify extension behavior with the isolated popup fixtures, and distinguish this from live Gmail or OAuth verification.
 - Run `npm run test:unit` for logic or dictionaries and `npm run test:extension` for worker changes. For full checks use `npm run build` then `npm test`. Run `npm run test:browser` separately after building for popup changes.
+- Before changing how mail is read, and for every message that is shown wrongly, add a made-up message with the same structure to `tests/mail/` (see its README). Tests with short hand-written HTML missed a reader that lost whole messages. Real mail never goes into the repository.
 - Check affected controls in both languages, in light and dark themes, and at the smallest and largest popup sizes. For account changes, include removing the last account and reopening the popup.
 - For sign-in failures, check the installed extension ID, redirect URI, client configuration and test-user access before editing the auth flow.
 - Paths under `openspec/` below document the history of these decisions. Use the current implementation and tests for behavior.

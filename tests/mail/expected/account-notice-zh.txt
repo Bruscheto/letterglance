@@ -1,0 +1,12 @@
+heading1 某个应用的访问权限已更新
+p 小工具 现已获得以下权限：
+item1• 身份
+item1 查看你的姓名和头像。
+item1• 存储空间
+item1 读取你共享给它的文件，每天最多 20 个。
+p 如果这是你本人的操作，则无需处理。
+p [查看访问权限](https://cloud.example/access)
+p 祝好，
+松果云团队
+textsmall [松果云
+](https://cloud.example/)[帮助中心](https://cloud.example/help)
