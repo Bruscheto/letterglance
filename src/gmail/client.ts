@@ -216,31 +216,36 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
   };
 }
 
-/** A list of mail, and the same list narrowed to unread: two id-only calls that tell read from unread without fetching details. */
+/** A list of mail, and the same list narrowed to unread and to starred: id-only calls that tell both without fetching details. */
 export interface ListQuery {
   params: string;
   unreadParams: string;
+  /** Absent when everything listed is starred. */
+  starredParams?: string;
 }
 
 export const STARRED_QUERY: ListQuery = { params: "labelIds=STARRED", unreadParams: "labelIds=STARRED&labelIds=UNREAD" };
 export const searchQuery = (query: string): ListQuery => ({
   params: "q=" + encodeURIComponent(query),
   unreadParams: "q=" + encodeURIComponent(`(${query}) is:unread`),
+  starredParams: "q=" + encodeURIComponent(`(${query}) is:starred`),
 });
 export { knownKey };
 
 /**
  * Starred mail, or mail matching a Gmail search, read or not, newest first. Sender and subject never change, so
- * messages in `known` (keyed by knownKey) are not fetched again; their read state comes from the unread list.
+ * messages in `known` (keyed by knownKey) are not fetched again; whether they are read or starred comes from the lists.
  */
 export async function loadList(query: ListQuery, account: string, known: Map<string, Message> = new Map(),
   max = INBOX_PAGE_SIZE, signal?: AbortSignal): Promise<LoadedMessage[]> {
-  const [refs, unreadRefs] = await Promise.all([listIds(query.params, account, max, signal), listIds(query.unreadParams, account, max, signal)]);
-  // Gmail lists newest first, so any unread message among the newest `max` is also among the newest `max` unread.
-  const unread = new Set(unreadRefs.map((r) => r.id));
-  return Promise.all(refs.map(({ id }) => {
+  const [refs, unreadRefs, starredRefs] = await Promise.all([query.params, query.unreadParams, query.starredParams]
+    .map((params) => (params ? listIds(params, account, max, signal) : null)));
+  // Gmail lists newest first, so any unread message among the newest `max` is also among the newest `max` unread. The same goes for starred.
+  const unread = new Set(unreadRefs?.map((r) => r.id));
+  const starred = starredRefs && new Set(starredRefs.map((r) => r.id));
+  return Promise.all((refs ?? []).map(({ id }) => {
     const hit = known.get(knownKey(account, id));
-    return hit ? { ...hit, accountId: account, unread: unread.has(id) } : loadMessage(id, account, signal);
+    return hit ? { ...hit, accountId: account, unread: unread.has(id), starred: starred ? starred.has(id) : true } : loadMessage(id, account, signal);
   }));
 }
 
@@ -266,16 +271,29 @@ async function loadDetails(ids: string[], account: string): Promise<LoadedMessag
   return loaded;
 }
 
-/** A message's sender, subject and snippet never change, so only ids missing from `known` are fetched. */
+/** Ids of the newest starred unread mail, or null when Gmail won't say: an old star is better than no inbox. */
+async function starredUnread(account: string, max: number): Promise<Set<string> | null> {
+  try {
+    return new Set((await listIds("labelIds=INBOX&labelIds=UNREAD&labelIds=STARRED", account, max)).map((ref) => ref.id));
+  } catch (error) {
+    console.warn("Letterglance could not read stars", error);
+    return null;
+  }
+}
+
+/**
+ * A message's sender, subject and snippet never change, so only ids missing from `known` are fetched. Stars do change,
+ * here and in Gmail, so a list of ids tells which of the known messages have one now.
+ */
 export async function loadInbox(account: string, known: { messages: Message[] } | null = null, max = INBOX_SCAN_SIZE): Promise<Inbox> {
-  const [counts, refs] = await Promise.all([loadCounts(account), listUnread(account, max)]);
+  const [counts, refs, starred] = await Promise.all([loadCounts(account), listUnread(account, max), known?.messages.length ? starredUnread(account, max) : null]);
   const cached = new Map((known?.messages ?? []).map((m) => [m.id, m]));
   const missing = refs.map(({ id }) => id).filter((id) => !cached.has(id));
   const loaded = new Map((await loadDetails(missing, account)).map((m) => [m.id, m]));
   const messages = refs.flatMap(({ id }) => {
     const hit = cached.get(id);
     // Listed messages carry the UNREAD label, so a cached copy is unread too.
-    const message = hit ? { ...hit, unread: true } : loaded.get(id);
+    const message = hit ? { ...hit, unread: true, starred: starred ? starred.has(id) : hit.starred } : loaded.get(id);
     return message ? [message] : [];
   });
   // Nothing readable at all is an outage, not an empty inbox.

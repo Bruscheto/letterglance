@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 /**
  * Loads an isolated copy of the production extension in Chromium. No host resolves except those in `hosts`
- * ("example.com 127.0.0.1:443"), so a test can't reach live services. `hostPermissions`
+ * ("example.com 127.0.0.1:443"), so a test can't reach live services; a proxy would skip that rule, so none is used. `hostPermissions`
  * are granted from the start: Chrome's own prompt can't be answered here.
  */
 export async function launchExtension(t, { hosts = [], args = [], hostPermissions = [], ...options } = {}) {

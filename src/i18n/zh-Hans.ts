@@ -203,6 +203,10 @@ export const zhHans: Dictionary = {
   "notify.replyToNotSent": "你给 {name} 的回复未发送",
   "notify.replyNotSent": "你的回复未发送",
   "notify.inDrafts": "它在 Gmail 的草稿中。",
+  "unsent.title": { other: "有 {count} 封回复可能未发送" },
+  "unsent.detail": "发送前 Chrome 关闭了。请查看 Gmail 的草稿。",
+  "unsent.note": { other: "{account} 有 {count} 封回复可能未发送，因为发送前 Chrome 关闭了。请查看草稿。" },
+  "unsent.open": "打开草稿",
   "toolbar.open": "打开 Letterglance",
 
   // Assist

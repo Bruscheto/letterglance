@@ -322,6 +322,12 @@ export interface BackgroundCheck {
   behind: string | null;
 }
 
+export interface UnsentNotice {
+  accountId: string;
+  count: number;
+  dismiss: () => void;
+}
+
 export interface MailSource {
   source: "mock" | "gmail";
   status: MailStatus;
@@ -346,6 +352,8 @@ export interface MailSource {
   canReceive: boolean;
   toast: Toast | null;
   failure?: ActionFailure | null;
+  /** Accounts with replies that Chrome closed on before they were known to be sent. */
+  unsent?: UnsentNotice[];
   settings: Settings;
   /** What the glance knows per account: own addresses, correspondents, sender choices. */
   glance: Record<string, GlanceContext>;

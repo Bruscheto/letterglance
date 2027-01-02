@@ -2,7 +2,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import "./popup.css";
 import "./flight.css";
 import { FoldPlayer } from "./FoldPlayer.tsx";
-import { FailureNote, StatusBar, statusText } from "./InboxChrome.tsx";
+import { FailureNote, UnsentNote, StatusBar, statusText } from "./InboxChrome.tsx";
 import { InboxView } from "./InboxView.tsx";
 import { Login } from "./Login.tsx";
 import { Shortcuts } from "./Overlays.tsx";
@@ -104,6 +104,10 @@ export function Popup({ mail, assistStart, onFold, onExternal }: PopupProps) {
           </div>
         )}
 
+        {mail.unsent?.map((notice) => {
+          const account = nav.accountById[notice.accountId];
+          return account && <UnsentNote key={notice.accountId} notice={notice} account={account} />;
+        })}
         {mail.failure && <FailureNote failure={mail.failure} />}
         <StatusBar newCount={newCount} onLatest={showLatest} feedbackOnly={nav.view.name === "settings"} toast={toast} notice={assist.notice} onUndo={actions.undo} onShortcuts={() => nav.setKeysOpen(true)}
           gmailHref={gmailUrl(peek ? nav.accountById[peek.message.accountId] : nav.filterAccount, peek?.message)}

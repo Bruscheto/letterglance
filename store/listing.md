@@ -191,9 +191,9 @@ address redirects there).
 | Permission | Justification |
 | --- | --- |
 | `identity` | Opens Google’s account picker and obtains or renews a Gmail OAuth grant for each account the user connects. |
-| `storage` | Saves account settings, notification timestamps and snooze identifiers and times locally. The optional Assist key is encrypted on this device. Gmail access tokens, cached mail, sender lookups, pending send details and Assist’s inbox judgments stay in browser session memory. |
+| `storage` | Saves account settings, notification timestamps, snooze identifiers and times, and which account has a reply waiting to be sent locally. The optional Assist key is encrypted on this device. Gmail access tokens, cached mail, sender lookups, pending send details and Assist’s inbox judgments stay in browser session memory. |
 | `alarms` | Schedules Gmail checks about every 30 seconds while Chrome is running, wakes snoozed messages and handles delayed replies after the Undo window. |
-| `notifications` | Shows alerts for new mail, snooze reminders, optional spam matches, sign-in problems and replies that could not be sent. Users can also request a test notification. |
+| `notifications` | Shows alerts for new mail, snooze reminders, optional spam matches, sign-in problems and replies that could not be sent or that Chrome closed on. Users can also request a test notification. |
 | `offscreen` | Plays the selected notification sound in a bundled offscreen document because the extension service worker cannot play audio. |
 | Host `https://gmail.googleapis.com/*` | Reads the connected accounts’ inboxes, starred mail, search results, send-as addresses and signatures. Checks sender history and, when enabled, unread spam. At the user’s request it changes Gmail labels, moves messages to Trash, moves messages out of spam, saves sender preferences as hidden labels, creates, sends or cancels reply drafts, and sends an unsubscribe email the user confirmed. Snooze timing is local. |
 | Optional host `https://api.openai.com/*` | Requested when the user selects OpenAI in Assist settings. After consent, Letterglance validates the user’s API key and calls api.openai.com directly. Summaries and reply suggestions send the selected message’s sender, subject, text and additional instructions. Ask sends search text and today’s date. With separate consent, Assist checks up to 50 of the newest unread previews across accounts when the popup opens and new arrivals while it stays open. It sends sender, subject, snippet, arrival date and whether the message was addressed to the user, is a reply or comes from someone the user has written to. This check skips recognized sign-in codes and most Promotions. No background AI calls. Turning off Assist removes the permission. |
@@ -284,7 +284,8 @@ team says when an assessment is needed; don't buy one before that.
 > The extension keeps inbox and starred previews, cached message bodies, sender lookups, signatures,
 > pending reply metadata, matches found in spam and account-picker tokens in browser session memory. Search results stay in the
 > open popup. Persistent data includes account configuration, settings, the popup frame, newest arrival
-> times for the inbox and spam and, for snoozed messages, account, message and thread IDs and the wake time.
+> times for the inbox and spam, for snoozed messages, account, message and thread IDs and the wake time, and, while a
+> reply waits to be sent, the account it is sent from.
 >
 > Optional Assist feature: off by default. To turn it on, the user chooses OpenAI or Anthropic, pastes their
 > own API key and agrees to an on-screen statement of what is sent. After that, and only when the user clicks

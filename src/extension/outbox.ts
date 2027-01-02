@@ -1,8 +1,8 @@
 /** Sends replies when their Undo window ends, whether or not the popup is still open. */
 import { GmailError, changeRead, sendDraft } from "../gmail/client.ts";
-import { REPLY_FAILED, REPLY_READ, REPLY_SENT, listPending, takePending } from "../shared/outbox.ts";
+import { REPLY_FAILED, REPLY_READ, REPLY_SENT, forgetPending, listPending, takePending, takeUntold } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
-import { checkMail, notifyUnsent } from "./checker.ts";
+import { checkMail, notifyLeftBehind, notifyUnsent } from "./checker.ts";
 
 export const OUTBOX_ALARM = "outbox";
 const NOT_FOUND = 404;
@@ -53,8 +53,18 @@ async function send(entry: PendingSend): Promise<void> {
 async function sendWhenDue(draftId: string): Promise<void> {
   timers.delete(draftId);
   const entry = await takePending(draftId);
-  if (entry) await send(entry);
+  if (entry) {
+    await send(entry);
+    await forgetPending(entry);
+  }
   await armAlarm();
+}
+
+/** Says which accounts have a reply Chrome closed on. It isn't sent now: the user may have changed their mind, or sent it from Gmail. */
+export async function tellUnsent(): Promise<void> {
+  const counts = new Map<string, number>();
+  for (const { accountId } of await takeUntold()) counts.set(accountId, (counts.get(accountId) ?? 0) + 1);
+  for (const [accountId, count] of counts) await notifyLeftBehind(accountId, count);
 }
 
 /** Times every waiting reply; anything already due goes now. Safe to call on every worker start, alarm and message. */

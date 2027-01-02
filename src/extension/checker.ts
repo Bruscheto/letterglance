@@ -15,6 +15,7 @@ import type { KnownByAccount, NewestByAccount, SnoozeEntry } from "../shared/sto
 import type { Account, GlanceContext, Settings } from "../shared/types.ts";
 import { mailSoundPath } from "../shared/mailSound.ts";
 import { ReconnectError } from "../shared/errors.ts";
+import { forgetUnsent } from "../shared/outbox.ts";
 import { createI18n } from "../i18n/index.ts";
 import { restingAccounts, trackSignin } from "./health.ts";
 
@@ -31,7 +32,7 @@ const CHIME_GAP_MS = 2000;
 const CHIME_TIMEOUT_MS = 1500;
 
 /** Notification ids carry what a click needs: kind|accountId|messageId|threadId. */
-type NotificationKind = "msg" | "inbox" | "spam" | "signin" | "test";
+type NotificationKind = "msg" | "inbox" | "spam" | "signin" | "test" | "drafts";
 export const notificationId = (kind: NotificationKind, ...parts: (string | undefined)[]): string => [kind, ...parts].join("|");
 function parseNotificationId(id: string) {
   const [kind, accountId, messageId, threadId] = id.split("|");
@@ -332,6 +333,21 @@ export async function notifyUnsent(accountId: string, threadId: string | undefin
   });
 }
 
+/** Replies Chrome closed on before they went out. Like notifyUnsent, shown whatever the notification settings. */
+export async function notifyLeftBehind(accountId: string, count: number): Promise<void> {
+  const { accounts, settings } = await readShared();
+  const account = accounts.find((a) => a.id === accountId);
+  if (!account) {
+    await forgetUnsent(accountId);
+    return;
+  }
+  const i18n = createI18n(settings.interfaceLanguage);
+  await chrome.notifications.create(notificationId("drafts", accountId), {
+    type: "basic", iconUrl: ICON, priority: 2, title: i18n.t("unsent.title", { count }),
+    message: i18n.t("unsent.detail"), contextMessage: displayLabel(i18n, account.label),
+  });
+}
+
 /** The toolbar button's tooltip follows the interface language; _locales only covers it until the worker runs. */
 export async function updateToolbarTitle(): Promise<void> {
   const { settings } = await readShared();
@@ -347,7 +363,9 @@ export async function openFromNotification(id: string): Promise<void> {
   }
   const { accounts } = await readShared();
   const account = accounts.find((a) => a.id === accountId);
-  await chrome.tabs.create({ url: gmailUrl(account, kind === "inbox" ? null : { threadId }, kind === "spam" ? "spam" : "inbox") });
+  const folder = kind === "spam" || kind === "drafts" ? kind : "inbox";
+  await chrome.tabs.create({ url: gmailUrl(account, kind === "inbox" ? null : { threadId }, folder) });
+  if (kind === "drafts") await forgetUnsent(accountId);
   await chrome.notifications.clear(id);
 }
 

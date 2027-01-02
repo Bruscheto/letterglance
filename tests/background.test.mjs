@@ -116,9 +116,10 @@ globalThis.fetch = async (url, options = {}) => {
     return ok({ messages: ids.slice(0, limit).map((id) => ({ id, threadId: "t" + id })), nextPageToken: ids.length > limit ? "more" : undefined });
   }
   if (path === "messages") {
-    const newestFirst = [...inbox].sort((a, b) => b.receivedAt - a.receivedAt).slice(0, Number(params.get("maxResults")));
+    const starredOnly = params.getAll("labelIds").includes("STARRED");
+    const newestFirst = inbox.filter((m) => !starredOnly || m.labels?.includes("STARRED")).sort((a, b) => b.receivedAt - a.receivedAt).slice(0, Number(params.get("maxResults")));
     const listed = ok({ messages: newestFirst.map((m) => ({ id: m.id, threadId: m.threadId })) });
-    env.onList?.();
+    if (!starredOnly) env.onList?.();
     return listed;
   }
   const modify = path.match(/^messages\/(.+)\/modify$/);
@@ -220,13 +221,13 @@ globalThis.chrome = {
 const { checkMail, chimeFor, markReadFromNotification, openFromNotification, updateToolbarTitle, wakeSnoozed } = await import("../src/extension/checker.ts");
 const { addSnooze } = await import("../src/shared/store.ts");
 const { contextFrom, setSenderMark } = await import("../src/gmail/glance.ts");
-const { runOutbox } = await import("../src/extension/outbox.ts");
+const { runOutbox, tellUnsent } = await import("../src/extension/outbox.ts");
 const { toggleQuickWindow } = await import("../src/extension/quickWindow.ts");
 const { checkSpam } = await import("../src/extension/spamCheck.ts");
 const { forgetJudged, judgeForPopup } = await import("../src/extension/judging.ts");
 const { toStored } = await import("../src/ai/store.ts");
 const { generateVaultKey } = await import("../src/ai/vault.ts");
-const { addPending, listPending, takePending } = await import("../src/shared/outbox.ts");
+const { addPending, forgetPending, listPending, listUnsent, takePending } = await import("../src/shared/outbox.ts");
 
 const ACCOUNTS = [
   { id: ME, label: "Personal", email: "me@gmail.com", badge: true, notify: true },
@@ -855,6 +856,61 @@ test("a failed send leaves the draft and says so; a draft Undo already deleted s
   await settle();
   assert.deepEqual(env.notifications, []);
   assert.deepEqual(env.told, []);
+});
+
+test("after a restart, a reply Chrome closed on is told about once, and its mark names only the account", async () => {
+  reset({ local: { "lg:accounts": ACCOUNTS, "lg:settings": { notify: "off" } } });
+  await addPending(waiting("d6", 5_000));
+  const marks = () => Object.entries(env.local).filter(([key]) => key.startsWith("lg:unsent:"));
+  assert.deepEqual(marks().map(([, value]) => value), [{ accountId: "work@co.com" }]);
+  assert.ok(!JSON.stringify(marks()).match(/d6|t9|Priya/), "no draft, conversation or person on disk");
+  await tellUnsent();
+  assert.deepEqual([await listUnsent(), env.notifications], [[], []], "still waiting, nothing to tell");
+
+  env.session = {}; // Chrome closed
+  await tellUnsent();
+  await tellUnsent();
+  assert.deepEqual(env.notifications.map((n) => [n.id, n.title]), [["drafts|work@co.com", "A reply may not have been sent"]]);
+  assert.deepEqual(env.sentDrafts, [], "it isn't sent behind the user's back");
+  await openFromNotification("drafts|work@co.com");
+  assert.match(env.opened, /authuser=work%40co\.com#drafts$/);
+  assert.deepEqual(marks(), []);
+
+  // A removed account leaves nothing behind.
+  await addPending(waiting("d7", 5_000, "gone@co.com"));
+  env.session = {};
+  env.notifications = [];
+  await tellUnsent();
+  assert.deepEqual([marks(), env.notifications], [[], []]);
+});
+
+test("a reply that was sent, refused or undone leaves no mark", async () => {
+  for (const status of [200, 500, 404]) {
+    reset({ local: { "lg:accounts": ACCOUNTS } });
+    env.draftStatus = status;
+    await addPending(waiting("d8", -1));
+    await runOutbox();
+    await settle();
+    assert.deepEqual([...Object.keys(env.local), ...Object.keys(env.session)].filter((key) => /unsent|sending/.test(key)), [], "status " + status);
+  }
+  await addPending(waiting("d9", 5_000));
+  await forgetPending(await takePending("d9"));
+  env.session = {};
+  assert.deepEqual(await listUnsent(), []);
+});
+
+test("a star changed in Gmail or here reaches mail the worker already knows", async () => {
+  const mail = [{ ...priya, labels: [] }, { ...jamie, labels: ["STARRED"] }];
+  reset({ mail: { [ME]: mail }, local: { "lg:accounts": [ACCOUNTS[0]] } });
+  const stars = () => Object.fromEntries(env.session["lg:inbox:" + ME].messages.map((m) => [m.id, m.starred]));
+  await checkMail();
+  assert.deepEqual(stars(), { [priya.id]: false, [jamie.id]: true });
+  const fetched = env.detailFetches;
+  mail[0].labels = ["STARRED"];
+  mail[1].labels = [];
+  await checkMail();
+  assert.deepEqual(stars(), { [priya.id]: true, [jamie.id]: false });
+  assert.equal(env.detailFetches, fetched, "no message is read again for it");
 });
 
 test("same Gmail ID can be snoozed and woken independently in two accounts", async () => {

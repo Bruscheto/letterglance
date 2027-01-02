@@ -5,9 +5,9 @@ import type { Inboxes } from "./useInboxes.ts";
 import { requestCheck } from "../extension/messages.ts";
 import { LocalizedError, ReplyCancelledError, describeError } from "../shared/errors.ts";
 import type { I18n, MessageKey } from "../i18n/index.ts";
-import { OUTBOX_WAKE, REPLY_FAILED, REPLY_READ, REPLY_SENT, addPending, listPending, takePending } from "../shared/outbox.ts";
+import { OUTBOX_WAKE, REPLY_FAILED, REPLY_READ, REPLY_SENT, addPending, forgetPending, listPending, takePending } from "../shared/outbox.ts";
 import type { PendingSend } from "../shared/outbox.ts";
-import { addSnooze, connectedAccounts, dropStarred, removeSnooze, writeBodies } from "../shared/store.ts";
+import { addSnooze, connectedAccounts, dropStarred, expireStarred, removeSnooze, writeBodies } from "../shared/store.ts";
 import type { Bodies } from "../shared/store.ts";
 import { everyone } from "../shared/recipients.ts";
 import { snoozeTime } from "../shared/time.ts";
@@ -60,6 +60,12 @@ const HIDES = new Set<Kind>(["read", "archived", "snoozed"]);
 
 const without = <T,>(record: Record<string, T>, ids: string[]): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([id]) => !ids.includes(id)));
+
+/** After a star changed in Gmail, the kept Starred list is out of date. */
+const starsChanged = (kind: ChangeKind): void => {
+  if (kind !== "starred" && kind !== "unstarred") return;
+  expireStarred().catch((error: unknown) => console.warn("Letterglance could not refresh starred mail", error));
+};
 
 let toastKey = 0;
 
@@ -181,7 +187,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
       const results = await Promise.allSettled(messages.map(change));
       const failed = targets.filter((_, i) => results[i].status === "rejected");
       const done = targets.filter((target) => !failed.includes(target));
-      if (done.length) requestCheck();
+      if (done.length) {
+        requestCheck();
+        starsChanged(kind);
+      }
       const failure = results.find((r) => r.status === "rejected");
       if (!failure) return;
       // Undone meanwhile: nothing is missing.
@@ -257,6 +266,7 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
         takePending(pending.draftId).then((taken) => {
           settle();
           if (taken) {
+            forgetPending(taken).catch((error: unknown) => console.warn("Letterglance could not forget an undone reply", error));
             onCancelled();
             return;
           }
@@ -326,7 +336,10 @@ export function useMailActions(inboxes: Inboxes, others: Message[], initialBodie
       const results = await Promise.allSettled(targets.map(REVERT[kind]));
       const left = targets.filter((_, i) => results[i].status === "rejected");
       unshow(kind, targets.filter((target) => !left.includes(target)).map(messageKey));
-      if (left.length < targets.length) requestCheck();
+      if (left.length < targets.length) {
+        requestCheck();
+        starsChanged(kind);
+      }
       const failure = results.find((r) => r.status === "rejected");
       if (!failure) return;
       entry.targets = left;
