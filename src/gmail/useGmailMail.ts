@@ -24,7 +24,7 @@ import {
   checkStatus, isSnoozed, removeInbox, subscribeCheckedAt, updateShared, withAccountMoved, withAccountPatch, withoutAccount, writeStarred,
 } from "../shared/store.ts";
 import type { PopupStart } from "./startup.ts";
-import type { SharedState } from "../shared/store.ts";
+import type { ListSnapshot, SharedState } from "../shared/store.ts";
 import type { Account, MailActions, MailSource, MailStatus, Message, ReplyTarget, Sender, SenderMark, Settings, SpamMatch } from "../shared/types.ts";
 
 /** While a refresh runs, the verdict from mail this recent stays; the worker normally checks every 30 seconds. */
@@ -36,7 +36,7 @@ const STARRED_FRESH_MS = 60_000;
 const SEARCH_FRESH_MS = 2 * 60_000;
 const STARRED = "starred";
 
-const saveStarred = (_key: string, snapshot: { messages: Message[]; updated: number }) => {
+const saveStarred = (_key: string, snapshot: ListSnapshot) => {
   writeStarred(snapshot).catch((error: unknown) => console.warn("Letterglance could not keep starred mail", error));
 };
 
@@ -247,8 +247,9 @@ export function useGmailMail(start: PopupStart): MailSource {
     messages,
     starred,
     starredLoading: starredList.loading,
+    starredMore: starredList.more,
     search: searchList.key
-      ? { query: searchList.key, loading: searchList.loading, results: (searchList.messages ?? []).map(decorate).filter((m) => accountIds.has(m.accountId) && !trashed[m.id]) }
+      ? { query: searchList.key, loading: searchList.loading, more: searchList.more, results: (searchList.messages ?? []).map(decorate).filter((m) => accountIds.has(m.accountId) && !trashed[m.id]) }
       : null,
     total,
     moreIn: accounts.filter((a) => (inbox.inboxes[a.id]?.total ?? 0) > (inbox.inboxes[a.id]?.messages.length ?? 0)).map((a) => a.id),

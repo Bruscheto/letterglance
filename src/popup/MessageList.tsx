@@ -243,6 +243,8 @@ interface MessageListProps {
   /** Search matches from all of Gmail that the list above doesn't hold. */
   remote: Message[];
   searching: boolean;
+  /** Said below the list when Gmail has more than it holds. */
+  rest?: ReactNode;
   selected: string[];
   inStarred: boolean;
   removes: (kind: RowAction, message: Message) => boolean;
@@ -268,7 +270,7 @@ interface MessageListProps {
   onAddAccount: () => void;
 }
 
-export function MessageList({ title, messages, spam, glance, remote, searching, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
+export function MessageList({ title, messages, spam, glance, remote, searching, rest, selected, inStarred, removes, onToggleSelect, accountById, filter, cursorId, snoozeFor,
   freshIds, now, capabilities, showHint, singleAccount, canLoadMore, loadingMore, onLoadMore, onOpen, onAct, onSnoozeMenu, onCursor, onSeen,
   onDismissHint, onAddAccount }: MessageListProps) {
   const i18n = useI18n();
@@ -351,6 +353,7 @@ export function MessageList({ title, messages, spam, glance, remote, searching, 
         </section>
       )}
       {searching && <p className="list-note list-searching">{t("empty.searching")}</p>}
+      {rest}
       {canLoadMore && listed && <LoadOlder loading={loadingMore} count={messages.length} onLoad={onLoadMore} />}
       <div className="list-end">
         {singleAccount && (

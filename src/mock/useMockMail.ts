@@ -21,6 +21,7 @@ const PICKER_MS = 1200;
 const toMessage = ({ done, ...m }: MockMessage): Message => ({
   ...m,
   unread: done === null,
+  attachment: Boolean(m.attachment),
   attachments: m.attachment ? [{ name: m.attachment }] : undefined,
 });
 
@@ -180,9 +181,11 @@ export function useMockMail(scenario: ScenarioId, count: number, settings: Parti
     // Every sample message ever starred, so one unstarred in Starred still opens with its current state.
     starred: listed.filter((m) => m.starred !== undefined).map(toMessage),
     starredLoading: false,
+    starredMore: [],
     search: search && {
       query: search.query,
       loading: search.loading,
+      more: [],
       results: listed.filter((m) => search.ids.includes(m.id)).map(toMessage).sort((a, b) => b.receivedAt - a.receivedAt),
     } satisfies SearchState,
     total: messages.length,

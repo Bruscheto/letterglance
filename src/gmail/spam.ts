@@ -3,7 +3,7 @@
  * senders and subjects never reach the disk. Their text is never kept or shown: the user looks at it in Gmail.
  */
 import { hasWrittenTo } from "./glance.ts";
-import { gmail, isAutomated, listIds, modify, parseAddresses, parseFrom, decodeEntities } from "./client.ts";
+import { NO_SUBJECT, gmail, isAutomated, listIds, modify, parseAddresses, parseFrom, decodeEntities } from "./client.ts";
 import { isPersonalSpam, matchSpam } from "../shared/spam.ts";
 import type { SpamCandidate, SpamContext } from "../shared/spam.ts";
 import { senderKey } from "../shared/glance.ts";
@@ -88,7 +88,7 @@ async function loadCandidate(id: string, account: string): Promise<SpamCandidate
     receivedAt: Number(item.internalDate),
     from,
     to: parseAddresses(all("to").join(", ")),
-    subject: all("subject")[0] || "(No subject)",
+    subject: all("subject")[0] || NO_SUBJECT,
     snippet: decodeEntities(item.snippet || ""),
     automated: isAutomated(from.email),
     bulk: Boolean(all("list-id").length || all("list-unsubscribe").length || /\b(bulk|list|junk)\b/i.test(all("precedence").join(" "))),

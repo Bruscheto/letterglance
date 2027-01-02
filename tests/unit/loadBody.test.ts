@@ -58,3 +58,12 @@ test("text that can't be loaded is a failure, so the popup says it shows only a 
   gmailWith(long, {});
   await assert.rejects(loadBody("m", "me@example.invalid"));
 });
+
+test("pictures the text places are not listed as attachments; the same kind of file sent along is", async () => {
+  const picture = (name: string, id: string) => ({ mimeType: "image/png", filename: name, headers: [{ name: "Content-ID", value: `<${id}>` }], body: { attachmentId: name, size: 9 } });
+  gmailWith({ mimeType: "multipart/related", parts: [
+    { mimeType: "text/html", body: { data: base64('<p>See the plan</p><img src="cid:plan%40x" alt="Plan"><img src="cid:logo@x" width="12">') } },
+    picture("plan.png", "plan@x"), picture("logo.png", "logo@x"), picture("holiday.png", "holiday@x"),
+  ] }, {});
+  assert.deepEqual((await loadBody("m", "me@example.invalid")).attachments.map((a) => a.name), ["holiday.png"]);
+});

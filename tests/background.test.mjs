@@ -104,6 +104,10 @@ globalThis.fetch = async (url, options = {}) => {
   const params = new URL(url).searchParams;
   if (path === "messages" && params.get("q")) {
     const q = params.get("q");
+    if (q === "has:attachment") {
+      if (env.failLookups) return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
+      return ok({ messages: inbox.filter((m) => m.file).map((m) => ({ id: m.id, threadId: m.threadId })) });
+    }
     env.lookups.push(q);
     env.onLookup?.();
     if (env.failLookups) return { ok: false, status: 503, json: async () => ({}), text: async () => "" };

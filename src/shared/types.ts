@@ -88,7 +88,8 @@ export interface Message {
   /** Inbox mail is unread; Starred and search results can hold read mail, marked `false`. */
   unread?: boolean;
   starred?: boolean;
-  attachment?: string;
+  /** Files are attached. */
+  attachment?: boolean;
   attachments?: Attachment[];
   automated?: boolean;
   body?: Paragraph[];
@@ -179,6 +180,8 @@ export interface SearchState {
   loading: boolean;
   /** Matches from all of Gmail, read or not, newest first. */
   results: Message[];
+  /** Accounts with older matches than `results` holds. */
+  more: string[];
 }
 
 export type SizeId = "small" | "medium" | "large" | "xlarge";
@@ -342,6 +345,8 @@ export interface MailSource {
   /** Starred mail once loaded; unstarred mail stays listed with `starred: false` until the next load. */
   starred: Message[] | null;
   starredLoading: boolean;
+  /** Accounts with older starred mail than `starred` holds. */
+  starredMore: string[];
   search: SearchState | null;
   total: number;
   /** Accounts with more unread than the list holds. */

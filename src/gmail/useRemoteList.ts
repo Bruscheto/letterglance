@@ -11,6 +11,8 @@ export interface RemoteList {
   /** What was asked for (a search query, or "starred"); null when nothing is loaded. */
   key: string | null;
   messages: LoadedMessage[] | null;
+  /** Accounts with older mail than `messages` holds. */
+  more: string[];
   loading: boolean;
   /** `force` reloads even when the last answer for this key is still fresh. */
   load: (key: string | null, query?: ListQuery, force?: boolean) => void;
@@ -32,9 +34,10 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
   const { initial } = options;
   const [key, setKey] = useState<string | null>(initial?.key ?? null);
   const [messages, setMessages] = useState<LoadedMessage[] | null>((initial?.snapshot.messages as LoadedMessage[] | undefined) ?? null);
+  const [more, setMore] = useState<string[]>(initial?.snapshot.more ?? []);
   const [loading, setLoading] = useState(false);
-  const answers = useRef(new Map<string, { messages: LoadedMessage[]; updated: number }>(
-    initial ? [[initial.key, { messages: initial.snapshot.messages as LoadedMessage[], updated: initial.snapshot.updated }]] : [],
+  const answers = useRef(new Map<string, { messages: LoadedMessage[]; more?: string[]; updated: number }>(
+    initial ? [[initial.key, { messages: initial.snapshot.messages as LoadedMessage[], more: initial.snapshot.more, updated: initial.snapshot.updated }]] : [],
   ));
   const running = useRef<AbortController | null>(null);
   const live = useRef({ accounts, inbox, onError, options });
@@ -48,6 +51,7 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
       previousScope.current = scope;
       answers.current.clear();
       setMessages(null);
+      setMore([]);
       setLoading(false);
     }
     return () => running.current?.abort();
@@ -63,6 +67,7 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
       answers.current.set(next, cached);
     }
     setMessages(cached?.messages ?? null);
+    setMore(cached?.more ?? []);
     if (!scope || next === null || !query || (cached && !force && Date.now() - cached.updated < live.current.options.freshMs)) {
       setLoading(false);
       return;
@@ -82,8 +87,9 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
       running.current = null;
       const failure = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (failure && navigator.onLine && !(failure.reason instanceof ReconnectError)) live.current.onError(failure.reason);
-      const loaded = results.flatMap((r) => (r.status === "fulfilled" ? r.value : [])).sort((a, b) => b.receivedAt - a.receivedAt);
-      const snapshot = { messages: loaded, updated: Date.now() };
+      const loaded = results.flatMap((r) => (r.status === "fulfilled" ? r.value.messages : [])).sort((a, b) => b.receivedAt - a.receivedAt);
+      const older = list.filter((_, i) => { const r = results[i]; return r.status === "fulfilled" && r.value.more; }).map((a) => a.id);
+      const snapshot = { messages: loaded, more: older, updated: Date.now() };
       // A load where every account failed keeps the last answer on screen instead of an empty list.
       if (failure && !loaded.length && cached) {
         setLoading(false);
@@ -93,10 +99,11 @@ export function useRemoteList(accounts: Account[], inbox: Message[], onError: (e
       const oldest = answers.current.keys().next().value;
       if (answers.current.size > MAX_ANSWERS && oldest !== undefined) answers.current.delete(oldest);
       setMessages(loaded);
+      setMore(older);
       setLoading(false);
       live.current.options.onLoaded?.(next, snapshot);
     });
   }, [scope]);
 
-  return { key, messages, loading, load };
+  return { key, messages, more, loading, load };
 }

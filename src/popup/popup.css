@@ -373,6 +373,7 @@
 .list-end-btn:hover:not(:disabled) { color: var(--ink); }
 .list-note { padding: 0 6px; color: var(--ink-3); font-size: var(--text-xs); text-wrap: balance; }
 .list-searching { padding: 12px 16px 0; text-align: center; }
+.list-rest { padding: 12px 16px 0; }
 .list-end .add-row { margin-top: 10px; }
 .add-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; background: transparent; color: var(--ink-2); text-align: left; }
 .add-row:hover { background: var(--hover); }

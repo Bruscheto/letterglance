@@ -12,7 +12,7 @@ globalThis.chrome = {
   // Every account is signed in.
   storage: { session: { get: async (key: string) => ({ [key]: { token: "t", expires: Date.now() + 3_600_000 } }) } },
 } as unknown as typeof chrome;
-const { STARRED_QUERY, knownKey, loadList, loadMessage, parseUnsubscribe, sendUnsubscribe, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
+const { STARRED_QUERY, knownKey, loadList, loadMessage, parseUnsubscribe, sendUnsubscribe, NO_SUBJECT, parseFrom, replyMime, replyTextFromMime } = await import("../../src/gmail/client.ts");
 const { isMarketing, oneClickFrom } = await import("../../src/shared/unsubscribe.ts");
 const { withSignature } = await import("../../src/shared/signature.ts");
 const { parsePending } = await import("../../src/shared/outbox.ts");
@@ -143,6 +143,10 @@ test("a list load fetches only unknown messages and reads unread state from the 
   globalThis.fetch = (async (url: string) => {
     const path = new URL(url).pathname.split("/users/me/")[1];
     const search = new URL(url).searchParams;
+    if (search.get("q") === "has:attachment") {
+      requests.push("attached");
+      return { ok: true, text: async () => JSON.stringify({ messages: [{ id: "b", threadId: "b" }] }) };
+    }
     requests.push(path + (search.getAll("labelIds").includes("UNREAD") ? "?unread" : ""));
     if (path === "messages") {
       const ids = search.getAll("labelIds").includes("UNREAD") ? ["b"] : ["a", "b"];
@@ -152,8 +156,12 @@ test("a list load fetches only unknown messages and reads unread state from the 
   }) as typeof fetch;
 
   const cachedA: Message = { id: "a", accountId: "me@gmail.com", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: false };
-  const list = await loadList(STARRED_QUERY, "me@gmail.com", new Map([[knownKey("me@gmail.com", "a"), cachedA]]));
-  assert.deepEqual(requests.sort(), ["messages", "messages/b", "messages?unread"]);
+  const { messages: list, more } = await loadList(STARRED_QUERY, "me@gmail.com", new Map([[knownKey("me@gmail.com", "a"), cachedA]]));
+  assert.deepEqual(requests.sort(), ["attached", "messages", "messages/b", "messages?unread"]);
+  assert.equal(list.find((m) => m.id === "b")?.attachment, true);
+  assert.equal(more, false);
+  const newest = await loadList(STARRED_QUERY, "me@gmail.com", new Map([["a", cachedA], ["b", cachedA]].map(([id, m]) => [knownKey("me@gmail.com", id as string), m as Message])), 1);
+  assert.deepEqual([newest.messages.length, newest.more], [1, true], "older ones are left out, and it says so");
   assert.equal(list.find((m) => m.id === "a")?.unread, false);
   assert.equal(list.find((m) => m.id === "b")?.unread, true);
   assert.ok(list.every((m) => m.starred), "everything in Starred is starred, whatever the known copy says");
@@ -170,6 +178,20 @@ test("a list load fetches only unknown messages and reads unread state from the 
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(fetched, 0);
+});
+
+test("a sender's name reads whole, whatever it is quoted with", () => {
+  const dana = (name: string) => ({ name, email: "dana@example.com" });
+  assert.deepEqual(parseFrom('"Dana \\"DJ\\" Lee" <dana@example.com>'), dana('Dana "DJ" Lee'));
+  assert.deepEqual(parseFrom('"Dana <Sales>" <dana@example.com>'), dana("Dana <Sales>"));
+  assert.deepEqual(parseFrom("Dana (Sales) <dana@example.com>"), dana("Dana (Sales)"));
+  assert.deepEqual(parseFrom("Lee, Dana <dana@example.com>"), dana("Lee, Dana"));
+  assert.deepEqual(parseFrom("dana@example.com"), dana("dana@example.com"));
+});
+
+test("a reply to mail without a subject doesn't invent one", () => {
+  const original: Message = { id: "m1", accountId: "me@gmail.com", from: { name: "Dana", email: "dana@example.com" }, subject: NO_SUBJECT, snippet: "", receivedAt: 0 };
+  assert.match(replyMime(original, "Hi", "me@example.com"), /^Subject: Re:\s*$/m);
 });
 
 test("an undone reply's text reads back from its draft without the signature", () => {
