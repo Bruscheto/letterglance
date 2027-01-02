@@ -1,5 +1,6 @@
 import { ArrowUp, Keyboard, WarningCircle, WifiSlash, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Swatch } from "./ui.tsx";
+import { useQuickChange } from "./hooks.ts";
 import { compactCount, gmailUrl } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
 import type { AccountView, ActionFailure, ListMode, Toast, UnsentNotice } from "../shared/types.ts";
@@ -154,6 +155,7 @@ interface StatusBarProps {
 /** The footer doubles as the status line: last check, confirmations and Undo all appear here. */
 export function StatusBar({ newCount, onLatest, toast, notice, feedbackOnly, status, gmailHref, onUndo, onShortcuts }: StatusBarProps) {
   const { t } = useI18n();
+  const quick = useQuickChange(toast?.key);
   if (feedbackOnly && !toast && !notice) return null;
   return (
     <footer className="status" role="status" aria-live="polite">
@@ -162,7 +164,7 @@ export function StatusBar({ newCount, onLatest, toast, notice, feedbackOnly, sta
           <ArrowUp size={13} weight="bold" />{t("status.newMessages", { count: newCount })}
         </button>
       ) : toast ? (
-        <p className="status-text is-toast" key={toast.key}>
+        <p className={"status-text is-toast" + (quick ? " is-quick" : "")} key={toast.key}>
           <span title={toast.label}>{toast.label}</span>
           {!toast.info && (
             <button type="button" className="text-btn" onClick={onUndo}>{t("action.undo")} <Kbd>U</Kbd></button>

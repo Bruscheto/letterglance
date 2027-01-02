@@ -48,6 +48,22 @@ export function useShortcuts(bindings: Bindings, enabled = true): void {
   }, [enabled]);
 }
 
+/** Changes closer together than this are one run, as when R or J is pressed again and again. */
+const QUICK_MS = 500;
+
+/**
+ * True when `value` changed again soon after its last change. Entrance animations are skipped then: restarted on
+ * every key press, a fade reads as flicker.
+ */
+export function useQuickChange(value: unknown): boolean {
+  const [last, setLast] = useState(() => ({ value, at: performance.now(), quick: false }));
+  if (Object.is(value, last.value)) return last.quick;
+  const at = performance.now();
+  const quick = at - last.at < QUICK_MS;
+  setLast({ value, at, quick });
+  return quick;
+}
+
 /** The current time, refreshed on an interval so "Checked 2 min ago" stays true. */
 export function useNow(interval = 30_000): number {
   const [now, setNow] = useState(Date.now);

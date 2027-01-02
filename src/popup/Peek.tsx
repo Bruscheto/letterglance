@@ -4,7 +4,7 @@ import { MailText } from "./MailText.tsx";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
-import { useShortcuts } from "./hooks.ts";
+import { useQuickChange, useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
 import { paragraphText } from "../shared/paragraphs.ts";
 import { gmailUrl } from "../shared/model.ts";
@@ -113,6 +113,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   const { t } = i18n;
   const [sender, setSender]=useState<string|null>(null);
   const [leaving, setLeaving] = useState(false);
+  const quick = useQuickChange(message.id);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
   const [picturesFor, setPicturesFor] = useState<string | null>(null);
@@ -164,7 +165,7 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
         </a>
       </div>
 
-      <article key={message.id} className="peek-body">
+      <article key={message.id} className={quick ? "peek-body is-quick" : "peek-body"}>
         <h2 className="peek-subject">{message.subject}</h2>
         <div className="peek-sender">
           <div className="author-row">
