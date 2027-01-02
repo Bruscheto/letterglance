@@ -105,6 +105,15 @@ test("closes when the user leaves, but keeps an unsent reply and Settings", asyn
   await press();
   await page.waitForTimeout(300);
   assert.equal(await reply.inputValue(), "Yes, noon works");
+  // Back to the message, back to the inbox, and no further.
+  await reply.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator(".view-peek").waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  await page.getByText("Read in full").click();
+  await page.keyboard.press("Shift+R");
+  assert.equal(await reply.inputValue(), "Yes, noon works");
   await reply.fill("");
   const closed = page.waitForEvent("close");
   await leave(page);

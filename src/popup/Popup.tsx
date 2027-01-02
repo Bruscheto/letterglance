@@ -54,8 +54,9 @@ export function Popup({ mail, assistStart, onFold, onExternal }: PopupProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const nav = useInboxNavigation(mail, { now, judgement: assist.judgement });
-  useInboxShortcuts(mail, nav, onExternal, closeQuickWindow);
-  useQuickWindow({ writing: Object.values(nav.drafts).some((text) => text.trim()), inSettings: nav.view.name === "settings" });
+  const writing = Object.values(nav.drafts).some((text) => Boolean(text.trim()));
+  useInboxShortcuts(mail, nav, onExternal, writing ? undefined : closeQuickWindow);
+  useQuickWindow({ writing, inSettings: nav.view.name === "settings" });
   useToastTimeout(toast, actions.dismissToast, UNDO_MS, NOTICE_MS);
 
   if (SIGNED_OUT.has(status)) {
