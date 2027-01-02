@@ -1,0 +1,13 @@
+p [Your Orders](https://store.example/orders) [Buy Again](https://store.example/again)
+heading1 Robin, your package was delivered!
+p Left near the front door.
+p [Track package](https://store.example/track)
+p Something wrong? You can [return it](https://store.example/return).
+text [Folding desk lamp, warm white](https://store.example/p/1)
+textsmall Quantity: 1
+$24.50
+text [Recycled printer paper, 500 sheets](https://store.example/p/2)
+textsmall Quantity: 2
+$11.80
+textsmall © 2027 Pine Store, Inc. or its affiliates. 12 Harbor Road, Exampleville
+textsmall [Notification settings](https://store.example/settings)

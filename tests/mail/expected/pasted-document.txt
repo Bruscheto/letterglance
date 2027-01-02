@@ -1,0 +1,12 @@
+p The office is closed from Wednesday, December 23, through Sunday, January 3.
+p See[ ](https://office.example/guides)[“How-To Guides”](https://office.example/guides) and[ ](https://office.example/faq)[“Common Questions”](https://office.example/faq) for answers.
+p Winter Dates
+First day of classes: Mon. Jan. 4th
+item1• To drop every class, submit a[ term withdrawal](https://office.example/withdraw)
+p 100% refund deadline: Tues. Jan. 5th
+p --
+textsmall Sam Rivera
+textsmall Academic Advisor
+Example College
+textsmall Exampleville, EX 00000
+Tel: (555) 010-0100

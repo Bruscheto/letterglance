@@ -131,10 +131,10 @@ Install Chromium once per Playwright browser version. The browser tests run sepa
 | `npm test` | Biome lint, strict TypeScript and the unit, extension and Sites suites |
 | `npm run lint` | JavaScript and TypeScript, including React Hook dependencies, without reformatting |
 | `npm run lint:hooks` | Hook dependency checks only |
-| `npm run test:unit` | Mail parsing, cache lifetime, overlapping loads, settings, translations and other application logic |
+| `npm run test:unit` | Mail parsing, also of [sample mail](tests/mail/README.md) built like real templates, cache lifetime, overlapping loads, settings, translations and other application logic |
 | `npm run test:extension` | Worker behavior against simulated Chrome and Gmail APIs |
 | `npm run test:sites` | Static assets, routing and Sites build outputs |
-| `npm run test:browser` | Chromium checks for the offline popup with synthetic accounts, notifications from a local Gmail stand-in, the shared sample inbox and the standalone Pages build under a subpath |
+| `npm run test:browser` | Chromium checks for the offline popup with synthetic accounts, every sample message on screen, notifications from a local Gmail stand-in, the shared sample inbox and the standalone Pages build under a subpath |
 
 The [popup test](tests/popup.browser.mjs) reports time from page navigation to the React popup appearing in the DOM, first on a fresh open and then as the median of five reopens. It uses ten cached messages. It excludes live Gmail latency and does not measure a full browser restart. Timings are diagnostic and have no pass threshold.
 

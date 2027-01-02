@@ -1,0 +1,19 @@
+textsmall [View this email in your browser](https://walks.example/web)
+heading1 Cold weekend walks
+p Hello Robin,
+p It snowed again, so here are three short walks that stay open all winter. Each of them starts near a train station, and none of them takes more than two hours.
+heading2 How to prepare
+item11. Check the [weather](https://walks.example/weather).
+item12. Pack something warm.
+heading2 Harbor loop
+p Flat and paved, with a café halfway round where you can sit inside and watch the boats come in.
+heading2 Mill path
+p Follows the old canal past two locks. The last part is gravel, so bring boots if it has rained.
+> text “The best hour of my week.”
+— Ann, a reader
+p [See the map](https://walks.example/map)
+textsmall Copyright © 2027 Example Walks, All rights reserved.
+textsmall Our mailing address is:
+9 Mill Lane, Exampleville
+textsmall Want to change how you receive these emails?
+You can [update your preferences](https://walks.example/prefs) or [unsubscribe from this list](https://walks.example/u).

@@ -863,7 +863,7 @@ test("after a restart, a reply Chrome closed on is told about once, and its mark
   await addPending(waiting("d6", 5_000));
   const marks = () => Object.entries(env.local).filter(([key]) => key.startsWith("lg:unsent:"));
   assert.deepEqual(marks().map(([, value]) => value), [{ accountId: "work@co.com" }]);
-  assert.ok(!JSON.stringify(marks()).match(/d6|t9|Priya/), "no draft, conversation or person on disk");
+  assert.match(marks()[0][0], /^lg:unsent:[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/, "a random name: no draft, conversation or person on disk");
   await tellUnsent();
   assert.deepEqual([await listUnsent(), env.notifications], [[], []], "still waiting, nothing to tell");
 

@@ -1,0 +1,13 @@
+heading1 New matches for your saved search
+p Cedar Bank
+[Technology – 2027 Summer Analyst](https://jobs.example/j/1)
+$40–45/hr • Internship • Exampleville (Onsite)
+p Brook Energy
+[Software Development Intern](https://jobs.example/j/2)
+$30/hr • Internship • Remote
+p Lantern Labs
+[Data Engineer, Platform](https://jobs.example/j/3)
+Full-time • Exampleville (Hybrid)
+p [See all jobs](https://jobs.example/all)
+textsmall You are receiving this email because you saved a search.
+[Unsubscribe](https://jobs.example/u) | [Privacy](https://jobs.example/p)

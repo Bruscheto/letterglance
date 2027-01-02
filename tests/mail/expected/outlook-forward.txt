@@ -1,0 +1,15 @@
+p Hi all,
+p Two things before Friday:
+item1• Confirm the room
+item2• Seats for 24 people
+item1• Send the agenda to [Lee](mailto:lee@office.example)
+table Item	Cost
+Lunch	$310
+Projector hire	$45
+p Thanks,
+Morgan
+p From: Lee Park <lee@office.example>
+Sent: Monday, January 4, 2027 9:12 AM
+To: Morgan Diaz
+Subject: Planning day
+p Can you take care of the room?

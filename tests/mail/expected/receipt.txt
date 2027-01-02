@@ -1,0 +1,10 @@
+heading2 Receipt from Fern Studio
+p Receipt #1042-7781
+textsmall Amount paid
+p $36.72
+textsmall Date paid
+p Jan 2, 2027, 9:30 AM
+table Studio plan × 2	$40.00 $34.00
+Tax (8%)	$2.72
+Amount charged	$36.72
+p If you have any questions, contact us at [help@fern.example](mailto:help@fern.example) or call +1 555-010-0101.
