@@ -156,6 +156,8 @@ export interface Settings {
   /** Look through new spam for mail that may be for the user. */
   checkSpam: boolean;
   seenHint: boolean;
+  /** The introduction of the any-app shortcut was closed. */
+  seenAnyApp: boolean;
   /** No notifications from quietFrom to quietTo (hours, 0–23, local time); the badge still updates. */
   quietHours: boolean;
   quietFrom: number;

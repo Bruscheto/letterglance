@@ -8,6 +8,8 @@ import { Banners, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
 import { MessageList } from "./MessageList.tsx";
 import { SpamSection } from "./SpamSection.tsx";
+import { AnyAppHint } from "./AnyAppShortcut.tsx";
+import { hasAnyAppShortcut } from "../extension/anyAppShortcut.ts";
 import { useCodes } from "./useCodes.ts";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
@@ -90,6 +92,8 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
     return line ? [[m.id, line]] : [];
   }));
 
+  // One tip at a time.
+  const introduceShortcut = hasAnyAppShortcut && !settings.seenAnyApp;
   const codes = useCodes(glance?.needs ?? [], now, actions.loadBody);
 
   // Needs-you mail on screen counts as seen, so the badge stops counting it.
@@ -167,6 +171,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
       <div className="scroll" ref={scrollRef} onScroll={e=>{setScrolled(e.currentTarget.scrollTop>0);if(!searching)savedTop.current=e.currentTarget.scrollTop;}}>
         <Banners offline={mail.offline} lastChecked={mail.lastChecked} error={mail.error} reconnect={signedOut}
           refreshing={mail.refreshing} onRetry={actions.retry} onReconnect={actions.reconnect} />
+        {!loading && glance && introduceShortcut && <AnyAppHint onDismiss={() => actions.updateSettings({ seenAnyApp: true })} />}
         {loading ? (
           <Skeleton />
         ) : searching && !term && listed.length ? (
@@ -198,7 +203,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}
-            showHint={!settings.seenHint} singleAccount={accounts.length === 1} canLoadMore={moreIn.length > 0}
+            showHint={!settings.seenHint && !introduceShortcut} singleAccount={accounts.length === 1} canLoadMore={moreIn.length > 0}
             loadingMore={mail.loadingMore} onLoadMore={() => actions.loadMore(moreIn)}
             onOpen={nav.openPeek} onAct={nav.actOnRow} onSnoozeMenu={nav.setSnoozeFor} onCursor={nav.setCursor} onSeen={actions.markSeen}
             onDismissHint={() => actions.updateSettings({ seenHint: true })} onAddAccount={actions.addAccount} />

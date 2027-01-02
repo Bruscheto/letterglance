@@ -119,3 +119,23 @@ test("closes when the user leaves, but keeps an unsent reply and Settings", asyn
   await leave(page);
   await closed;
 });
+
+test("the inbox introduces the shortcut once, with the steps to change it", async (t) => {
+  const { context, worker, open } = await start(t);
+  const page = await open();
+  const hint = page.locator(".hint", { hasText: "in any app" });
+  await hint.getByText("Ctrl+Shift+0").waitFor();
+  await hint.getByRole("button", { name: "Set up" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText("find “Open Letterglance from any app”").waitFor();
+  const opened = context.waitForEvent("page");
+  await sheet.getByRole("button", { name: "Open shortcut page" }).click();
+  assert.match((await opened).url(), /^chrome:\/\/extensions/);
+  await page.keyboard.press("Escape");
+  await hint.waitFor({ state: "detached" });
+  assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("lg:settings"))["lg:settings"].seenAnyApp), true);
+  await page.close();
+  const again = await open();
+  await again.waitForTimeout(300);
+  assert.equal(await again.locator(".hint", { hasText: "in any app" }).count(), 0);
+});

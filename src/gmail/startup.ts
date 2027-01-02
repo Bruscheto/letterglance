@@ -1,3 +1,4 @@
+import { readAnyAppShortcut } from "../extension/anyAppShortcut.ts";
 import { webClientId } from "./auth.ts";
 import { NO_ASSIST, readAssistStart } from "../ai/session.ts";
 import type { AssistStart } from "../ai/session.ts";
@@ -33,6 +34,7 @@ export async function readPopupStart(): Promise<PopupStart> {
       console.warn("Letterglance could not read Assist settings", error);
       return NO_ASSIST;
     }),
+    readAnyAppShortcut(),
   ]);
   const [spam, entries] = await Promise.all([readSpamMatches(shared.accounts.map((a) => a.id)), Promise.all(shared.accounts.map(async (a) => {
     const [inbox, cache] = await Promise.all([cachedInbox(a.id), readGlanceCache(a.id)]);

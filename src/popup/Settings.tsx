@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, Check, CircleHalf, Globe, Keyboard, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
+import { useRef, useState } from "react";
+import { ArrowLeft, Bell, BookOpen, CaretDown, CaretRight, Check, CircleHalf, Globe, Hash, ShieldCheck, SpeakerHigh } from "@phosphor-icons/react";
 import { SelectField, FieldLabel, IconButton, Menu, onMenuTriggerPointerDown, Segmented, SwitchRow } from "./ui.tsx";
 import { InfoTip } from "./InfoTip.tsx";
 import { AccountSettings } from "./AccountSettings.tsx";
 import { AdvancedSettings } from "./AdvancedSettings.tsx";
+import { AnyAppSetting } from "./AnyAppShortcut.tsx";
 import { AssistSettings } from "./AssistSettings.tsx";
 import { AboutSheet } from "./DataSheets.tsx";
 import type { Assist } from "../ai/useAssist.ts";
-import { QUICK_COMMAND } from "../extension/messages.ts";
 import { playMailSound } from "../shared/mailSound.ts";
 import { INTERFACE_LANGUAGES, SIZES } from "../shared/model.ts";
 import { hourLabel, relativeTime } from "../shared/time.ts";
@@ -66,38 +66,6 @@ function BackgroundCheck({ check, now, onTest }: { check: BackgroundCheckState; 
 /** The extension's version; the web prototype has no manifest. */
 function appVersion(): string | null {
   return typeof chrome !== "undefined" && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : null;
-}
-
-/**
- * The shortcut that works in other apps. Only Chrome's own page can change it, and it is unset when another
- * extension already had the keys. The web prototype has no such shortcut.
- */
-function OpenAnywhere() {
-  const { t } = useI18n();
-  const [keys, setKeys] = useState<string | null>(null);
-  useEffect(() => {
-    if (typeof chrome === "undefined" || !chrome.commands) return;
-    chrome.commands.getAll().then((all) => setKeys(all.find((c) => c.name === QUICK_COMMAND)?.shortcut ?? ""),
-      (error: unknown) => console.warn("Letterglance could not read its shortcuts", error));
-  }, []);
-  if (keys === null) return null;
-  return (
-    <section className="settings-group">
-      <h3 className="settings-title"><Keyboard aria-hidden="true" />{t("settings.shortcut")}</h3>
-      <div className="card">
-        <div className="setting background-check">
-          <span>
-            <span className="setting-name">
-              <span className="setting-label">{t("settings.openAnywhere")}</span>
-              <InfoTip label={t("settings.openAnywhere")} text={t("settings.openAnywhereDetail")} />
-            </span>
-            <span className="setting-detail">{keys || t("settings.shortcutUnset")}</span>
-          </span>
-          <button type="button" className="text-btn" onClick={() => chrome.tabs.create({ url: "chrome://extensions/shortcuts" })}>{t("settings.changeShortcut")}</button>
-        </div>
-      </div>
-    </section>
-  );
 }
 
 /** Matches the .credits-more transition, so the scroll follows the line as it opens. */
@@ -298,7 +266,7 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
           </div>
         </section>
 
-        <OpenAnywhere />
+        <AnyAppSetting />
 
         <LanguageSettings value={settings.interfaceLanguage} onChange={(interfaceLanguage) => onChange({ interfaceLanguage })} />
 

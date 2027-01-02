@@ -29,7 +29,7 @@ Select **Choose a Google account** to connect Gmail. Use **+** to add another ac
 | Change popup size | + / − |
 | Show keyboard shortcuts | ? |
 
-The small window closes when you press the shortcut again, press Esc in the inbox or switch to something else. It stays open while a reply has text in it or Settings is open. Change the shortcut under **Settings → General**.
+The small window closes when you press the shortcut again, press Esc in the inbox or switch to something else. It stays open while a reply has text in it or Settings is open. A note above the inbox introduces the shortcut once. To change it, follow the steps under **Settings → General → Open from any app**.
 
 The interface follows the browser language by default. English and Simplified Chinese are available. The summary language in Assist is independent of the interface language.
 

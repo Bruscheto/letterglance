@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   markOnOpen: false,
   checkSpam: true,
   seenHint: false,
+  seenAnyApp: false,
   quietHours: false,
   quietFrom: 22,
   quietTo: 7,
