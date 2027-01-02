@@ -209,11 +209,11 @@ test("replying to everyone can be tried in the demo, and nothing leaves it", asy
 test("deleting and undoing can be tried in the demo, in the list and in the message view", async t => {
   const { page, errors } = await openDemo(t, "demo", "https://sample.invalid/letterglance/");
   const shot = async name => process.env.FLIGHT_SHOTS && page.locator(".lg").first().screenshot({ path: `${process.env.FLIGHT_SHOTS}/demo-${name}.png` });
-  const lang = await page.locator("html").getAttribute("lang");
-  const remove = { name: lang === "zh-Hans" ? "删除" : "Delete", exact: true };
-  const undo = page.locator(".status").getByRole("button", { name: lang === "zh-Hans" ? "撤消" : "Undo" });
   const rows = page.locator(".priority");
   await rows.nth(2).waitFor();
+  // The demo starts in Chinese. <html lang> says so only a moment later, so it can't tell which labels to look for.
+  const remove = { name: "删除", exact: true };
+  const undo = page.locator(".status").getByRole("button", { name: "撤消" });
   const subject = await rows.nth(1).locator(".subject").innerText();
   const row = rows.filter({ hasText: subject });
   await row.hover();
