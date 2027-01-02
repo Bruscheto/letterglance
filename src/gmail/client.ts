@@ -1,7 +1,8 @@
 /** Gmail REST calls shared by the popup and the background worker (so nothing here may need the DOM at load). */
 import { knownKey } from "../shared/messageKey.ts";
-import { htmlToBody, textToBody } from "./body.ts";
+import { BODY_LIMIT, htmlToBody, textToBody } from "./body.ts";
 import type { BodyText } from "./body.ts";
+import { PICTURE_TYPE, contentId } from "./pictures.ts";
 import { safeHref } from "./links.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
@@ -10,7 +11,7 @@ import { parseAddressList, replyTarget } from "../shared/recipients.ts";
 import { withSignature } from "../shared/signature.ts";
 import { senderTrust } from "../shared/spam.ts";
 import { oneClickFrom } from "../shared/unsubscribe.ts";
-import type { Attachment, Message, MessageBody, OneClick, ReplyTarget, Sender } from "../shared/types.ts";
+import type { Attachment, Message, MessageBody, OneClick, PictureAttachment, ReplyTarget, Sender } from "../shared/types.ts";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -134,7 +135,7 @@ export function parseFrom(value = ""): Message["from"] {
 interface Label { messagesUnread?: number; messagesTotal?: number }
 interface MessageRef { id: string; threadId: string }
 interface Header { name: string; value: string }
-interface MessagePart { mimeType?: string; filename?: string; body?: { data?: string; size?: number }; parts?: MessagePart[]; headers?: Header[] }
+interface MessagePart { mimeType?: string; filename?: string; body?: { data?: string; size?: number; attachmentId?: string }; parts?: MessagePart[]; headers?: Header[] }
 interface RawMessage { threadId: string; internalDate: string; snippet?: string; labelIds?: string[]; payload?: MessagePart }
 
 export interface Counts { unread: number; total: number }
@@ -313,20 +314,41 @@ function textParts(part: MessagePart | undefined): MessagePart[] {
   return children.find((parts) => parts.some((child) => child.mimeType === "text/html")) ?? children.find((parts) => parts.length) ?? [];
 }
 
-const partBody = ({ mimeType, body }: MessagePart): BodyText => {
+/** Pictures that the HTML can place by Content-ID. */
+function attachedPictures(part: MessagePart | undefined): [string, PictureAttachment][] {
+  if (!part) return [];
+  const id = part.headers?.find((h) => h.name.toLowerCase() === "content-id")?.value;
+  const { mimeType: type = "", body } = part;
+  const own: [string, PictureAttachment][] = id && body?.attachmentId && PICTURE_TYPE.test(type) ? [[contentId(id), { id: body.attachmentId, type }]] : [];
+  return [...own, ...(part.parts ?? []).flatMap(attachedPictures)];
+}
+
+function partBody({ mimeType, body }: MessagePart, attached: Map<string, PictureAttachment>): BodyText & Pick<MessageBody, "pictured"> {
   const text = decodeBase64Url(body?.data ?? "");
-  return mimeType === "text/html" ? htmlToBody(text) : textToBody(text);
-};
+  if (mimeType !== "text/html") return textToBody(text);
+  const read = htmlToBody(text, BODY_LIMIT, { attached });
+  return read.picturesLeftOut ? { ...read, pictured: htmlToBody(text, BODY_LIMIT, { attached, remote: true }).paragraphs } : read;
+}
 
 /** The message as paragraphs and other blocks. */
 export async function loadBody(id: string, account: string): Promise<MessageBody> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=full`, {}, account);
   const attachments = findAttachments(item.payload);
   const plain = findPart(item.payload, "text/plain");
-  const bodies = textParts(item.payload).map(partBody);
+  const attached = new Map(attachedPictures(item.payload));
+  const bodies = textParts(item.payload).map((part) => partBody(part, attached));
   const shown = bodies.some((body) => body.paragraphs.length) ? bodies
-    : [plain ? partBody(plain) : textToBody(decodeEntities(item.snippet || ""))];
-  return { paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments };
+    : [plain ? partBody(plain, attached) : textToBody(decodeEntities(item.snippet || ""))];
+  return {
+    paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments,
+    ...(bodies.some((body) => body.pictured) && { pictured: bodies.flatMap((body) => body.pictured ?? body.paragraphs) }),
+  };
+}
+
+/** A picture attached to the message, as a data URL. */
+export async function loadPicture(id: string, account: string, picture: PictureAttachment): Promise<string> {
+  const { data } = await gmail<{ data: string }>(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(picture.id)}`, {}, account);
+  return `data:${picture.type};base64,${data.replace(/-/g, "+").replace(/_/g, "/")}`;
 }
 
 export function modify(id: string, body: { addLabelIds?: string[]; removeLabelIds?: string[] }, account: string): Promise<unknown> {

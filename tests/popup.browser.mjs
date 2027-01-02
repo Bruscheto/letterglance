@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { knownKey } from "../src/shared/messageKey.ts";
 import { launchExtension } from "./launchExtension.mjs";
+import { serveHttps } from "./serveHttps.mjs";
 
 const accounts = ["home", "work"].map((name, i) => ({
   id: name + "@example.invalid", email: name + "@example.invalid", label: name,
@@ -463,6 +464,55 @@ test("a message keeps its layout at every size, and nothing it points to is load
     assert.ok(table > 0, size + ": a wide table scrolls by itself");
   }
   assert.deepEqual(requests.filter((url) => url.includes("tracker.example")), []);
+});
+
+test("attached pictures show at once, and pictures on the sender's site only when asked for", async (t) => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const loaded = [];
+  // A real server, since Chrome drops the cookies after an intercepted request reports them.
+  const port = await serveHttps(t, "pics.example", (request, response) => {
+    loaded.push({ url: request.url, headers: request.headers });
+    response.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(png, "base64"));
+  });
+  const { context, worker } = await launchExtension(t, { hosts: [`pics.example 127.0.0.1:${port}`], args: ["--ignore-certificate-errors"] });
+  await context.addCookies([{ name: "visitor", value: "1", domain: "pics.example", path: "/", secure: true, sameSite: "None" }]);
+  const data = fixture();
+  data.session["lg:bodies"].bodies = {};
+  await load(worker, data);
+  const page = await context.newPage();
+  const html = `<p>Here is the plan</p><img src="cid:plan%40x" alt="Floor plan" width="600"><img src="http://pics.example/sale.png" alt="Everything half price" width="1200" height="300">
+    <p>See you</p><img src="https://pics.example/open.png" width="1" height="1">`;
+  const payload = { mimeType: "multipart/related", parts: [
+    { mimeType: "text/html", body: { data: Buffer.from(html).toString("base64url") } },
+    { mimeType: "image/png", filename: "plan.png", headers: [{ name: "Content-ID", value: "<plan@x>" }], body: { size: 70, attachmentId: "plan-1" } },
+  ] };
+  await page.route("https://gmail.googleapis.com/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/attachments/plan-1")) return route.fulfill({ json: { data: Buffer.from(png, "base64").toString("base64url") } });
+    return url.searchParams.get("format") === "full" ? route.fulfill({ json: { threadId: "t", internalDate: "0", payload } }) : route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  await popup.getByText("home mail 1", { exact: true }).click();
+  await popup.getByRole("img", { name: "Floor plan" }).waitFor();
+  const sale = popup.getByRole("img", { name: "Everything half price" });
+  assert.equal(await sale.count(), 0);
+  assert.deepEqual(loaded, []);
+
+  await popup.getByRole("button", { name: "Show pictures" }).click();
+  await sale.waitFor();
+  assert.ok(await sale.evaluate((image) => image.decode().then(() => image.naturalWidth > 0)));
+  assert.deepEqual(loaded.map(({ url }) => url), ["/sale.png"], "over HTTPS, without the tracking dot");
+  assert.equal(loaded[0].headers.cookie, undefined);
+  assert.equal(loaded[0].headers.referer, undefined);
+  assert.equal(await popup.locator(".peek-body").evaluate((el) => el.scrollWidth - el.clientWidth), 0, "a wide picture is made to fit");
+
+  await popup.getByRole("button", { name: "Older message" }).click();
+  await popup.getByRole("button", { name: "Show pictures" }).waitFor();
+  assert.equal(loaded.length, 1, "the next message asks again");
+  await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage: "en", showPictures: true, seenHint: true });
+  await sale.waitFor();
+  assert.equal(await popup.getByRole("button", { name: "Show pictures" }).count(), 0);
 });
 
 test("a sign-in code is copied from its row, and the message's text is read only when the preview lacks it", async (t) => {

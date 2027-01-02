@@ -5,14 +5,16 @@
  * HTML parsing needs DOMParser, so htmlToBody only runs in the popup, never in the background worker.
  */
 import { EMPHASIS_SHARE, FORWARDED, FORWARDED_LINE, isLink, isPlain, largest, onlyLink, sameSize, textLength, tidy, toBlocks, toLines, withBreak } from "./drafts.ts";
-import type { Draft, Mark, Run, TextDraft } from "./drafts.ts";
+import type { Draft, Mark, PicturesDraft, Run, TextDraft } from "./drafts.ts";
 import { DEFAULT_SIZE, LEGIBLE, fontSize, isZero, isProse, looksLikeButton, markOf, pictureText, setApart, spaced, styleOf, styleValue } from "./mailStyle.ts";
+import { readPicture } from "./pictures.ts";
+import type { PictureSources } from "./pictures.ts";
 import { plainBlocks } from "./plainText.ts";
 import { paragraphText, segmentText } from "../shared/paragraphs.ts";
 import type { Block, Segment } from "../shared/types.ts";
 
 /** Long enough for nearly all mail people write, forwards included. What is longer says so and links to Gmail. */
-const BODY_LIMIT = 20_000;
+export const BODY_LIMIT = 20_000;
 const BLOCK_TAGS = new Set([
   "P", "DIV", "LI", "UL", "OL", "DL", "DT", "DD", "TABLE", "TBODY", "THEAD", "TFOOT", "TR", "TD", "TH", "CAPTION", "SECTION", "ARTICLE",
   "HEADER", "FOOTER", "MAIN", "ASIDE", "NAV", "CENTER", "PRE", "FORM", "FIGURE", "FIGCAPTION", "ADDRESS", "BLOCKQUOTE", "DETAILS", "SUMMARY",
@@ -55,12 +57,15 @@ export interface BodyText {
   paragraphs: (Segment[] | Block)[];
   /** The message goes on after these paragraphs. */
   truncated: boolean;
+  /** Pictures on the sender's sites were left out. */
+  picturesLeftOut?: boolean;
 }
 
 class Reader {
   drafts: Draft[] = [];
   truncated = false;
   readonly pictures: string[] = [];
+  picturesLeftOut = false;
   private runs: Run[] = [];
   private gap = true;
   private length = 0;
@@ -68,8 +73,10 @@ class Reader {
   private heading: 1 | 2 | undefined;
   private readonly limit: number;
   private readonly textLength: number;
+  private readonly sources: PictureSources;
 
-  constructor(body: Element, limit: number) {
+  constructor(body: Element, limit: number, sources: PictureSources) {
+    this.sources = sources;
     this.limit = limit;
     this.textLength = body.textContent?.length ?? 0;
   }
@@ -151,6 +158,15 @@ class Reader {
     if (tag === "IMG") {
       const alt = element.getAttribute("alt")?.trim();
       const text = pictureText(element, context.mark);
+      const isEmoji = Boolean(text) && !context.mark.href;
+      const picture = isEmoji || context.small ? null : readPicture(element, context.mark.href, this.sources);
+      if (picture === "remote") this.picturesLeftOut = true;
+      else if (picture) {
+        this.flush(context);
+        this.add({ kind: "pictures", items: [picture], quote: context.quote }, 0);
+        this.gap = true;
+        return;
+      }
       // A linked picture above all text is the sender's logo.
       if (text && (this.length || this.runs.length || !context.mark.href)) {
         this.runs.push({ ...context.mark, text, size: context.size < LEGIBLE ? DEFAULT_SIZE : context.size, picture: Boolean(context.mark.href) });
@@ -303,6 +319,13 @@ class Reader {
     }
     this.drafts = outer;
     this.gap = true;
+    // Pictures go above the text beside them, so that it keeps its columns.
+    const isPictures = (column: Draft[]): column is PicturesDraft[] => column.length > 0 && column.every((draft) => draft.kind === "pictures");
+    const pictures = columns.filter(isPictures).flat();
+    if (pictures.length) outer.push({ ...pictures[0], items: pictures.flatMap((draft) => draft.items) });
+    columns.forEach((column, i) => {
+      if (isPictures(column)) columns[i] = [];
+    });
     const filled = columns.filter((column) => column.length);
     const [first, second] = filled;
     const follow = () => void outer.push(...filled.flat());
@@ -351,16 +374,16 @@ class Reader {
 }
 
 /** Earlier messages quoted under a reply are left out; a forwarded message is what the mail is about, so it stays whole. */
-export function htmlToBody(html: string, limit = BODY_LIMIT): BodyText {
+export function htmlToBody(html: string, limit = BODY_LIMIT, sources: PictureSources = {}): BodyText {
   const { body } = new DOMParser().parseFromString(html, "text/html");
-  const reader = new Reader(body, limit);
+  const reader = new Reader(body, limit, sources);
   const context: Context = { mark: {}, size: DEFAULT_SIZE, pre: false, small: false, forwarded: false, quote: 0, depth: 0 };
   reader.walk(body, context);
   reader.flush(context);
   const paragraphs = toBlocks(reader.drafts, (draft) => reader.isButton(draft));
   // Mail made of pictures says nothing else.
-  if (!paragraphs.some((paragraph) => paragraphText(paragraph).trim())) paragraphs.push(...[...new Set(reader.pictures)].map((text) => [{ text }]));
-  return { paragraphs, truncated: reader.truncated };
+  if (!paragraphs.some((paragraph) => paragraphText(paragraph).trim() || (!Array.isArray(paragraph) && paragraph.kind === "pictures"))) paragraphs.push(...[...new Set(reader.pictures)].map((text) => [{ text }]));
+  return { paragraphs, truncated: reader.truncated, ...(reader.picturesLeftOut && { picturesLeftOut: true }) };
 }
 
 // Drops the quoted reply chain so the preview shows only what this message says.

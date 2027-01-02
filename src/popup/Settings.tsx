@@ -261,6 +261,8 @@ export function Settings({ accounts, settings, glance, assist, backgroundCheck, 
           <div className="card">
             <SwitchRow label={t("settings.markOnOpen")}
               checked={settings.markOnOpen} onChange={(markOnOpen) => onChange({ markOnOpen })} />
+            <SwitchRow label={t("settings.showPictures")} info={t("settings.showPicturesDetail")}
+              checked={settings.showPictures} onChange={(showPictures) => onChange({ showPictures })} />
             <SwitchRow label={t("settings.checkSpam")} info={t("settings.checkSpamDetail")}
               checked={settings.checkSpam} onChange={(checkSpam) => onChange({ checkSpam })} />
           </div>

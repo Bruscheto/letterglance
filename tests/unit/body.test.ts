@@ -245,3 +245,19 @@ test("the footer of a mailing is fine print, whatever its size", () => {
   assert.deepEqual(html("<p>Hi Sam,</p><p>Please unsubscribe me from the list.</p><p>Thanks,</p><p>Ann</p>").map((line) => line.split(" ")[0]), ["p", "p", "p", "p"]);
   assert.equal(html(`<p>You are receiving this email because you joined.</p>${"<p>News of the day.</p>".repeat(4)}`).filter((line) => line.startsWith("textsmall")).length, 0);
 });
+
+test("pictures are drawn where the message has them, and those on the sender's site only when allowed", () => {
+  const attached = new Map([["plan@x", { id: "a1", type: "image/png" }]]);
+  const source = `<p>Hello</p><p><img src="cid:plan%40x" alt="Plan" width="300"></p>
+<table><tr><td><a href="https://shop.example/1"><img src="http://pics.example/1.png" alt="Lamp" width="80"></a></td><td>Desk lamp</td><td>$20.00</td></tr></table>
+<table><tr><td><img src="https://pics.example/2.png" width="200"></td><td><img src="https://pics.example/3.png" alt="Rug"></td></tr></table>
+<img src="https://pics.example/open.png"><img src="https://pics.example/dot.png" width="1" height="1" alt="dot"><img src="https://pics.example/icon.png" width="24" alt="Chat">
+<img src="data:image/svg+xml;base64,PHN2Zy8+" alt="Drawing" width="200"><img src="javascript:alert(1)" alt="Script" width="200"><img src="cid:missing" alt="Gone" width="200">`;
+  const pictures = (remote: boolean) => htmlToBody(source, 20_000, { attached, remote }).paragraphs
+    .flatMap((part) => (!Array.isArray(part) && part.kind === "pictures" ? [part.items.map(({ src, attachment }) => src ?? attachment?.id)] : []));
+  assert.deepEqual(pictures(false), [["a1"]]);
+  assert.deepEqual(pictures(true), [["a1"], ["https://pics.example/1.png"], ["https://pics.example/2.png", "https://pics.example/3.png"]]);
+  assert.equal(htmlToBody(source, 20_000, { attached }).picturesLeftOut, true);
+  assert.ok(htmlToBody(source, 20_000, { remote: true }).paragraphs.some((part) => !Array.isArray(part) && part.kind === "table"), "the text beside a picture keeps its columns");
+  assert.equal(htmlToBody('<p>Hi</p><img src="https://pics.example/open.png">').picturesLeftOut, undefined, "a tracking dot is nothing to show");
+});

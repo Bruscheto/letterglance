@@ -1,7 +1,7 @@
 /** The paragraphs and table rows read from mail HTML, and how they become the blocks that the popup shows. */
 import { DEFAULT_SIZE } from "./mailStyle.ts";
 import { segmentText } from "../shared/paragraphs.ts";
-import type { Block, Segment } from "../shared/types.ts";
+import type { Block, Picture, Segment } from "../shared/types.ts";
 
 /** Invisible characters that pad a preheader, where one alone can be part of a word or an emoji, and ones that reorder text. */
 const FILLER = /(?:[\u034f\u00ad\u200b-\u200f\u2060\ufeff]\s*){2,}|[\u034f\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]/g;
@@ -53,7 +53,8 @@ export interface TextDraft {
   marker?: string;
 }
 export interface RowDraft { kind: "row"; cells: Run[][]; head: boolean; table: Element | null; quote: number }
-export type Draft = TextDraft | RowDraft | { kind: "pre"; text: string; quote: number } | { kind: "rule"; quote: number };
+export interface PicturesDraft { kind: "pictures"; items: Picture[]; quote: number }
+export type Draft = TextDraft | RowDraft | { kind: "pre"; text: string; quote: number } | { kind: "rule"; quote: number } | PicturesDraft;
 
 export const textLength = (runs: Segment[]): number => runs.reduce((sum, run) => sum + run.text.length, 0);
 export const sameSize = (a: number, b: number): boolean => Math.abs(a - b) <= 0.15 * Math.max(a, b);
@@ -241,6 +242,7 @@ export function toBlocks(all: Draft[], isButton: (draft: Draft) => boolean): (Se
       const last = blocks.at(-1);
       if (last && i < drafts.length - 1 && (Array.isArray(last) || last.kind !== "rule")) quoted({ kind: "rule" }, draft.quote);
     } else if (draft.kind === "pre") quoted({ kind: "pre", text: draft.text }, draft.quote);
+    else if (draft.kind === "pictures") quoted({ kind: "pictures", items: draft.items }, draft.quote);
     else if (draft.kind === "row") {
       const rows = [draft];
       for (let next = drafts[i + 1]; next?.kind === "row" && next.quote === draft.quote

@@ -1,7 +1,8 @@
+import { useEffect, useEffectEvent, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { callToAction, linkify, shownText } from "../gmail/links.ts";
 import { segmentText } from "../shared/paragraphs.ts";
-import type { Block, Paragraph, Segment } from "../shared/types.ts";
+import type { Block, Paragraph, Picture, PictureAttachment, Segment } from "../shared/types.ts";
 
 const AMOUNT = /^[-+−(]?\s?(?:[A-Z]{2,3}\s?)?[$€£¥₹]?\s?\d[\d.,\s]*(?:%|\s?[A-Z]{3}|元)?\)?$/;
 
@@ -32,7 +33,33 @@ function Table({ rows, head }: Extract<Block, { kind: "table" }>) {
   );
 }
 
-function Part({ part }: { part: Paragraph }) {
+export type PictureLoader = (picture: PictureAttachment) => Promise<string>;
+
+/** One picture of the message. If it can't be shown, its description takes its place. */
+function MailPicture({ picture, load }: { picture: Picture; load?: PictureLoader }) {
+  const { attachment, alt, href, width, height } = picture;
+  const [src, setSrc] = useState(picture.src);
+  const [failed, setFailed] = useState(false);
+  const request = useEffectEvent((id: PictureAttachment) => load?.(id));
+  const id = attachment?.id;
+  const type = attachment?.type;
+  useEffect(() => {
+    if (!id || !type) return undefined;
+    let active = true;
+    request({ id, type })?.then((url) => active && setSrc(url), () => active && setFailed(true));
+    return () => {
+      active = false;
+    };
+  }, [id, type]);
+  if (failed && !alt) return null;
+  if (!failed && !src) return <span className="mail-picture sk" />;
+  const content = failed ? alt : <img src={src} alt={alt} width={width} height={height} referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+  return href
+    ? <a className="mail-picture" href={href} target="_blank" rel="noopener noreferrer" title={href}>{content}</a>
+    : <span className="mail-picture">{content}</span>;
+}
+
+function Part({ part, load }: { part: Paragraph; load?: PictureLoader }) {
   const segments = typeof part === "string" ? linkify(part) : part;
   if (Array.isArray(segments)) {
     const action = callToAction(segments);
@@ -52,6 +79,7 @@ function Part({ part }: { part: Paragraph }) {
     case "table": return <Table {...segments} />;
     case "pre": return <pre>{segments.text}</pre>;
     case "rule": return <hr />;
+    case "pictures": return <div className="mail-pictures">{segments.items.map((picture, i) => <MailPicture key={i} picture={picture} load={load} />)}</div>;
     case "item": return (
       <div role="listitem" className="mail-item" style={{ "--depth": segments.depth } as CSSProperties}>
         <span className="mail-marker">{segments.marker}</span>
@@ -80,10 +108,10 @@ function groupParts(parts: Paragraph[], quote: number): Group[] {
 }
 
 /** A message's text, laid out in the popup's own type whatever the mail's styles were. */
-export function MailText({ paragraphs, quote = 0 }: { paragraphs: Paragraph[]; quote?: number }) {
+export function MailText({ paragraphs, load, quote = 0 }: { paragraphs: Paragraph[]; load?: PictureLoader; quote?: number }) {
   return groupParts(paragraphs, quote).map(({ kind, parts }, i) => {
-    if (kind === "quote") return <blockquote key={i}><MailText paragraphs={parts} quote={quote + 1} /></blockquote>;
-    if (kind === "list") return <div key={i} role="list" className="mail-list">{parts.map((part, j) => <Part key={j} part={part} />)}</div>;
-    return <Part key={i} part={parts[0]} />;
+    if (kind === "quote") return <blockquote key={i}><MailText paragraphs={parts} load={load} quote={quote + 1} /></blockquote>;
+    if (kind === "list") return <div key={i} role="list" className="mail-list">{parts.map((part, j) => <Part key={j} part={part} load={load} />)}</div>;
+    return <Part key={i} part={parts[0]} load={load} />;
   });
 }

@@ -9,7 +9,7 @@ export function paragraphText(paragraph: Paragraph): string {
   switch (paragraph.kind) {
     case "table": return paragraph.rows.map((row) => row.map(segmentText).filter(Boolean).join("\t")).join("\n");
     case "pre": return paragraph.text;
-    case "rule": return "";
+    case "rule": case "pictures": return "";
     case "item": return (paragraph.marker ? paragraph.marker + " " : "") + segmentText(paragraph.segments);
     default: return segmentText(paragraph.segments);
   }

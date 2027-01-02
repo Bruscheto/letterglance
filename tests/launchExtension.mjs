@@ -21,7 +21,7 @@ export async function launchExtension(t, { hosts = [], args = [], hostPermission
   const rules = [...hosts.map((host) => "MAP " + host), "MAP * ~NOTFOUND"].join(", ");
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true, ...options,
-    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder, "--host-resolver-rules=" + rules, ...args],
+    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder, "--host-resolver-rules=" + rules, "--no-proxy-server", ...args],
   });
   t.after(() => context.close());
   context.setDefaultTimeout(8000);

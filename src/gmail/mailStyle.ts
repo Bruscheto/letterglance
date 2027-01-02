@@ -9,7 +9,7 @@ const POINT = 4 / 3;
 /** Smaller than this is a preheader, not text. */
 export const LEGIBLE = 3;
 const MAX_ALT = 120;
-const ICON_SIZE = 48;
+export const ICON_SIZE = 48;
 
 export const styleOf = (element: Element): string => element.getAttribute("style") || "";
 
@@ -105,7 +105,8 @@ export function looksLikeButton(link: Element): boolean {
   return Boolean(cell && cell.textContent?.trim() === link.textContent?.trim() && drawn(cell));
 }
 
-const pixels = (element: Element, side: "width" | "height"): number =>
+/** A width or height given in pixels, or NaN. */
+export const pixels = (element: Element, side: "width" | "height"): number =>
   Number.parseFloat(styleValue(styleOf(element), side)?.match(/^[\d.]+px/)?.[0] ?? element.getAttribute(side)?.match(/^\d+(?:px)?$/)?.[0] ?? "NaN");
 
 /** A picture's description, when it stands for words: an emoji, or the only content of a link. Logos, icons and file names don't. */

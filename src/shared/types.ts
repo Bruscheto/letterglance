@@ -45,12 +45,25 @@ export type Block = (
   | { kind: "table"; rows: Segment[][][]; head?: boolean }
   | { kind: "pre"; text: string }
   | { kind: "rule" }
+  /** Side by side, as the sender put them. */
+  | { kind: "pictures"; items: Picture[] }
 ) & {
   /** How many levels deep the part is quoted. */
   quote?: number;
 };
 
 /** Sample mail uses plain strings; Gmail bodies arrive as segments, or as blocks where the layout matters. */
+/** A picture attached to the message, which Gmail hands out by this id. */
+export interface PictureAttachment { id: string; type: string }
+export interface Picture {
+  /** Its address, or the picture itself as a data URL. */
+  src?: string;
+  attachment?: PictureAttachment;
+  alt: string;
+  href?: string;
+  width?: number;
+  height?: number;
+}
 export type Paragraph = string | Segment[] | Block;
 
 export interface Attachment {
@@ -81,6 +94,8 @@ export interface Message {
   body?: Paragraph[];
   /** The message is longer than `body`. */
   bodyTruncated?: boolean;
+  /** The body with the pictures on the sender's sites. */
+  pictured?: Paragraph[];
   /** The List-Unsubscribe target: a web page when the sender offers one, otherwise a mailto: address. */
   unsubscribe?: string;
   /** Set only when Gmail confirmed the sender, so a forged message can't choose where the request goes. */
@@ -152,6 +167,8 @@ export interface MessageBody {
   attachments: Attachment[];
   /** The message is longer than `paragraphs`. */
   truncated?: boolean;
+  /** The same parts with the pictures on the sender's sites, if there are any. Drawing them tells the sender. */
+  pictured?: Paragraph[];
 }
 
 /** Which list the inbox view shows: all unread, unread from people, or starred mail (read or not). */
@@ -176,6 +193,8 @@ export interface Settings {
   notify: NotifyMode;
   mailSound: "yaru" | "ocean" | "oxygen";
   markOnOpen: boolean;
+  /** Load the pictures on senders' sites without asking for each message. */
+  showPictures: boolean;
   /** Look through new spam for mail that may be for the user. */
   checkSpam: boolean;
   seenHint: boolean;
@@ -282,6 +301,8 @@ export interface MailActions {
   /** Loads older unread for these accounts; resolves with how many messages were added. */
   loadMore(accountIds: string[]): Promise<number>;
   loadBody?(message: Message): Promise<MessageBody>;
+  /** A picture attached to the message, as a data URL. */
+  loadPicture?(message: Message, picture: PictureAttachment): Promise<string>;
 }
 
 /** Everything the popup needs. The sample-mail prototype and real Gmail both produce this. */
