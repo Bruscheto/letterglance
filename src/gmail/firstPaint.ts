@@ -43,8 +43,16 @@ function inboxMarkup(popup: HTMLElement): string | null | undefined {
 export function useDropBootPaint(): void {
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.style.minWidth = root.style.minHeight = root.style.background = "";
+    root.style.minWidth = root.style.minHeight = "";
     document.getElementById(PAINT_ID)?.remove();
+    // Only the persistent body fades in. Keep later navigation and verdict changes animated.
+    const popup = popupElement();
+    if (!popup) return;
+    for (const animation of popup.getAnimations({ subtree: true })) {
+      if (animation instanceof CSSAnimation && ["lg-open", "title-change"].includes(animation.animationName)) {
+        animation.finish();
+      }
+    }
   }, []);
 }
 
@@ -58,7 +66,9 @@ export function useSaveBootPaint(status: MailStatus, size: SizeId, theme: Theme)
     if (!popup) return;
     lastFrame.current = frameKey;
     const { width, height } = document.body.getBoundingClientRect();
-    localStorage.setItem(FRAME_KEY, JSON.stringify({ width, height, background: getComputedStyle(popup).backgroundColor }));
+    const background = getComputedStyle(popup).backgroundColor;
+    document.documentElement.style.background = background;
+    localStorage.setItem(FRAME_KEY, JSON.stringify({ width, height, background }));
   });
 
   useEffect(() => {

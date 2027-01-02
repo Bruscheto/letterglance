@@ -26,7 +26,6 @@
       if (!paint || (app && app.childElementCount)) return;
       paint.innerHTML = html;
       document.body.classList.add("toolbar");
-      root.classList.add("lg-painted");
     };
     if (document.getElementById("paint")) show();
     else document.addEventListener("DOMContentLoaded", show);
