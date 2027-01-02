@@ -151,11 +151,12 @@ test("a list load fetches only unknown messages and reads unread state from the 
     return { ok: true, text: async () => JSON.stringify({ threadId: "b", internalDate: "5", labelIds: ["STARRED", "UNREAD"], payload: { headers: [{ name: "From", value: "Bo <bo@x.com>" }] } }) };
   }) as typeof fetch;
 
-  const cachedA: Message = { id: "a", accountId: "me@gmail.com", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: true };
+  const cachedA: Message = { id: "a", accountId: "me@gmail.com", from: { name: "Al", email: "al@x.com" }, subject: "Hi", snippet: "", receivedAt: 9, unread: true, starred: false };
   const list = await loadList(STARRED_QUERY, "me@gmail.com", new Map([[knownKey("me@gmail.com", "a"), cachedA]]));
   assert.deepEqual(requests.sort(), ["messages", "messages/b", "messages?unread"]);
   assert.equal(list.find((m) => m.id === "a")?.unread, false);
   assert.equal(list.find((m) => m.id === "b")?.unread, true);
+  assert.ok(list.every((m) => m.starred), "everything in Starred is starred, whatever the known copy says");
 
   const controller = new AbortController();
   let fetched = 0;

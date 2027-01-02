@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 
 /**
  * Loads an isolated copy of the production extension in Chromium. No host resolves except those in `hosts`
- * ("example.com 127.0.0.1:443"), so a test can't reach live services. `hostPermissions`
+ * ("example.com 127.0.0.1:443"), so a test can't reach live services; a proxy would skip that rule, so none is used. `hostPermissions`
  * are granted from the start: Chrome's own prompt can't be answered here.
  */
 export async function launchExtension(t, { hosts = [], args = [], hostPermissions = [], ...options } = {}) {
@@ -21,7 +21,7 @@ export async function launchExtension(t, { hosts = [], args = [], hostPermission
   const rules = [...hosts.map((host) => "MAP " + host), "MAP * ~NOTFOUND"].join(", ");
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", headless: true, ...options,
-    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder, "--host-resolver-rules=" + rules, ...args],
+    args: ["--disable-extensions-except=" + folder, "--load-extension=" + folder, "--host-resolver-rules=" + rules, "--no-proxy-server", ...args],
   });
   t.after(() => context.close());
   context.setDefaultTimeout(8000);

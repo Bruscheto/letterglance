@@ -12,6 +12,7 @@ import { useInboxes } from "./useInboxes.ts";
 import { useSeenMail } from "./useSeenMail.ts";
 import { useMailActions } from "./useMailActions.ts";
 import { useRemoteList } from "./useRemoteList.ts";
+import { useUnsent } from "./useUnsent.ts";
 import { useSignatures } from "./useSignatures.ts";
 import { useSharedState } from "./useSharedState.ts";
 import { requestCheck, requestTestNotification } from "../extension/messages.ts";
@@ -80,6 +81,7 @@ export function useGmailMail(start: PopupStart): MailSource {
   liveAccounts.current = accounts;
   const sendDelay = useRef(shared.settings.sendDelay);
   sendDelay.current = shared.settings.sendDelay;
+  const { notices: unsent, forget: forgetUnsentFor } = useUnsent(accounts);
   const signatures = useSignatures(accounts);
   const liveSignatures = useRef(signatures);
   liveSignatures.current = signatures;
@@ -196,7 +198,7 @@ export function useGmailMail(start: PopupStart): MailSource {
         await updateShared("accounts", (list) => withoutAccount(list, id));
         await Promise.all([
           mail.actions.forgetAccount(id), forgetGlance(id), removeInbox(id), removeGlanceCache(id), removeSignature(id),
-          forgetAccountToken(id), removeSpamCache(id),
+          forgetAccountToken(id), removeSpamCache(id), forgetUnsentFor(id),
           updateShared("spam", ({ [id]: _removed, ...others }) => others),
         ]);
         notify(t("status.accountRemoved"));
@@ -226,7 +228,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       },
       notSpam,
     };
-  }, [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, fail, t]);
+  }, [mail.actions, load, loadMore, markSeen, notify, remember, loadStarred, loadSearch, mark, currentMark, markGlanced, forgetGlance, forgetUnsentFor, fail, t]);
 
   const { at, behind } = checkStatus(accounts, checkedAt);
   const hasData = accounts.some((a) => inbox.inboxes[a.id]);
@@ -255,6 +257,7 @@ export function useGmailMail(start: PopupStart): MailSource {
     canReceive: false,
     toast: mail.toast,
     failure: mail.failure,
+    unsent,
     restoredReply: mail.restored,
     settings: shared.settings,
     glance: glance.contexts,

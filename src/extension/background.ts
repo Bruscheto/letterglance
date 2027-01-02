@@ -5,7 +5,7 @@ import type { Settings } from "../shared/types.ts";
 import { CHECK_REQUEST, FORGET_JUDGED, JUDGE_PORT, MAIL_ARRIVED, QUICK_COMMAND, TEST_NOTIFICATION } from "./messages.ts";
 import { sendTestNotification } from "./health.ts";
 import { forgetJudged, serveJudging } from "./judging.ts";
-import { OUTBOX_ALARM, runOutbox } from "./outbox.ts";
+import { OUTBOX_ALARM, runOutbox, tellUnsent } from "./outbox.ts";
 import { toggleQuickWindow } from "./quickWindow.ts";
 import { checkSpam } from "./spamCheck.ts";
 import { OUTBOX_WAKE } from "../shared/outbox.ts";
@@ -52,6 +52,7 @@ const sendWaitingReplies = (): void => {
   runOutbox().catch(warn("send waiting replies"));
 };
 sendWaitingReplies();
+tellUnsent().catch(warn("tell about unsent replies"));
 
 const updateTitle = (): void => {
   updateToolbarTitle().catch(warn("set the toolbar title"));

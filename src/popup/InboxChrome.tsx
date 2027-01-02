@@ -1,8 +1,8 @@
 import { ArrowUp, Keyboard, WarningCircle, WifiSlash, X } from "@phosphor-icons/react";
 import { IconButton, Kbd, Swatch } from "./ui.tsx";
-import { compactCount } from "../shared/model.ts";
+import { compactCount, gmailUrl } from "../shared/model.ts";
 import { relativeTime, shortTime } from "../shared/time.ts";
-import type { AccountView, ActionFailure, ListMode, Toast } from "../shared/types.ts";
+import type { AccountView, ActionFailure, ListMode, Toast, UnsentNotice } from "../shared/types.ts";
 import type { AssistNotice } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 import type { I18n } from "../i18n/index.ts";
@@ -56,6 +56,19 @@ export function FailureNote({ failure }: { failure: ActionFailure }) {
       <p>{failure.text}</p>
       {failure.retry && <button type="button" className="text-btn" onClick={failure.retry}>{t("banner.retry")}</button>}
       <IconButton label={t("failed.dismiss")} onClick={failure.dismiss}><X size={13} /></IconButton>
+    </div>
+  );
+}
+
+/** After a restart: a reply was still waiting when Chrome closed. Opening the drafts counts as having seen it. */
+export function UnsentNote({ notice, account }: { notice: UnsentNotice; account: AccountView }) {
+  const { t } = useI18n();
+  return (
+    <div className="banner banner-warn failure" role="alert">
+      <WarningCircle size={15} />
+      <p>{t("unsent.note", { count: notice.count, account: account.label })}</p>
+      <a className="text-btn" href={gmailUrl(account, null, "drafts")} target="_blank" rel="noreferrer" onClick={notice.dismiss}>{t("unsent.open")}</a>
+      <IconButton label={t("failed.dismiss")} onClick={notice.dismiss}><X size={13} /></IconButton>
     </div>
   );
 }

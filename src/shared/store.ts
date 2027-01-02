@@ -4,7 +4,8 @@
  * What is kept where:
  * - chrome.storage.local (on disk): account addresses and names, settings, sign-in progress, the newest arrival
  *   time per account (inbox and spam), and snoozes. No message content, with one exception: a snooze keeps the message and
- *   thread ids with its wake time (never sender or subject), since it has to outlast a browser restart.
+ *   thread ids with its wake time (never sender or subject), since it has to outlast a browser restart. While a reply
+ *   waits to be sent, a mark naming only its account is kept too (shared/outbox.ts).
  * - chrome.storage.session (memory, cleared when the browser closes): inbox snapshots with senders, subjects
  *   and previews, opened message bodies, ids of unread mail already seen, the glance's sender lookups and seen
  *   ids (gmail/glance.ts), and OAuth tokens (gmail/auth.ts).
@@ -313,6 +314,12 @@ export async function dropStarred(keys: string[]): Promise<void> {
   const starred = await readStarred();
   if (!starred?.messages.some((m) => keys.includes(messageKey(m)))) return;
   await writeStarred({ ...starred, messages: starred.messages.filter((m) => !keys.includes(messageKey(m))) });
+}
+
+/** Keeps the Starred list to show at once, but makes the next popup ask Gmail again: a star just changed. */
+export async function expireStarred(): Promise<void> {
+  const starred = await readStarred();
+  if (starred) await writeStarred({ ...starred, updated: 0 });
 }
 
 export function writeStarred(snapshot: ListSnapshot): Promise<void> {

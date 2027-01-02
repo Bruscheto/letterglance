@@ -196,6 +196,13 @@ export const en = {
   "notify.replyToNotSent": "Your reply to {name} wasn't sent",
   "notify.replyNotSent": "Your reply wasn't sent",
   "notify.inDrafts": "It's in Drafts in Gmail.",
+  "unsent.title": { one: "A reply may not have been sent", other: "{count} replies may not have been sent" },
+  "unsent.detail": "Chrome closed first. Check Drafts in Gmail.",
+  "unsent.note": {
+    one: "A reply from {account} may not have been sent: Chrome closed first. Check your drafts.",
+    other: "{count} replies from {account} may not have been sent: Chrome closed first. Check your drafts.",
+  },
+  "unsent.open": "Open Drafts",
   "toolbar.open": "Open Letterglance",
 
   // Assist
