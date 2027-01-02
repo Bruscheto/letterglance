@@ -2,10 +2,11 @@ import { checkMail, chimeFor, markReadFromNotification, openFromNotification, up
 import { dropStoredMailContent, moveChromeAccount, snoozedIdFromAlarm, touchesShared } from "../shared/store.ts";
 import { nudgeToolbarIcon } from "./toolbarMotion.ts";
 import type { Settings } from "../shared/types.ts";
-import { CHECK_REQUEST, FORGET_JUDGED, JUDGE_PORT, MAIL_ARRIVED, TEST_NOTIFICATION } from "./messages.ts";
+import { CHECK_REQUEST, FORGET_JUDGED, JUDGE_PORT, MAIL_ARRIVED, QUICK_COMMAND, TEST_NOTIFICATION } from "./messages.ts";
 import { sendTestNotification } from "./health.ts";
 import { forgetJudged, serveJudging } from "./judging.ts";
 import { OUTBOX_ALARM, runOutbox } from "./outbox.ts";
+import { toggleQuickWindow } from "./quickWindow.ts";
 import { checkSpam } from "./spamCheck.ts";
 import { OUTBOX_WAKE } from "../shared/outbox.ts";
 
@@ -68,6 +69,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   const snoozedId = snoozedIdFromAlarm(alarm.name);
   if (snoozedId) wakeSnoozed(snoozedId);
+});
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === QUICK_COMMAND) toggleQuickWindow().catch(warn("open its window"));
 });
 
 chrome.notifications.onClicked.addListener(openFromNotification);

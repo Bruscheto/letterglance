@@ -51,6 +51,8 @@ function reset({ mail = {}, local = {}, forbidMessages = false, session = { ...g
   env.draftStatus = 200; // what drafts/send answers
   env.spam = {}; // accountId -> message[] in spam, with optional extra headers
   env.spamReads = 0;
+  env.browser = { left: 100, top: 50, width: 1200, state: "normal" }; // the browser window used last
+  env.windows = []; // the popup in a window of its own
   env.told = []; // messages the worker sent to extension pages
   env.fail = null; // (path) => { status, reason } to answer with an error, or nothing
   env.refuseNotification = null; // (id) => true when Chrome refuses to show it
@@ -196,6 +198,22 @@ globalThis.chrome = {
     onClicked: { addListener() {} }, onButtonClicked: { addListener() {} },
   },
   tabs: { create: async ({ url }) => { env.opened = url; } },
+  commands: { onCommand: { addListener() {} } },
+  windows: {
+    getLastFocused: async () => env.browser,
+    get: async (id) => {
+      const found = env.windows.find((w) => w.id === id);
+      if (!found) throw new Error("No window with id: " + id);
+      return found;
+    },
+    create: async (options) => {
+      if (options.left > 3000) throw new Error("Invalid value for bounds.");
+      const created = { ...options, id: env.windows.length + 1 };
+      env.windows.push(created);
+      return created;
+    },
+    update: async (id, patch) => Object.assign(env.windows.find((w) => w.id === id), patch),
+  },
   offscreen: { Reason: { AUDIO_PLAYBACK: "AUDIO_PLAYBACK" }, createDocument: async () => {} },
 };
 
@@ -203,6 +221,7 @@ const { checkMail, chimeFor, markReadFromNotification, openFromNotification, upd
 const { addSnooze } = await import("../src/shared/store.ts");
 const { contextFrom, setSenderMark } = await import("../src/gmail/glance.ts");
 const { runOutbox } = await import("../src/extension/outbox.ts");
+const { toggleQuickWindow } = await import("../src/extension/quickWindow.ts");
 const { checkSpam } = await import("../src/extension/spamCheck.ts");
 const { forgetJudged, judgeForPopup } = await import("../src/extension/judging.ts");
 const { toStored } = await import("../src/ai/store.ts");
@@ -393,6 +412,30 @@ test("an alarm left by a version with another interval is replaced", async () =>
   await import("../src/extension/background.ts?updated");
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(env.alarms.check, { periodInMinutes: 0.5 });
+});
+
+test("the any-app shortcut opens one window, brings it back to the front and asks it to close", async () => {
+  await Promise.all([toggleQuickWindow(), toggleQuickWindow()]);
+  assert.equal(env.windows.length, 1);
+  assert.deepEqual([env.windows[0].type, env.windows[0].left, env.windows[0].top], ["popup", 844, 134]);
+  assert.deepEqual(env.told, [{ type: "quick-close" }]);
+  env.windows[0].focused = false;
+  await toggleQuickWindow();
+  assert.equal(env.windows[0].focused, true);
+  assert.equal(env.told.length, 1);
+  env.windows[0].id = null; // closed by the user
+  await toggleQuickWindow();
+  assert.equal(env.windows.length, 2);
+});
+
+test("the any-app window still opens when its place is off screen or no browser window is open", async () => {
+  env.browser = { left: 4000, top: 0, width: 1200, state: "normal" };
+  await toggleQuickWindow();
+  assert.equal(env.windows[0].left, undefined);
+  env.session = {};
+  env.browser = undefined;
+  await toggleQuickWindow();
+  assert.equal(env.windows.length, 2);
 });
 
 test("with only the labels scope the badge still works", async () => {

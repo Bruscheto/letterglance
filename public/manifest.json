@@ -21,6 +21,14 @@
         "mac": "Alt+Shift+G"
       },
       "description": "__MSG_openCommand__"
+    },
+    "open-anywhere": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+0",
+        "mac": "Command+Shift+0"
+      },
+      "description": "__MSG_openAnywhereCommand__",
+      "global": true
     }
   },
   "permissions": [

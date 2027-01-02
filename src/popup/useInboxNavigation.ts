@@ -313,13 +313,16 @@ export function useInboxNavigation(mail: MailSource, { now, judgement }: GlanceI
     setView(INBOX);
   }
 
-  function back() {
-    if (keysOpen) return setKeysOpen(false);
-    if (snoozeFor) return setSnoozeFor(null);
-    if (view.name === "peek" && replyOpen) return setReplyOpen(false);
-    if (view.name !== "inbox") return showInbox();
-    if (selected.length) return setSelection([]);
-    if (query !== null) return closeSearch();
+  /** Closes the innermost thing that is open. False when there was nothing. */
+  function back(): boolean {
+    if (keysOpen) setKeysOpen(false);
+    else if (snoozeFor) setSnoozeFor(null);
+    else if (view.name === "peek" && replyOpen) setReplyOpen(false);
+    else if (view.name !== "inbox") showInbox();
+    else if (selected.length) setSelection([]);
+    else if (query !== null) closeSearch();
+    else return false;
+    return true;
   }
 
   function moveCursor(delta: number) {
