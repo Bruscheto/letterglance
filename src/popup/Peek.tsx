@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, ImageSquare, Star, Trash } from "@phosphor-icons/react";
 import { MailText } from "./MailText.tsx";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
-import { useQuickChange, useShortcuts } from "./hooks.ts";
+import { QUICK_MS, useQuickChange, useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
 import { paragraphText } from "../shared/paragraphs.ts";
 import { gmailUrl } from "../shared/model.ts";
@@ -114,6 +114,10 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   const [sender, setSender]=useState<string|null>(null);
   const [leaving, setLeaving] = useState(false);
   const quick = useQuickChange(message.id);
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, [message.id]);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
   const [picturesFor, setPicturesFor] = useState<string | null>(null);
@@ -130,7 +134,9 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
 
   function act(kind: RowAction, until?: number) {
     if (leaving) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return onAct(kind, until);
+    // Clicking through several messages, the text would fade out and back each time.
+    const isQuick = performance.now() - shownAt.current < QUICK_MS;
+    if (isQuick || matchMedia("(prefers-reduced-motion: reduce)").matches) return onAct(kind, until);
     setLeaving(true);
     setTimeout(() => {
       setLeaving(false);

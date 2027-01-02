@@ -19,11 +19,13 @@ interface Props {
   glance: GlanceSplit;
   mail: MailSource;
   checking: boolean;
+  /** Accounts or lists are being switched quickly, so the title appears without a fade. */
+  quick: boolean;
   filter: string;
   onFilter: (id: string) => void;
 }
 
-export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unsettled, filter, onFilter }: Props) {
+export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unsettled, quick: switching, filter, onFilter }: Props) {
   const i18n = useI18n();
   const { t } = i18n;
   const [replay, setReplay] = useState(0);
@@ -59,7 +61,7 @@ export function GlanceTitle({ theme, onFold, total, glance, mail, checking: unse
           : glance.othersCount === 0 && n === 0
             ? t("empty.caughtUp")
             : verdictText(i18n, n, glance.sure).replace(/[.。]$/, "");
-  const quick = useQuickChange(verdict) ? "is-quick" : undefined;
+  const quick = useQuickChange(verdict, switching) ? "is-quick" : undefined;
   const parts = accounts.map((account) => ({
     account,
     count: glance.needs.filter((m) => m.accountId === account.id).length,

@@ -49,14 +49,14 @@ export function useShortcuts(bindings: Bindings, enabled = true): void {
 }
 
 /** Changes closer together than this are one run, as when R or J is pressed again and again. */
-const QUICK_MS = 500;
+export const QUICK_MS = 500;
 
 /**
  * True when `value` changed again soon after its last change. Entrance animations are skipped then: restarted on
- * every key press, a fade reads as flicker.
+ * every key press, a fade reads as flicker. `initially` is for a part that is itself new after a quick change.
  */
-export function useQuickChange(value: unknown): boolean {
-  const [last, setLast] = useState(() => ({ value, at: performance.now(), quick: false }));
+export function useQuickChange(value: unknown, initially = false): boolean {
+  const [last, setLast] = useState(() => ({ value, at: performance.now(), quick: initially }));
   if (Object.is(value, last.value)) return last.quick;
   const at = performance.now();
   const quick = at - last.at < QUICK_MS;
