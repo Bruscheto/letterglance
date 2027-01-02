@@ -150,11 +150,15 @@ export function snoozeUntil(i18n: I18n, optionId: SnoozeOptionId, now = new Date
   return snoozeOptions(i18n, now).find((o) => o.id === optionId)?.until ?? now.getTime() + FALLBACK_SNOOZE_HOURS * HOUR;
 }
 
-export function gmailUrl(account?: Pick<Account, "email"> | null, message?: Pick<Message, "threadId"> | null, folder: "inbox" | "spam" | "drafts" = "inbox"): string {
+export function gmailUrl(account?: Pick<Account, "email"> | null, message?: Pick<Message, "threadId"> | null,
+  folder: "inbox" | "spam" | "drafts" | "starred" | `search/${string}` = "inbox"): string {
   const user = account?.email ? "?authuser=" + encodeURIComponent(account.email) : "";
   const hash = message?.threadId ? `#${folder}/${message.threadId}` : "#" + folder;
   return "https://mail.google.com/mail/u/" + user + hash;
 }
+
+/** How many starred messages or search results the popup lists per account. */
+export const LIST_SIZE = 25;
 
 /** Stored as the name of the Chrome profile account until its address is known; shown translated. */
 export const CHROME_ACCOUNT_LABEL = "Chrome account";

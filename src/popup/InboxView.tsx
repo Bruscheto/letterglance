@@ -8,6 +8,7 @@ import { Banners, EmptyList, NoMatches, Skeleton } from "./InboxChrome.tsx";
 import { ListHeader, SearchHeader, SelectionHeader } from "./InboxHeader.tsx";
 import { MessageList } from "./MessageList.tsx";
 import { SpamSection } from "./SpamSection.tsx";
+import { LIST_SIZE, displayLabel, gmailUrl } from "../shared/model.ts";
 import { AnyAppHint } from "./AnyAppShortcut.tsx";
 import { hasAnyAppShortcut } from "../extension/anyAppShortcut.ts";
 import { useCodes } from "./useCodes.ts";
@@ -78,6 +79,18 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
   const hasRows = !!glance || visible.length > 0;
   // Older unread loads into Inbox and People; Starred and search results come whole.
   const moreIn = mode === "starred" || term ? [] : mail.moreIn.filter((id) => activeFilter === "all" || id === activeFilter);
+  const cutIn = mode === "starred" && !term ? mail.starredMore : term && mail.search?.query === term && !mail.search.loading ? mail.search.more : [];
+  const cut = accounts.filter((a) => cutIn.includes(a.id) && (activeFilter === "all" || a.id === activeFilter));
+  const rest = cut.length > 0 && (
+    <p className="list-note list-rest">
+      {t("list.cut", { count: LIST_SIZE })}{" "}
+      {cut.map((account) => (
+        <a className="text-btn" key={account.id} href={gmailUrl(account, null, term ? `search/${encodeURIComponent(term)}` : "starred")} target="_blank" rel="noreferrer">
+          {cut.length === 1 ? t("list.seeAll") : t("list.seeAllIn", { account: displayLabel(locale, account.label) })}
+        </a>
+      ))}
+    </p>
+  );
   const signedOut = accounts.filter((a) => a.status === "reconnect" && (activeFilter === "all" || a.id === activeFilter));
 
   // With "Let Assist judge what needs me" on, opening the popup asks Assist about unread mail it hasn't judged yet.
@@ -199,7 +212,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
         ) : hasRows ? (
           <MessageList key={activeFilter} messages={glance ? glance.others : listed} spam={spam} remote={remote}
             title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging}/>}
-            glance={glance && { ...glance, asks, codes, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} selected={selected} inStarred={mode === "starred"}
+            glance={glance && { ...glance, asks, codes, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} rest={rest} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
             snoozeFor={nav.snoozeFor} freshIds={mail.freshIds} now={now} capabilities={capabilities}
@@ -211,6 +224,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
           <>
             {spam}
             {empty()}
+            {rest}
           </>
         )}
       </div>

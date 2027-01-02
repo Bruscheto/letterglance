@@ -300,13 +300,15 @@ export function withKnown(before: KnownByAccount[string] | undefined, listed: Kn
 
 export interface ListSnapshot {
   messages: Message[];
+  /** Accounts with older mail than these. */
+  more?: string[];
   updated: number;
 }
 
 export async function readStarred(): Promise<ListSnapshot | null> {
   const stored = (await chrome.storage.session.get(STARRED_KEY))[STARRED_KEY] as (ListSnapshot & Versioned) | undefined;
   if (stored?.version !== CACHE_VERSION || !Array.isArray(stored.messages)) return null;
-  return { messages: stored.messages, updated: stored.updated };
+  return { messages: stored.messages, more: stored.more, updated: stored.updated };
 }
 
 /** Takes messages (by messageKey) out of the kept Starred list. */

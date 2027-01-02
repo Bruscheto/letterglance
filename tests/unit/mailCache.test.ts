@@ -85,7 +85,7 @@ test("search keeps recent queries and evicts the least recently used answer", as
   };
   const hook = await renderHook(() => useRemoteList([account], [], failOnError, { freshMs: 60000 }));
   const search = (key: string) => act(async () => {
-    hook.value.load(key, { params: "q=" + key, unreadParams: "q=unread" });
+    hook.value.load(key, { params: "q=" + key, unreadParams: "q=unread", attachmentParams: "" });
     await new Promise((resolve) => setImmediate(resolve));
   });
   for (let i = 0; i < 12; i++) await search(String(i));

@@ -1,13 +1,16 @@
 import type { Account, Message, SpamMatch } from "../shared/types.ts";
 
 /** A sample message, timed relative to when the prototype loads. `read` mail only shows in Starred and search. */
-export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId" | "unread"> {
+export interface SampleMessage extends Omit<Message, "receivedAt" | "threadId" | "unread" | "attachment"> {
+  /** The name of the attached file. */
+  attachment?: string;
   ago: number;
   read?: boolean;
 }
 
 /** A sample message in the prototype's inbox; `done` records how it was cleared. */
-export interface MockMessage extends Message {
+export interface MockMessage extends Omit<Message, "attachment"> {
+  attachment?: string;
   done: "read" | "archived" | "snoozed" | "trashed" | null;
 }
 

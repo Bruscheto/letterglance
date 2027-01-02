@@ -495,6 +495,7 @@ test("attached pictures show at once, and pictures on the sender's site only whe
   const popup = page.locator("#root .lg");
   await popup.getByText("home mail 1", { exact: true }).click();
   await popup.getByRole("img", { name: "Floor plan" }).waitFor();
+  assert.equal(await popup.getByText("plan.png").count(), 0, "a picture in the text is not an attachment too");
   const sale = popup.getByRole("img", { name: "Everything half price" });
   assert.equal(await sale.count(), 0);
   assert.deepEqual(loaded, []);

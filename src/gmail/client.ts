@@ -7,6 +7,7 @@ import { safeHref } from "./links.ts";
 import { accountToken, forgetAccountToken } from "./auth.ts";
 import { LocalizedError, ReconnectError } from "../shared/errors.ts";
 import type { MessageKey } from "../i18n/index.ts";
+import { LIST_SIZE } from "../shared/model.ts";
 import { parseAddressList, replyTarget } from "../shared/recipients.ts";
 import { withSignature } from "../shared/signature.ts";
 import { senderTrust } from "../shared/spam.ts";
@@ -128,9 +129,15 @@ export function isAutomated(email = ""): boolean {
   return AUTOMATED.test(email);
 }
 
+/** What a message without a subject shows. It isn't part of the message, so a reply leaves it out. */
+export const NO_SUBJECT = "(No subject)";
+
 export function parseFrom(value = ""): Message["from"] {
   const match = value.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
   if (match) return { name: match[1].trim() || match[2], email: match[2] };
+  // Names with quotes or angle brackets of their own, or a name in parentheses after the address.
+  const [sender] = parseAddressList(value);
+  if (sender) return sender;
   return { name: value.trim() || "Unknown sender", email: value.trim() };
 }
 
@@ -155,8 +162,10 @@ export async function listIds(params: string, account: string, max: number, sign
   return page.messages || [];
 }
 
+const UNREAD_PARAMS = "labelIds=INBOX&labelIds=UNREAD";
+
 export function listUnread(account: string, max = INBOX_SCAN_SIZE): Promise<MessageRef[]> {
-  return listIds("labelIds=INBOX&labelIds=UNREAD", account, max);
+  return listIds(UNREAD_PARAMS, account, max);
 }
 
 /** "<mailto:a@b>, <https://…>": the web link wins, since it works without sending mail. */
@@ -195,7 +204,7 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
   const isConfirmed = senderTrust([header("authentication-results") ?? ""], from.email) === "confirmed";
   return {
     id, threadId: item.threadId, accountId: account,
-    subject: header("subject") || "(No subject)",
+    subject: header("subject") || NO_SUBJECT,
     from,
     snippet: decodeEntities(item.snippet || ""),
     receivedAt: Number(item.internalDate),
@@ -222,14 +231,19 @@ export async function loadMessage(id: string, account: string, signal?: AbortSig
 export interface ListQuery {
   params: string;
   unreadParams: string;
+  attachmentParams: string;
   /** Absent when everything listed is starred. */
   starredParams?: string;
 }
 
-export const STARRED_QUERY: ListQuery = { params: "labelIds=STARRED", unreadParams: "labelIds=STARRED&labelIds=UNREAD" };
+const HAS_ATTACHMENT = "q=has:attachment";
+export const STARRED_QUERY: ListQuery = {
+  params: "labelIds=STARRED", unreadParams: "labelIds=STARRED&labelIds=UNREAD", attachmentParams: "labelIds=STARRED&" + HAS_ATTACHMENT,
+};
 export const searchQuery = (query: string): ListQuery => ({
   params: "q=" + encodeURIComponent(query),
   unreadParams: "q=" + encodeURIComponent(`(${query}) is:unread`),
+  attachmentParams: "q=" + encodeURIComponent(`(${query}) has:attachment`),
   starredParams: "q=" + encodeURIComponent(`(${query}) is:starred`),
 });
 export { knownKey };
@@ -237,18 +251,28 @@ export { knownKey };
 /**
  * Starred mail, or mail matching a Gmail search, read or not, newest first. Sender and subject never change, so
  * messages in `known` (keyed by knownKey) are not fetched again; whether they are read or starred comes from the lists.
+ * `more` says that Gmail has older ones than these.
  */
 export async function loadList(query: ListQuery, account: string, known: Map<string, Message> = new Map(),
-  max = INBOX_PAGE_SIZE, signal?: AbortSignal): Promise<LoadedMessage[]> {
-  const [refs, unreadRefs, starredRefs] = await Promise.all([query.params, query.unreadParams, query.starredParams]
-    .map((params) => (params ? listIds(params, account, max, signal) : null)));
+  max = LIST_SIZE, signal?: AbortSignal): Promise<{ messages: LoadedMessage[]; more: boolean }> {
+  const [found, unreadRefs, starredRefs] = await Promise.all([
+    listIds(query.params, account, max + 1, signal), listIds(query.unreadParams, account, max, signal),
+    query.starredParams ? listIds(query.starredParams, account, max, signal) : null,
+  ]);
+  const refs = found.slice(0, max);
   // Gmail lists newest first, so any unread message among the newest `max` is also among the newest `max` unread. The same goes for starred.
-  const unread = new Set(unreadRefs?.map((r) => r.id));
+  const unread = new Set(unreadRefs.map((r) => r.id));
   const starred = starredRefs && new Set(starredRefs.map((r) => r.id));
-  return Promise.all((refs ?? []).map(({ id }) => {
+  const missing = refs.map(({ id }) => id).filter((id) => !known.has(knownKey(account, id)));
+  const loaded = new Map((await loadNew(missing, query.attachmentParams, account, max, signal)).map((m) => [m.id, m]));
+  const messages = refs.flatMap(({ id }) => {
     const hit = known.get(knownKey(account, id));
-    return hit ? { ...hit, accountId: account, unread: unread.has(id), starred: starred ? starred.has(id) : true } : loadMessage(id, account, signal);
-  }));
+    const message = hit ? { ...hit, accountId: account, unread: unread.has(id), starred: starred ? starred.has(id) : true } : loaded.get(id);
+    return message ? [message] : [];
+  });
+  // Nothing readable at all is an outage, not an empty list.
+  if (refs.length && !messages.length) throw new GmailError("errors.gmailFailed", SERVER_ERROR);
+  return { messages, more: found.length > max };
 }
 
 /** One message Gmail can't serve right now, or that was just deleted, rather than trouble with the whole account. */
@@ -256,10 +280,10 @@ const isUnreadable = (error: unknown): boolean =>
   error instanceof GmailError && (error.status === NOT_FOUND || error.status >= SERVER_ERROR);
 
 /** Loads these messages a few at a time. One that can't be read is left out, so the next load tries it again. */
-async function loadDetails(ids: string[], account: string): Promise<LoadedMessage[]> {
+async function loadDetails(ids: string[], account: string, signal?: AbortSignal): Promise<LoadedMessage[]> {
   const look = async (id: string): Promise<LoadedMessage[]> => {
     try {
-      return [await loadMessage(id, account)];
+      return [await loadMessage(id, account, signal)];
     } catch (error) {
       if (!isUnreadable(error)) throw error;
       console.warn("Letterglance could not read a message", error);
@@ -273,14 +297,25 @@ async function loadDetails(ids: string[], account: string): Promise<LoadedMessag
   return loaded;
 }
 
-/** Ids of the newest starred unread mail, or null when Gmail won't say: an old star is better than no inbox. */
-async function starredUnread(account: string, max: number): Promise<Set<string> | null> {
+/** Ids a list holds, or null when Gmail won't say: an old star or a missing paperclip is better than no mail. */
+async function idsIfKnown(params: string, account: string, max: number, signal?: AbortSignal): Promise<Set<string> | null> {
   try {
-    return new Set((await listIds("labelIds=INBOX&labelIds=UNREAD&labelIds=STARRED", account, max)).map((ref) => ref.id));
+    return new Set((await listIds(params, account, max, signal)).map((ref) => ref.id));
   } catch (error) {
-    console.warn("Letterglance could not read stars", error);
+    if (signal?.aborted) throw error;
+    console.warn("Letterglance could not read stars or attachments", error);
     return null;
   }
+}
+
+/**
+ * Loads messages seen for the first time. Their details don't say whether files are attached, so a list of the newest
+ * mail that has some does. That never changes, so nothing is asked when there is nothing new.
+ */
+async function loadNew(ids: string[], attachmentParams: string, account: string, max: number, signal?: AbortSignal): Promise<LoadedMessage[]> {
+  if (!ids.length) return [];
+  const [loaded, attached] = await Promise.all([loadDetails(ids, account, signal), idsIfKnown(attachmentParams, account, max, signal)]);
+  return loaded.map((m) => (attached?.has(m.id) ? { ...m, attachment: true } : m));
 }
 
 /**
@@ -288,10 +323,10 @@ async function starredUnread(account: string, max: number): Promise<Set<string> 
  * here and in Gmail, so a list of ids tells which of the known messages have one now.
  */
 export async function loadInbox(account: string, known: { messages: Message[] } | null = null, max = INBOX_SCAN_SIZE): Promise<Inbox> {
-  const [counts, refs, starred] = await Promise.all([loadCounts(account), listUnread(account, max), known?.messages.length ? starredUnread(account, max) : null]);
+  const [counts, refs, starred] = await Promise.all([loadCounts(account), listUnread(account, max), known?.messages.length ? idsIfKnown(UNREAD_PARAMS + "&labelIds=STARRED", account, max) : null]);
   const cached = new Map((known?.messages ?? []).map((m) => [m.id, m]));
   const missing = refs.map(({ id }) => id).filter((id) => !cached.has(id));
-  const loaded = new Map((await loadDetails(missing, account)).map((m) => [m.id, m]));
+  const loaded = new Map((await loadNew(missing, UNREAD_PARAMS + "&" + HAS_ATTACHMENT, account, max)).map((m) => [m.id, m]));
   const messages = refs.flatMap(({ id }) => {
     const hit = cached.get(id);
     // Listed messages carry the UNREAD label, so a cached copy is unread too.
@@ -333,10 +368,18 @@ function findPart(part: MessagePart | undefined, type: string): MessagePart | nu
   return null;
 }
 
-function findAttachments(part: MessagePart | undefined): Attachment[] {
+/** Files with the message. Pictures its text places (by Content-ID, in `placed`) are part of the text instead. */
+function findAttachments(part: MessagePart | undefined, placed: Set<string>): Attachment[] {
   if (!part) return [];
-  const own = part.filename ? [{ name: part.filename, size: part.body?.size }] : [];
-  return [...own, ...(part.parts || []).flatMap(findAttachments)];
+  const id = contentIdOf(part);
+  const isPlaced = id !== undefined && PICTURE_TYPE.test(part.mimeType ?? "") && placed.has(id);
+  const own = part.filename && !isPlaced ? [{ name: part.filename, size: part.body?.size }] : [];
+  return [...own, ...(part.parts || []).flatMap((child) => findAttachments(child, placed))];
+}
+
+function contentIdOf(part: MessagePart): string | undefined {
+  const value = part.headers?.find((h) => h.name.toLowerCase() === "content-id")?.value;
+  return value && contentId(value);
 }
 
 /** The parts that make up the text, in order. Apple Mail puts text before and after an attachment in parts of their own. */
@@ -352,9 +395,9 @@ function textParts(part: MessagePart | undefined): MessagePart[] {
 /** Pictures that the HTML can place by Content-ID. */
 function attachedPictures(part: MessagePart | undefined): [string, PictureAttachment][] {
   if (!part) return [];
-  const id = part.headers?.find((h) => h.name.toLowerCase() === "content-id")?.value;
+  const id = contentIdOf(part);
   const { mimeType: type = "", body } = part;
-  const own: [string, PictureAttachment][] = id && body?.attachmentId && PICTURE_TYPE.test(type) ? [[contentId(id), { id: body.attachmentId, type }]] : [];
+  const own: [string, PictureAttachment][] = id && body?.attachmentId && PICTURE_TYPE.test(type) ? [[id, { id: body.attachmentId, type }]] : [];
   return [...own, ...(part.parts ?? []).flatMap(attachedPictures)];
 }
 
@@ -373,19 +416,21 @@ async function loadAttachment(id: string, account: string, attachmentId: string)
 /** The message as paragraphs and other blocks. */
 export async function loadBody(id: string, account: string): Promise<MessageBody> {
   const item = await gmail<RawMessage>(`messages/${encodeURIComponent(id)}?format=full`, {}, account);
-  const attachments = findAttachments(item.payload);
   const plain = findPart(item.payload, "text/plain");
   const attached = new Map(attachedPictures(item.payload));
+  const placed = new Set<string>();
   const read = async (part: MessagePart) => {
     const { data, attachmentId } = part.body ?? {};
     const text = data ? decodeBase64Url(data) : attachmentId ? decodeText(await loadAttachment(id, account, attachmentId), part) : "";
-    return partBody(part.mimeType, text, attached);
+    const body = partBody(part.mimeType, text, attached);
+    if (part.mimeType === "text/html" && body.paragraphs.length) for (const [, id] of text.matchAll(/\bcid:([^"'\s>)]+)/gi)) placed.add(contentId(id));
+    return body;
   };
   const bodies = await Promise.all(textParts(item.payload).map(read));
   const shown = bodies.some((body) => body.paragraphs.length) ? bodies
     : [plain ? await read(plain) : textToBody(decodeEntities(item.snippet || ""))];
   return {
-    paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments,
+    paragraphs: shown.flatMap((body) => body.paragraphs), truncated: shown.some((body) => body.truncated), attachments: findAttachments(item.payload, placed),
     ...(bodies.some((body) => body.pictured) && { pictured: bodies.flatMap((body) => body.pictured ?? body.paragraphs) }),
   };
 }
@@ -444,7 +489,7 @@ const formatAddresses = (people: Sender[]): string => people.map(formatAddress).
 
 /** The RFC 2822 reply, threaded under the original through In-Reply-To and References, ending with the signature. */
 export function replyMime(message: Message, text: string, from: string, signature = "", target = replyTarget(message, [], false)): string {
-  const subject = /^re:/i.test(message.subject) ? message.subject : "Re: " + message.subject;
+  const subject = message.subject === NO_SUBJECT ? "Re:" : /^re:/i.test(message.subject) ? message.subject : "Re: " + message.subject;
   const references = [message.references, message.rfcId].filter(Boolean).join(" ");
   const headers = [
     from && `From: ${oneLine(from)}`,
