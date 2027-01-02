@@ -1,44 +1,30 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, Star, Trash } from "@phosphor-icons/react";
+import { Archive, ArrowBendUpLeft, ArrowLeft, ArrowSquareOut, CaretDown, CaretUp, Check, Clock, ImageSquare, Star, Trash } from "@phosphor-icons/react";
+import { MailText } from "./MailText.tsx";
 import { Attachments, Composer } from "./PeekParts.tsx";
 import { Unsubscribe } from "./Unsubscribe.tsx";
 import { IconButton, Kbd, SnoozeMenu, Swatch } from "./ui.tsx";
 import { useShortcuts } from "./hooks.ts";
 import type { PeekPosition, RowAction } from "./useInboxNavigation.ts";
-import { callToAction, linkify } from "../gmail/body.ts";
+import { paragraphText } from "../shared/paragraphs.ts";
 import { gmailUrl } from "../shared/model.ts";
 import { isMarketing } from "../shared/unsubscribe.ts";
 import { fullTime, shortTime } from "../shared/time.ts";
-import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData, ReplyTarget } from "../shared/types.ts";
+import type { AccountView, Attachment, Capabilities, Message, MessageBody, Paragraph as ParagraphData, PictureAttachment, ReplyTarget } from "../shared/types.ts";
 import type { Assist, SummaryEntry } from "../ai/useAssist.ts";
 import { tRich, useI18n } from "../i18n/react.tsx";
 
 const LEAVE_MS = 160;
-const toSegments = (paragraph: ParagraphData) => (typeof paragraph === "string" ? linkify(paragraph) : paragraph);
 
-function Paragraph({ paragraph }: { paragraph: ParagraphData }) {
-  const segments = toSegments(paragraph);
-  const action = callToAction(segments);
-  if (action) {
-    return (
-      <p className="peek-cta">
-        <a className="secondary-btn" href={action.href} target="_blank" rel="noopener noreferrer" title={action.href}>{action.text}</a>
-        <span className="peek-cta-host">{action.host}</span>
-      </p>
-    );
-  }
-  return (
-    <p>
-      {segments.map((segment, i) => (segment.href
-        ? <a key={i} href={segment.href} target="_blank" rel="noopener noreferrer" title={segment.href}>{segment.text}</a>
-        : <span key={i}>{segment.text}</span>))}
-    </p>
-  );
+/** Many notifications open with their subject, which is already the title here. */
+function withoutSubject(paragraphs: ParagraphData[], subject: string): ParagraphData[] {
+  const repeats = paragraphs.length > 1 && paragraphText(paragraphs[0]).trim().toLowerCase() === subject.trim().toLowerCase();
+  return repeats ? paragraphs.slice(1) : paragraphs;
 }
 
 type Body =
   | { state: "loading"; attachments: Attachment[] }
-  | { state: "ready"; paragraphs: ParagraphData[]; attachments: Attachment[]; truncated?: boolean }
+  | { state: "ready"; paragraphs: ParagraphData[]; attachments: Attachment[]; truncated?: boolean; pictured?: ParagraphData[] }
   /** Only Gmail's preview snippet is available (no loader, or loading failed). */
   | { state: "preview"; paragraphs: ParagraphData[]; attachments: Attachment[] };
 
@@ -60,7 +46,7 @@ function useBody(message: Message, loadBody: BodyLoader | undefined): Body {
   }, [id, inlineBody, loadBody]);
 
   const attachments = message.attachments ?? [];
-  if (message.body) return { state: "ready", paragraphs: message.body, attachments, truncated: message.bodyTruncated };
+  if (message.body) return { state: "ready", paragraphs: message.body, attachments, truncated: message.bodyTruncated, pictured: message.pictured };
   if (!loadBody) return { state: "preview", paragraphs: [message.snippet], attachments };
   if (loaded?.id !== message.id) return { state: "loading", attachments };
   return loaded.body
@@ -100,6 +86,9 @@ interface PeekProps {
   replyOpen: boolean;
   draft: string;
   loadBody?: BodyLoader;
+  loadPicture?: (message: Message, picture: PictureAttachment) => Promise<string>;
+  /** Pictures on senders' sites load without asking. */
+  alwaysPictures: boolean;
   assist: Assist;
   onBack: () => void;
   onAct: (kind: RowAction, until?: number) => void;
@@ -118,7 +107,7 @@ interface PeekProps {
   onReplyAll: (all: boolean) => void;
 }
 
-export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, assist,
+export function Peek({ message, neighbors, account, isUnread, position, capabilities, snoozeOpen, replyOpen, draft, loadBody, loadPicture, alwaysPictures, assist,
   onBack, onAct, onStep, onSnoozeMenu, onToggleStar, unsubscribed, onUnsubscribe, onReplyOpen, onDraft, onSend, own, replyAll, onReplyAll }: PeekProps) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -126,6 +115,9 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
   const [leaving, setLeaving] = useState(false);
   const body = useBody(message, loadBody);
   usePrefetch(message, neighbors, loadBody);
+  const [picturesFor, setPicturesFor] = useState<string | null>(null);
+  const pictured = body.state === "ready" ? body.pictured : undefined;
+  const showsPictures = alwaysPictures || picturesFor === message.id;
   const href = gmailUrl(account, message);
   const marketing = isMarketing(message);
   const starLabel = t(message.starred ? "action.removeStar" : "action.star");
@@ -193,6 +185,12 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
           </div>}
         </div>
         {summary && <Summary entry={summary} />}
+        {pictured && !showsPictures && (
+          <div className="peek-pictures">
+            <button type="button" className="secondary-btn" onClick={() => setPicturesFor(message.id)}><ImageSquare size={15} /> {t("peek.showPictures")}</button>
+            <span>{t("peek.picturesNote")}</span>
+          </div>
+        )}
         <div className="peek-text" aria-busy={body.state === "loading"}>
           {body.state === "loading" ? (
             <div className="peek-loading" aria-label={t("peek.loading")}>
@@ -201,7 +199,8 @@ export function Peek({ message, neighbors, account, isUnread, position, capabili
               <span className="sk" style={{ width: "60%" }} />
             </div>
           ) : (
-            body.paragraphs.map((paragraph, i) => <Paragraph key={i} paragraph={paragraph} />)
+            <MailText key={String(showsPictures)} paragraphs={withoutSubject((showsPictures && pictured) || body.paragraphs, message.subject)}
+              load={loadPicture && ((picture) => loadPicture(message, picture))} />
           )}
           {body.state === "ready" && body.truncated && (
             <p className="peek-more">

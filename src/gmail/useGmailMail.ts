@@ -93,6 +93,7 @@ export function useGmailMail(start: PopupStart): MailSource {
       automated: isAutomated(m.from.email),
       body: body?.paragraphs,
       bodyTruncated: body?.truncated,
+      pictured: body?.pictured,
       attachments: body?.attachments,
       starred: mail.stars[id] ?? m.starred,
       unread: m.unread !== false && !mail.hidden[id],

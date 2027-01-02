@@ -2,7 +2,7 @@
  * Each account's Gmail signature as plain text, for the end of replies. Kept in chrome.storage.session only.
  * The HTML is parsed with DOMParser, so this runs in the popup, never in the background worker.
  */
-import { safeHref } from "./body.ts";
+import { safeHref } from "./links.ts";
 import { gmail } from "./client.ts";
 
 export interface SendAs {

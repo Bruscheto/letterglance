@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { knownKey } from "../src/shared/messageKey.ts";
 import { launchExtension } from "./launchExtension.mjs";
+import { serveHttps } from "./serveHttps.mjs";
 
 const accounts = ["home", "work"].map((name, i) => ({
   id: name + "@example.invalid", email: name + "@example.invalid", label: name,
@@ -423,6 +424,95 @@ test("long rounds advance on the first action and keep their position through se
     const fraction = await popup.locator(".remaining span").evaluateAll(nodes => nodes.reduce((n, el) => n + parseFloat(el.style.width), 0));
     assert.ok(Math.abs(fraction - 100 * (count - 1) / count) < 0.001);
   }
+});
+
+test("a message keeps its layout at every size, and nothing it points to is loaded", async (t) => {
+  const { context, worker } = await launchExtension(t);
+  const data = fixture();
+  data.session["lg:bodies"].bodies = {};
+  await load(worker, data);
+  const page = await context.newPage();
+  const requests = [];
+  page.on("request", (request) => requests.push(request.url()));
+  const columns = ["Region", "Orders", "Revenue", "Returns", "Average basket", "Change since last week"];
+  const part = (mimeType, text) => ({ mimeType, body: { data: Buffer.from(text).toString("base64url") } });
+  // Apple Mail splits the text around an attachment.
+  const payload = { mimeType: "multipart/mixed", parts: [
+    part("text/html", `<h1>Weekly numbers</h1><ul><li>Orders are up</li></ul><img src="https://tracker.example/open.png"><div style="background:url(https://tracker.example/b.png)">
+      <table border="1"><tr>${columns.map((name) => `<th>${name}</th>`).join("")}</tr><tr>${columns.map((_, i) => `<td>$${i + 1}04,210.00</td>`).join("")}</tr></table></div>`),
+    { mimeType: "application/pdf", filename: "report.pdf", body: { size: 2048 } },
+    part("text/html", "<blockquote>Settle this first</blockquote><p>See you Monday</p>"),
+  ] };
+  await page.route("https://gmail.googleapis.com/**", (route) => (new URL(route.request().url()).searchParams.get("format") === "full"
+    ? route.fulfill({ json: { threadId: "t", internalDate: "0", payload } }) : route.fulfill({ status: 503, json: {} })));
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  await popup.getByText("home mail 1", { exact: true }).click();
+  await popup.getByRole("heading", { name: "Weekly numbers" }).waitFor();
+  await popup.getByRole("listitem").filter({ hasText: "Orders are up" }).waitFor();
+  await popup.locator("blockquote").getByText("Settle this first").waitFor();
+  await popup.getByText("See you Monday", { exact: true }).waitFor();
+  await popup.getByText("report.pdf").waitFor();
+  for (const [size, zoom] of [["small", 1], ["xlarge", 1.35]]) {
+    await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage: "en", size, seenHint: true });
+    await page.locator(`#root .lg[style*="zoom: ${zoom};"]`).waitFor();
+    const [body, table] = await popup.evaluate((el) => [".peek-body", ".mail-table"].map((name) => {
+      const { scrollWidth, clientWidth } = el.querySelector(name);
+      return scrollWidth - clientWidth;
+    }));
+    assert.equal(body, 0, size + ": the message doesn't scroll sideways");
+    assert.ok(table > 0, size + ": a wide table scrolls by itself");
+  }
+  assert.deepEqual(requests.filter((url) => url.includes("tracker.example")), []);
+});
+
+test("attached pictures show at once, and pictures on the sender's site only when asked for", async (t) => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const loaded = [];
+  // A real server, since Chrome drops the cookies after an intercepted request reports them.
+  const port = await serveHttps(t, "pics.example", (request, response) => {
+    loaded.push({ url: request.url, headers: request.headers });
+    response.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(png, "base64"));
+  });
+  const { context, worker } = await launchExtension(t, { hosts: [`pics.example 127.0.0.1:${port}`], args: ["--ignore-certificate-errors"] });
+  await context.addCookies([{ name: "visitor", value: "1", domain: "pics.example", path: "/", secure: true, sameSite: "None" }]);
+  const data = fixture();
+  data.session["lg:bodies"].bodies = {};
+  await load(worker, data);
+  const page = await context.newPage();
+  const html = `<p>Here is the plan</p><img src="cid:plan%40x" alt="Floor plan" width="600"><img src="http://pics.example/sale.png" alt="Everything half price" width="1200" height="300">
+    <p>See you</p><img src="https://pics.example/open.png" width="1" height="1">`;
+  const payload = { mimeType: "multipart/related", parts: [
+    { mimeType: "text/html", body: { data: Buffer.from(html).toString("base64url") } },
+    { mimeType: "image/png", filename: "plan.png", headers: [{ name: "Content-ID", value: "<plan@x>" }], body: { size: 70, attachmentId: "plan-1" } },
+  ] };
+  await page.route("https://gmail.googleapis.com/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/attachments/plan-1")) return route.fulfill({ json: { data: Buffer.from(png, "base64").toString("base64url") } });
+    return url.searchParams.get("format") === "full" ? route.fulfill({ json: { threadId: "t", internalDate: "0", payload } }) : route.fulfill({ status: 503, json: {} });
+  });
+  await page.goto(new URL("/index.html", worker.url()).href);
+  const popup = page.locator("#root .lg");
+  await popup.getByText("home mail 1", { exact: true }).click();
+  await popup.getByRole("img", { name: "Floor plan" }).waitFor();
+  const sale = popup.getByRole("img", { name: "Everything half price" });
+  assert.equal(await sale.count(), 0);
+  assert.deepEqual(loaded, []);
+
+  await popup.getByRole("button", { name: "Show pictures" }).click();
+  await sale.waitFor();
+  assert.ok(await sale.evaluate((image) => image.decode().then(() => image.naturalWidth > 0)));
+  assert.deepEqual(loaded.map(({ url }) => url), ["/sale.png"], "over HTTPS, without the tracking dot");
+  assert.equal(loaded[0].headers.cookie, undefined);
+  assert.equal(loaded[0].headers.referer, undefined);
+  assert.equal(await popup.locator(".peek-body").evaluate((el) => el.scrollWidth - el.clientWidth), 0, "a wide picture is made to fit");
+
+  await popup.getByRole("button", { name: "Older message" }).click();
+  await popup.getByRole("button", { name: "Show pictures" }).waitFor();
+  assert.equal(loaded.length, 1, "the next message asks again");
+  await worker.evaluate((value) => chrome.storage.local.set({ "lg:settings": value }), { interfaceLanguage: "en", showPictures: true, seenHint: true });
+  await sale.waitFor();
+  assert.equal(await popup.getByRole("button", { name: "Show pictures" }).count(), 0);
 });
 
 test("a sign-in code is copied from its row, and the message's text is read only when the preview lacks it", async (t) => {
