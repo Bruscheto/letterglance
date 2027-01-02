@@ -10,11 +10,15 @@
 body { margin: 0; min-height: 100svh; }
 
 /* Extension popup: the popup is the whole document. */
-body.toolbar { width: max-content; min-height: 0; background: #fff; }
+body.toolbar { width: max-content; min-height: 0; }
 body.toolbar .lg { width: 400px; }
-/* The last inbox, shown by public/boot.js until the real one renders. It already played the opening fade. */
+/* The body survives the swap from the cached inbox to React. Fade it only once. */
 #paint { pointer-events: none; }
-.lg-painted #root .lg > * { animation: none; }
+#paint .lg * { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  body.toolbar:has(.lg) { animation: popup-enter 130ms ease-out; }
+}
+@keyframes popup-enter { from { opacity: .86; } }
 
 /* ---------- Failure fallback (kept here: the popup's own styles may be what failed to load) ---------- */
 .crash { display: grid; gap: 8px; justify-items: start; width: 400px; padding: 24px 20px; color: #24272c; font-size: 13px; line-height: 1.45; }

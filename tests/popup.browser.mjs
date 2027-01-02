@@ -61,6 +61,9 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     const observer = new MutationObserver(() => {
       if (!document.querySelector("#root .lg")) return;
       performance.mark("popup-mounted");
+      // Sample at the handoff, before a second fade could finish.
+      window.openingAnimations = document.querySelector("#root .lg").getAnimations({ subtree: true })
+        .map(animation => animation.animationName);
       observer.disconnect();
     });
     observer.observe(document, { childList: true, subtree: true });
@@ -72,6 +75,8 @@ test("popup startup, account isolation and menu interactions", async (t) => {
     await page.goto(url);
     await page.locator("#root .row-main").nth(9).waitFor();
     const ms = await page.evaluate(() => performance.getEntriesByName("popup-mounted")[0].startTime);
+    const animations = await page.evaluate(() => window.openingAnimations);
+    assert.ok(!animations.includes("title-change") && !animations.includes("lg-open"), animations.join(", "));
     return { page, ms };
   };
   const first = await open();
