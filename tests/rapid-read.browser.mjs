@@ -1,4 +1,4 @@
-// Pressing R again and again, in the production popup and worker against a stand-in for Gmail that answers with a delay.
+// Doing the same thing again and again, such as pressing R, in the production popup and worker against a stand-in for Gmail that answers with a delay.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launchExtension } from "./launchExtension.mjs";
@@ -107,4 +107,34 @@ test("in the message view, only the first of several quick steps fades", async (
   const faded = new Set(frames.filter((frame) => frame.opacity < 1).map((frame) => frame.subject));
   assert.equal(frames.at(-1).subject, "Mail " + PRESSES);
   assert.deepEqual([...faded], ["Mail 1"]);
+});
+
+/** Counts the animations that start while something is done ten times quickly. */
+async function repeat(page, act) {
+  await page.evaluate(() => {
+    window.started = [];
+    document.addEventListener("animationstart", ({ animationName }) => window.started.push(animationName), true);
+  });
+  for (let i = 0; i < PRESSES; i++) {
+    await act(i);
+    await sleep(200);
+  }
+  await sleep(500);
+  return page.evaluate(() => window.started);
+}
+
+test("switching between accounts quickly fades the title once", async (t) => {
+  const page = await openPopup(t, () => true, "need attention");
+  const started = await repeat(page, (i) => page.keyboard.press(i % 2 ? "0" : "1"));
+  assert.equal(started.filter((name) => name === "title-change").length, 1);
+});
+
+test("clicking Mark as read through several messages fades the text once", async (t) => {
+  const page = await openPopup(t, () => true, "need attention");
+  await page.keyboard.press("j");
+  await page.keyboard.press("Enter");
+  await sleep(800);
+  const started = await repeat(page, () => page.locator(".peek-actions .primary-btn").click({ force: true }));
+  assert.notEqual(await page.locator(".peek-subject").textContent(), "Mail 1", "several messages were marked as read");
+  assert.equal(started.filter((name) => name === "lg-leave-up").length, 1);
 });

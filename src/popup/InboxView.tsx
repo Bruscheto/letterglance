@@ -11,6 +11,7 @@ import { SpamSection } from "./SpamSection.tsx";
 import { LIST_SIZE, displayLabel, gmailUrl } from "../shared/model.ts";
 import { AnyAppHint } from "./AnyAppShortcut.tsx";
 import { hasAnyAppShortcut } from "../extension/anyAppShortcut.ts";
+import { useQuickChange } from "./hooks.ts";
 import { useCodes } from "./useCodes.ts";
 import { SELECTION_MENU, isUnread } from "./useInboxNavigation.ts";
 import type { InboxNavigation } from "./useInboxNavigation.ts";
@@ -63,6 +64,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
   useLayoutEffect(() => {
     if (pending === 0 && !othersOpen) scrollRef.current?.scrollTo({ top: 0 });
   }, [pending, othersOpen, scrollRef]);
+  const quick = useQuickChange([activeFilter, mode, othersOpen].join("\n"));
   const inboxUnread = activeFilter === "all" ? mail.total : filterAccount?.unread ?? 0;
   const loading = status === "loading" || (mode === "starred" && mail.starred === null);
   // The title unmounts during searches. Keep each scope's round with the inbox.
@@ -179,7 +181,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
   }
 
   return (
-    <div className={"view view-inbox" + (scrolled ? " is-scrolled" : "")} data-mode={mode}>
+    <div className={"view view-inbox" + (scrolled ? " is-scrolled" : "") + (quick ? " is-quick" : "")} data-mode={mode}>
       {header()}
       <div className="scroll" ref={scrollRef} onScroll={e=>{setScrolled(e.currentTarget.scrollTop>0);if(!searching)savedTop.current=e.currentTarget.scrollTop;}}>
         <Banners offline={mail.offline} lastChecked={mail.lastChecked} error={mail.error} reconnect={signedOut}
@@ -211,7 +213,7 @@ export function InboxView({ theme, onFold, mail, nav, now, assist, scrollRef, sc
           </section>
         ) : hasRows ? (
           <MessageList key={activeFilter} messages={glance ? glance.others : listed} spam={spam} remote={remote}
-            title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging}/>}
+            title={glance && <GlanceTitle theme={theme} total={total} onFold={onFold} key={activeFilter} glance={glance} onFilter={nav.chooseFilter} mail={mail} filter={activeFilter} checking={!glance.settled || assist.judging} quick={quick}/>}
             glance={glance && { ...glance, asks, codes, onToggleOthers: nav.toggleOthers, onMark: (m, mark) => actions.markSender(m.accountId, m.from, mark, m.id) }} searching={nav.searching} rest={rest} selected={selected} inStarred={mode === "starred"}
             removes={nav.removes} onToggleSelect={nav.toggleSelect}
             accountById={nav.accountById} filter={activeFilter} cursorId={nav.cursorId}
